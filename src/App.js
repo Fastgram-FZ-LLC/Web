@@ -1,25 +1,29 @@
 import './App.css';
-import { Routes, Route, useNavigate } from 'react-router-dom';
+import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 import App_a from './a/App';
 import { useEffect } from 'react';
+import NotFound from './NotFound';
 
 export default function App() {
     const navigate = useNavigate();
+    const location = useLocation();
+
     let curr_version = localStorage.getItem('current_version');
 
     useEffect(() => {
-        if (curr_version === null) {
-            curr_version = "a";
-            localStorage.setItem('current_version', curr_version);
+        if (document.location.pathname == "/") {
+            if (curr_version === null) {
+                curr_version = "a";
+                localStorage.setItem('current_version', curr_version);
+            }
+            navigate(`/${curr_version}`);
         }
-        navigate(`/${curr_version}`);
     }, []);
 
   return (
       <Routes>
-          {/*<Route path="/" element={<App />} />*/}
           <Route path="/a" element={<App_a/>} />
-          {/*<Route path="*" element={<NotFound />} />*/}
+          <Route path="*" element={<NotFound />} />
       </Routes>
   );
 }
