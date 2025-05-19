@@ -1,25 +1,29 @@
 import { handshake, encrypt, decrypt } from "./FGProto";
 import { useRef, useEffect, useState } from "react";
 import ServerError from "../ServerError";
+import { log } from "../Loggers";
 
 export default function App_a() {
     const socketRef = useRef(null);
     const [isConnected, setIsConnected] = useState(true);
+    const [newMessageFromServer, setNewMessageFromServer] = useState(undefined);
+    const [hasTriedConnecting, setHasTriedConnecting] = useState(false);
+
     if (!navigator.onLine) {
         setIsConnected(false);
     }
-    const [hasTriedConnecting, setHasTriedConnecting] = useState(false);
+
     const connect = async (isUnmounted) => {
         if (isUnmounted) return;
 
-        console.log("Attempting to connect to DC1...");
-        socketRef.current = new WebSocket('ws://localhost:8000/apiws');
+        log("Attempting to connect to DC1...");
+        socketRef.current = new WebSocket('ws://127.0.0.1:8000/apiws');
 
         socketRef.current.onopen = async () => {
-            console.log('Connected to DC1. Doing handshake.');
+            log('Connected to DC1. Doing handshake.');
             try {
                 const KEYS = await handshake(socketRef.current);
-                console.log('Handshake done.');
+                log('Handshake done.');
 
                 const encryptedBytes = await encrypt(
                     JSON.stringify({ type: "echo", message: "TEST_MSG_FGPROTO_WORKS" }),
@@ -31,7 +35,12 @@ export default function App_a() {
                     const arrayBuffer = await event.data.arrayBuffer();
                     const encryptedData = new Uint8Array(arrayBuffer);
                     const decrypted = await decrypt(encryptedData, KEYS['key']);
-                    console.log(JSON.parse(decrypted));
+                    try {
+                        setNewMessageFromServer(JSON.parse(decrypted));
+                    } catch (e) {
+                        console.error(e);
+                        socketRef.current.close();
+                    }
                 };
 
                 setIsConnected(true);
@@ -46,7 +55,7 @@ export default function App_a() {
         };
 
         socketRef.current.onclose = () => {
-            console.log('Connection closed. Retrying in 3 seconds...');
+            log('Connection closed. Retrying in 3 seconds...');
             setIsConnected(false);
             if (!isUnmounted) {
                 setTimeout(connect, 3000); // попытка переподключения через 3 секунды
@@ -56,7 +65,6 @@ export default function App_a() {
 
     useEffect(() => {
         let isUnmounted = false;
-
 
         connect(isUnmounted);
         setHasTriedConnecting(true);
@@ -73,5 +81,5 @@ export default function App_a() {
         return <ServerError c={connect}/>; // показываем ошибку до тех пор, пока не соединится
     }
 
-    return <>WEB A</>;
+    return <>{newMessageFromServer ? newMessageFromServer['message'] : "null"}</>;
 }
