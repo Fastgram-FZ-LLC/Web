@@ -6,15 +6,18 @@ import { log } from "../Loggers";
 export default function App_a() {
     const socketRef = useRef(null);
     const [isConnected, setIsConnected] = useState(true);
+    const [newMessageFromServer, setNewMessageFromServer] = useState(undefined);
+    const [hasTriedConnecting, setHasTriedConnecting] = useState(false);
+
     if (!navigator.onLine) {
         setIsConnected(false);
     }
-    const [hasTriedConnecting, setHasTriedConnecting] = useState(false);
+
     const connect = async (isUnmounted) => {
         if (isUnmounted) return;
 
         log("Attempting to connect to DC1...");
-        socketRef.current = new WebSocket('ws://localhost:8000/apiws');
+        socketRef.current = new WebSocket('ws://127.0.0.1:8000/apiws');
 
         socketRef.current.onopen = async () => {
             log('Connected to DC1. Doing handshake.');
@@ -32,7 +35,12 @@ export default function App_a() {
                     const arrayBuffer = await event.data.arrayBuffer();
                     const encryptedData = new Uint8Array(arrayBuffer);
                     const decrypted = await decrypt(encryptedData, KEYS['key']);
-                    log(JSON.parse(decrypted));
+                    try {
+                        setNewMessageFromServer(JSON.parse(decrypted));
+                    } catch (e) {
+                        console.error(e);
+                        socketRef.current.close();
+                    }
                 };
 
                 setIsConnected(true);
@@ -58,7 +66,6 @@ export default function App_a() {
     useEffect(() => {
         let isUnmounted = false;
 
-
         connect(isUnmounted);
         setHasTriedConnecting(true);
 
@@ -74,5 +81,5 @@ export default function App_a() {
         return <ServerError c={connect}/>; // показываем ошибку до тех пор, пока не соединится
     }
 
-    return <>WEB A</>;
+    return <>{newMessageFromServer ? newMessageFromServer['message'] : "null"}</>;
 }
