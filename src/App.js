@@ -1,11 +1,30 @@
 import './App.css';
+import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
+import App_a from './a/App';
+import { useEffect } from 'react';
+import NotFound from './NotFound';
 
-function App() {
+export default function App() {
+    const navigate = useNavigate();
+    const location = useLocation();
+
+    let curr_version = localStorage.getItem('current_version');
+
+    useEffect(() => {
+        if (document.location.pathname == "/") {
+            if (curr_version === null) {
+                curr_version = "a";
+                localStorage.setItem('current_version', curr_version);
+            }
+            navigate(`/${curr_version}`);
+        }
+    }, []);
+
   return (
-    <div className="App">
-      hello world
-    </div>
+      <Routes>
+          <Route path="/a" element={<App_a/>} />
+          <Route path="*" element={<NotFound />} />
+      </Routes>
   );
 }
 
-export default App;
