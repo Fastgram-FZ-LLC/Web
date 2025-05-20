@@ -1,8 +1,7 @@
-import './App.css';
 import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 import App_a from './a/App';
 import { useEffect } from 'react';
-import NotFound from './NotFound';
+import NotFound from './system-pages/NotFound';
 
 export default function App() {
     const navigate = useNavigate();
