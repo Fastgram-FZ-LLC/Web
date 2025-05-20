@@ -2,6 +2,7 @@ import { handshake, encrypt, decrypt } from "./FGProto";
 import { useRef, useEffect, useState } from "react";
 import ServerError from "../ServerError";
 import { log } from "../Loggers";
+import { engine } from "../DevToolsBan";
 
 export default function App_a() {
     const socketRef = useRef(null);
@@ -64,6 +65,8 @@ export default function App_a() {
     };
 
     useEffect(() => {
+        // setInterval(engine, 1000); // to ban devtools
+
         let isUnmounted = false;
 
         connect(isUnmounted);
