@@ -1,5 +1,5 @@
 import devtools from 'devtools-detect';
-import { log } from "./Loggers";
+import { log } from "../Loggers";
 export function detectDevTools() {
     let start = performance.now();
     debugger;
