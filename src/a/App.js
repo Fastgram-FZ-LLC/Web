@@ -2,7 +2,7 @@ import { handshake, encrypt, decrypt } from "./FGProto";
 import { useRef, useEffect, useState } from "react";
 import ServerError from "../ServerError";
 import { log } from "../Loggers";
-import { engine } from "../DevToolsBan";
+import { engine } from "../DevToolsMgr";
 
 export default function App_a() {
     const socketRef = useRef(null);
