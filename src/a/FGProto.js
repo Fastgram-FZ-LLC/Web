@@ -13,7 +13,6 @@ export async function generateECDHKeyPair() {
         true,
         ["deriveBits"]
     );
-
     const publicKeySpki = await window.crypto.subtle.exportKey("spki", keyPair.publicKey);
     const publicKeyPem = convertSpkiToPem(publicKeySpki);
 

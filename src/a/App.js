@@ -5,7 +5,12 @@ import { log } from "../utils/Loggers";
 import { engine } from "../utils/DevToolsMgr";
 import { getImgPath, delImgPath, Img } from "../utils/ImageMgr";
 import "./css/auth.css";
-import TextField from '@mui/material/TextField';
+// import TextField from '@mui/material/TextField';
+// import Button from '@mui/material/Button';
+import { TextField, Button, List, ListItem, ListItemButton, ListItemText, Paper, Select, MenuItem } from '@mui/material';
+import { countryCodes } from "../utils/CountryCodes";
+import * as Flags from 'country-flag-icons/string/3x2';
+import SvgIcon from '@mui/material/SvgIcon';
 
 export default function App_a() {
     const socketRef = useRef(null);
@@ -13,6 +18,31 @@ export default function App_a() {
     const [newMessageFromServer, setNewMessageFromServer] = useState(undefined);
     const [hasTriedConnecting, setHasTriedConnecting] = useState(false);
     const FastgramLogo = useRef(null);
+    const [countryCode, setCountryCode] = useState("Select Country");
+    const [phoneNumber, setPhoneNumber] = useState("");
+
+
+    const handlePhoneChange = (event) => {
+        const value = event.target.value;
+        setPhoneNumber(value);
+
+        // Проверяем, начинается ли ввод с какого-то из кодов
+        const foundCountry = countryCodes.find(({ code }) => value.startsWith(code));
+        if (foundCountry && value.length - foundCountry.code.length > 0) {
+        if (foundCountry && countryCode === "Select Country") {
+            setCountryCode(foundCountry.code);
+            // Можно убрать код из поля номера, если хочешь
+
+            setPhoneNumber(value.slice(foundCountry.code.length));
+        } else {
+            // Можно сбрасывать код, если не найден или оставить как есть
+            setCountryCode("Select Country");
+        }
+        } else if (value.length === 0) {
+            setCountryCode("Select Country");
+
+        }
+    };
 
     if (!navigator.onLine) {
         setIsConnected(false);
@@ -22,7 +52,7 @@ export default function App_a() {
         if (isUnmounted) return;
 
         log("Attempting to connect to DC1...");
-        socketRef.current = new WebSocket('ws://127.0.0.1:8000/apiws');
+        socketRef.current = new WebSocket('wss://192.168.0.203:8000/apiws');
 
         socketRef.current.onopen = async () => {
             log('Connected to DC1. Doing handshake.');
@@ -92,48 +122,117 @@ export default function App_a() {
     if (localStorage.getItem("DC1_AUTH_KEY")) {
         return <>{newMessageFromServer ? newMessageFromServer['message'] : "null"}</>;
     } else {
-        document.body.style.background = "#003961FF"
-
-
+        document.body.style.background = "#002743"
         return (
             <>
+                <div className="background-layer"></div>
                 <div id="auth-container">
-                <Img src="/logo.ico" alt='FastgramLogo' id='fastgram-logo' style={{width: "200px", height: "200px"}} />
+                    <Img src={document.location.protocol + "//" + document.location.hostname + ":" + document.location.port + "/logo.ico"} alt='FastgramLogo' id='fastgram-logo'
+                         style={{width: "200px", height: "200px"}}/>
                     <span id='auth-title'>Fastgram</span>
                     <br/>
                     <span id='auth-action-hint'>Please, authorize to continue</span>
                     <br/>
-                    <TextField
-                        id="outlined-basic"
-                        label="Phone number"
-                        variant="outlined"
-                        InputLabelProps={{
-                            style: { color: '#B0CFFF' }, // Цвет лейбла
-                        }}
-                        InputProps={{
-                            style: {
-                                color: '#FFFFFF',         // Цвет текста
-                                borderColor: '#66B2FF',   // Это для кастомных бордеров, см. ниже
-                            },
-                        }}
-                        sx={{
-                            '& .MuiOutlinedInput-root': {
-                                '& fieldset': {
-                                    borderColor: '#3399FF',
-                                },
-                                '&:hover fieldset': {
-                                    borderColor: '#66B2FF',
-                                },
-                                '&.Mui-focused fieldset': {
-                                    borderColor: '#00BFFF',
-                                },
-                            },
-                        }}
-                        style={{
-                        width: "80%",
-                        }}
-                    />
 
+                    <Paper
+                        component="form"
+                        sx={{ p: '2px 4px', display: 'flex', alignItems: 'center', width: "100%", background: "none" }}
+                    >
+                        <Select
+                            labelId="country-code"
+                            id="country-code"
+                            value={countryCode}
+                            onChange={(event) => {setCountryCode(event.target.value)}}
+                            label="Country code"
+
+                            style={{
+                                background: "#4b4b4b",
+                                color: "#B0CFFF",
+                                borderRadius: 15,
+                            }}
+                        >
+                            <MenuItem value="Select Country" disabled>
+                                Select country
+                            </MenuItem>
+                            {countryCodes.map((country) => {
+                                return (<MenuItem value={country['code']}>
+                                    {/*{Flags[country['iso']]}*/}
+                                    <span
+                                        style={{ width: 24, height: 16, display: 'inline-block' }}
+                                        dangerouslySetInnerHTML={{ __html: Flags[country['iso']] }}
+                                    />
+
+                                    <span style={{marginLeft: "5%"}}>{country['country']} ({country['code']})</span>
+                                    </MenuItem>)
+
+                            })}
+                        </Select>
+                        <TextField
+                            id="phone-number"
+                            label="Phone number"
+                            variant="outlined"
+                            value={phoneNumber}
+                            onChange={handlePhoneChange}
+                            InputLabelProps={{
+                                style: {color: '#B0CFFF'}, // Цвет лейбла
+                            }}
+                            InputProps={{
+                                style: {
+                                    color: '#FFFFFF',         // Цвет текста
+                                    borderColor: '#66B2FF',   // Это для кастомных бордеров, см. ниже
+                                    borderRadius: 15
+
+                                },
+                            }}
+                            sx={{
+                                '& .MuiOutlinedInput-root': {
+                                    '& fieldset': {
+                                        borderColor: '#3399FF',
+
+                                    },
+                                    '&:hover fieldset': {
+                                        borderColor: '#66B2FF',
+
+                                    },
+                                    '&.Mui-focused fieldset': {
+                                        borderColor: '#00BFFF',
+
+                                    },
+                                },
+                            }}
+                            style={{
+                                width: "100%",
+                                // background: "#d8d9d8",
+                                background: "#4b4b4b",
+                                borderRadius: 15,
+                                marginLeft: "2%",
+                                marginRight: "0"
+                            }}
+                        ></TextField>
+                    </Paper>
+                    <br/>
+                    <Button
+                        size="large"
+                        variant="contained"
+                        disableElevation
+                        sx={{
+                            width: '100%',
+                            backgroundColor: '',
+                            color: 'white',
+                            borderRadius: '12px',
+                            boxShadow: '0px 2px 4px rgba(0, 0, 0, 0.1)',
+                            textTransform: 'none',
+                            fontSize: '20px',
+                            fontWeight: 500,
+                            transition: 'all 0.3s ease',
+                            '&:hover': {
+                                backgroundColor: '#B2DFDB',
+                                boxShadow: '0px 4px 8px rgba(0, 0, 0, 0.15)',
+                            },
+                        }}
+                    >
+                        SUBMIT
+                    </Button>
                 </div>
             </>
         )
