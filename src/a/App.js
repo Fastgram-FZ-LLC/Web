@@ -5,12 +5,24 @@ import { log } from "../utils/Loggers";
 import { engine } from "../utils/DevToolsMgr";
 import { getImgPath, delImgPath, Img } from "../utils/ImageMgr";
 import "./css/auth.css";
-// import TextField from '@mui/material/TextField';
-// import Button from '@mui/material/Button';
 import { TextField, Button, List, ListItem, ListItemButton, ListItemText, Paper, Select, MenuItem } from '@mui/material';
 import { countryCodes } from "../utils/CountryCodes";
 import * as Flags from 'country-flag-icons/string/3x2';
-import SvgIcon from '@mui/material/SvgIcon';
+import { PhoneNumberUtil, PhoneNumberFormat } from 'google-libphonenumber';
+
+const phoneUtil = PhoneNumberUtil.getInstance();
+
+const formatPhoneNumber = (input, region) => {
+    try {
+        const number = phoneUtil.parseAndKeepRawInput(input, region);
+        // if (!phoneUtil.isValidNumber(number)) return 'Неверный номер';
+
+        return phoneUtil.format(number, PhoneNumberFormat.INTERNATIONAL);
+    } catch (e) {
+        return undefined;
+        // return 'Ошибка: ' + e.message;
+    }
+};
 
 export default function App_a() {
     const socketRef = useRef(null);
@@ -20,28 +32,61 @@ export default function App_a() {
     const FastgramLogo = useRef(null);
     const [countryCode, setCountryCode] = useState("Select Country");
     const [phoneNumber, setPhoneNumber] = useState("");
+    const [countryData, setCountryData] = useState(undefined);
 
 
     const handlePhoneChange = (event) => {
-        const value = event.target.value;
-        setPhoneNumber(value);
+        const value = event.target.value.replace(/\s+/g, '');
+        let foundCountry;
+        if (countryCode === "Select Country") {
+            foundCountry = countryCodes.find(({ code }) => value.startsWith(code));
+
+        } else {
+            foundCountry = countryCodes.find(({ country }) => countryCode.startsWith(country));
+
+        }
+        console.log(foundCountry);
+        try {
+            if (countryData) {
+                setPhoneNumber(formatPhoneNumber(value, countryData.iso).slice(countryData.code.length));
+            } else {
+                if (value.split("+").length === 2) {
+                    setPhoneNumber("+ " + value.replace("+", ''))
+
+                } else {
+                    setPhoneNumber(value)
+                }
+            }
+        } catch (e) {
+            setPhoneNumber(value);
+            console.log(e)
+        }
 
         // Проверяем, начинается ли ввод с какого-то из кодов
-        const foundCountry = countryCodes.find(({ code }) => value.startsWith(code));
         if (foundCountry && value.length - foundCountry.code.length > 0) {
         if (foundCountry && countryCode === "Select Country") {
             setCountryCode(foundCountry.code);
             // Можно убрать код из поля номера, если хочешь
+            console.log(value.slice(foundCountry.code.length))
+            setCountryData(foundCountry);
+            try {
+                setPhoneNumber(formatPhoneNumber(value.slice(foundCountry.code.length), foundCountry.iso));
 
-            setPhoneNumber(value.slice(foundCountry.code.length));
+            } catch (e) {
+                setPhoneNumber(value.slice(foundCountry.code.length));
+                console.log(e)
+            }
         } else {
             // Можно сбрасывать код, если не найден или оставить как есть
             setCountryCode("Select Country");
         }
         } else if (value.length === 0) {
             setCountryCode("Select Country");
+            setPhoneNumber("+");
 
         }
+
+
     };
 
     if (!navigator.onLine) {
@@ -115,6 +160,8 @@ export default function App_a() {
         };
     }, []);
 
+
+
     if (!isConnected && hasTriedConnecting) {
         return <ServerError c={connect}/>; // показываем ошибку до тех пор, пока не соединится
     }
@@ -126,6 +173,8 @@ export default function App_a() {
         return (
             <>
                 <div className="background-layer"></div>
+
+
                 <div id="auth-container">
                     <Img src={document.location.protocol + "//" + document.location.hostname + ":" + document.location.port + "/logo.ico"} alt='FastgramLogo' id='fastgram-logo'
                          style={{width: "200px", height: "200px"}}/>
@@ -136,7 +185,7 @@ export default function App_a() {
 
                     <Paper
                         component="form"
-                        sx={{ p: '2px 4px', display: 'flex', alignItems: 'center', width: "100%", background: "none" }}
+                        sx={{ p: '2px 4px', display: 'flex', alignItems: 'center', width: "150% !important", background: "none", maxWidth: "95vw" }}
                     >
                         <Select
                             labelId="country-code"
@@ -146,6 +195,9 @@ export default function App_a() {
                             label="Country code"
 
                             style={{
+                                minWidth: 'fit-width',
+                                display: 'inline-block',
+                                width: 'fit-width',
                                 background: "#4b4b4b",
                                 color: "#B0CFFF",
                                 borderRadius: 15,
@@ -173,9 +225,30 @@ export default function App_a() {
                             variant="outlined"
                             value={phoneNumber}
                             onChange={handlePhoneChange}
+                            onFocus={(event) => {
+                                if (event.target.value === "" && countryCode === "Select Country") {setPhoneNumber("+ ")}
+                            } }
+                            onBlur={(event) => {
+                                if (event.target.value === "+ " || event.target.value === "+") {setPhoneNumber("")}
+                            } }
+                            onKeyDown={(e) => {
+                                const allowedKeys = [
+                                    'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Tab',
+                                ];
+                                if (
+                                    !/[0-9]/.test(e.key) &&      // не цифра
+                                    !allowedKeys.includes(e.key)
+                                ) {
+                                    e.preventDefault();
+                                }
+                            }}
                             InputLabelProps={{
                                 style: {color: '#B0CFFF'}, // Цвет лейбла
                             }}
+                            inputProps={{
+                            inputMode: 'numeric',     // Мобильные клавиатуры показывают только цифры
+                            pattern: '[0-9]*',        // HTML pattern
+                        }}
                             InputProps={{
                                 style: {
                                     color: '#FFFFFF',         // Цвет текста

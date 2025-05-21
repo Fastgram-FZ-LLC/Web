@@ -13,6 +13,7 @@
     "country-flag-icons": "^1.5.19",
     "devtools-detect": "^4.0.2",
     "framer-motion": "^12.12.1",
+    "google-libphonenumber": "^3.2.40",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-router-dom": "^7.6.0",
