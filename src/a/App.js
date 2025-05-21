@@ -1,27 +1,39 @@
-import { handshake, encrypt, decrypt } from "./FGProto";
-import { useRef, useEffect, useState } from "react";
+import {decrypt, encrypt, handshake} from "./FGProto";
+import {useEffect, useRef, useState} from "react";
 import ServerError from "../system-pages/ServerError";
-import { log } from "../utils/Loggers";
-import { engine } from "../utils/DevToolsMgr";
-import { getImgPath, delImgPath, Img } from "../utils/ImageMgr";
+import {log} from "../utils/Loggers";
+import {Img} from "../utils/ImageMgr";
 import "./css/auth.css";
-import { TextField, Button, List, ListItem, ListItemButton, ListItemText, Paper, Select, MenuItem } from '@mui/material';
-import { countryCodes } from "../utils/CountryCodes";
+import {Button, MenuItem, Paper, Select, TextField} from '@mui/material';
+import {countryCodes} from "../utils/CountryCodes";
 import * as Flags from 'country-flag-icons/string/3x2';
-import { PhoneNumberUtil, PhoneNumberFormat } from 'google-libphonenumber';
+import {PhoneNumberFormat, PhoneNumberUtil} from 'google-libphonenumber';
+import SimCardIcon from '@mui/icons-material/SimCard';
 
 const phoneUtil = PhoneNumberUtil.getInstance();
 
 const formatPhoneNumber = (input, region) => {
-    try {
-        const number = phoneUtil.parseAndKeepRawInput(input, region);
-        // if (!phoneUtil.isValidNumber(number)) return 'Неверный номер';
+    if (region !== "FV") {
+        try {
+            const number = phoneUtil.parseAndKeepRawInput(input, region);
+            // if (!phoneUtil.isValidNumber(number)) return 'Неверный номер';
 
-        return phoneUtil.format(number, PhoneNumberFormat.INTERNATIONAL);
-    } catch (e) {
-        return undefined;
-        // return 'Ошибка: ' + e.message;
+            return phoneUtil.format(number, PhoneNumberFormat.INTERNATIONAL);
+        } catch (e) {
+            return undefined;
+            // return 'Ошибка: ' + e.message;
+        }
+    } else {
+        const digits = input.replace(/\D/g, "");
+        if (digits.length === 8) {
+            return digits.replace(/(\d{4})(\d{4})/, "$1 $2"); // 12345678 → 1234 5678
+        } else if (digits.length === 7) {
+            return digits.replace(/(\d{3})(\d{4})/, "$1 $2"); // 1234567 → 123 4567
+        } else {
+            return digits; // Возвращает как есть, ничего не теряет
+        }
     }
+
 };
 
 export default function App_a() {
@@ -39,16 +51,22 @@ export default function App_a() {
         const value = event.target.value.replace(/\s+/g, '');
         let foundCountry;
         if (countryCode === "Select Country") {
-            foundCountry = countryCodes.find(({ code }) => value.startsWith(code));
+            foundCountry = countryCodes.find(({code}) => value.startsWith(code));
 
         } else {
-            foundCountry = countryCodes.find(({ country }) => countryCode.startsWith(country));
+            foundCountry = countryCodes.find(({country}) => countryCode.startsWith(country));
 
         }
         console.log(foundCountry);
         try {
             if (countryData) {
-                setPhoneNumber(formatPhoneNumber(value, countryData.iso).slice(countryData.code.length));
+                if (countryData.iso === "FV") {
+                    setPhoneNumber(formatPhoneNumber(value, countryData.iso))
+                }
+                else {
+                    setPhoneNumber(formatPhoneNumber(value, countryData.iso).slice(countryData.code.length));
+
+                }
             } else {
                 if (value.split("+").length === 2) {
                     setPhoneNumber("+ " + value.replace("+", ''))
@@ -64,25 +82,28 @@ export default function App_a() {
 
         // Проверяем, начинается ли ввод с какого-то из кодов
         if (foundCountry && value.length - foundCountry.code.length > 0) {
-        if (foundCountry && countryCode === "Select Country") {
-            setCountryCode(foundCountry.code);
-            // Можно убрать код из поля номера, если хочешь
-            console.log(value.slice(foundCountry.code.length))
-            setCountryData(foundCountry);
-            try {
-                setPhoneNumber(formatPhoneNumber(value.slice(foundCountry.code.length), foundCountry.iso));
+            if (foundCountry && countryCode === "Select Country") {
+                setCountryCode(foundCountry.code);
+                // Можно убрать код из поля номера, если хочешь
+                console.log(value.slice(foundCountry.code.length))
+                setCountryData(foundCountry);
+                try {
+                    setPhoneNumber(formatPhoneNumber(value.slice(foundCountry.code.length), foundCountry.iso));
 
-            } catch (e) {
-                setPhoneNumber(value.slice(foundCountry.code.length));
-                console.log(e)
+                } catch (e) {
+                    setPhoneNumber(value.slice(foundCountry.code.length));
+                    console.log(e)
+                }
+            } else {
+                // Можно сбрасывать код, если не найден или оставить как есть
+                setCountryCode("Select Country");
+                setCountryData(undefined);
+
             }
-        } else {
-            // Можно сбрасывать код, если не найден или оставить как есть
-            setCountryCode("Select Country");
-        }
         } else if (value.length === 0) {
+            setCountryData(undefined);
             setCountryCode("Select Country");
-            setPhoneNumber("+");
+            setPhoneNumber("+ ");
 
         }
 
@@ -107,7 +128,7 @@ export default function App_a() {
                 log('Handshake done.');
 
                 const encryptedBytes = await encrypt(
-                    JSON.stringify({ type: "echo", message: "TEST_MSG_FGPROTO_WORKS" }),
+                    JSON.stringify({type: "echo", message: "TEST_MSG_FGPROTO_WORKS"}),
                     KEYS['key']
                 );
 
@@ -161,7 +182,6 @@ export default function App_a() {
     }, []);
 
 
-
     if (!isConnected && hasTriedConnecting) {
         return <ServerError c={connect}/>; // показываем ошибку до тех пор, пока не соединится
     }
@@ -176,8 +196,10 @@ export default function App_a() {
 
 
                 <div id="auth-container">
-                    <Img src={document.location.protocol + "//" + document.location.hostname + ":" + document.location.port + "/logo.ico"} alt='FastgramLogo' id='fastgram-logo'
-                         style={{width: "200px", height: "200px"}}/>
+                    <Img
+                        src={document.location.protocol + "//" + document.location.hostname + ":" + document.location.port + "/logo.ico"}
+                        alt='FastgramLogo' id='fastgram-logo'
+                        style={{width: "200px", height: "200px"}}/>
                     <span id='auth-title'>Fastgram</span>
                     <br/>
                     <span id='auth-action-hint'>Please, authorize to continue</span>
@@ -185,13 +207,22 @@ export default function App_a() {
 
                     <Paper
                         component="form"
-                        sx={{ p: '2px 4px', display: 'flex', alignItems: 'center', width: "150% !important", background: "none", maxWidth: "95vw" }}
+                        sx={{
+                            p: '2px 4px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            width: "150% !important",
+                            background: "none",
+                            maxWidth: "95vw"
+                        }}
                     >
                         <Select
                             labelId="country-code"
                             id="country-code"
                             value={countryCode}
-                            onChange={(event) => {setCountryCode(event.target.value)}}
+                            onChange={(event) => {
+                                setCountryCode(event.target.value)
+                            }}
                             label="Country code"
 
                             style={{
@@ -209,13 +240,14 @@ export default function App_a() {
                             {countryCodes.map((country) => {
                                 return (<MenuItem value={country['code']}>
                                     {/*{Flags[country['iso']]}*/}
-                                    <span
-                                        style={{ width: 24, height: 16, display: 'inline-block' }}
-                                        dangerouslySetInnerHTML={{ __html: Flags[country['iso']] }}
-                                    />
+                                    {country['iso'] !== "FV" ? <span
+                                        style={{width: 24, height: 16, display: 'inline-block'}}
+                                        dangerouslySetInnerHTML={{__html: Flags[country['iso']]}}
+                                    /> : <SimCardIcon/>}
+
 
                                     <span style={{marginLeft: "5%"}}>{country['country']} ({country['code']})</span>
-                                    </MenuItem>)
+                                </MenuItem>)
 
                             })}
                         </Select>
@@ -226,11 +258,15 @@ export default function App_a() {
                             value={phoneNumber}
                             onChange={handlePhoneChange}
                             onFocus={(event) => {
-                                if (event.target.value === "" && countryCode === "Select Country") {setPhoneNumber("+ ")}
-                            } }
+                                if (event.target.value === "" && countryCode === "Select Country") {
+                                    setPhoneNumber("+ ")
+                                }
+                            }}
                             onBlur={(event) => {
-                                if (event.target.value === "+ " || event.target.value === "+") {setPhoneNumber("")}
-                            } }
+                                if (event.target.value === "+ " || event.target.value === "+") {
+                                    setPhoneNumber("")
+                                }
+                            }}
                             onKeyDown={(e) => {
                                 const allowedKeys = [
                                     'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Tab',
@@ -246,9 +282,9 @@ export default function App_a() {
                                 style: {color: '#B0CFFF'}, // Цвет лейбла
                             }}
                             inputProps={{
-                            inputMode: 'numeric',     // Мобильные клавиатуры показывают только цифры
-                            pattern: '[0-9]*',        // HTML pattern
-                        }}
+                                inputMode: 'numeric',     // Мобильные клавиатуры показывают только цифры
+                                pattern: '[0-9]*',        // HTML pattern
+                            }}
                             InputProps={{
                                 style: {
                                     color: '#FFFFFF',         // Цвет текста

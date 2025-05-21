@@ -1,6 +1,7 @@
 export const countryCodes = [
     { code: '+1', country: 'United States/Canada', iso: 'US' }, // здесь по стандарту US для США, CA для Канады - можно уточнить
     { code: '+7', country: 'Russia/Kazakhstan', iso: 'RU' },   // RU - Россия (Казахстан - KZ)
+    { code: '+50', country: 'Fastgram Virtual Numbers', iso: 'FV'},
     { code: '+20', country: 'Egypt', iso: 'EG' },
     { code: '+27', country: 'South Africa', iso: 'ZA' },
     { code: '+30', country: 'Greece', iso: 'GR' },
