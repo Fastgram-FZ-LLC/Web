@@ -13,7 +13,8 @@ export const formatPhoneNumber = (input, region) => {
             // return 'Ошибка: ' + e.message;
         }
     } else {
-        const digits = input.replace(/\D/g, "");
+
+        const digits = (input.replace(/\D/g, "")).split("50")[1];
         if (digits.length === 8) {
             return digits.replace(/(\d{4})(\d{4})/, "$1 $2"); // 12345678 → 1234 5678
         } else if (digits.length === 7) {

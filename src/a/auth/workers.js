@@ -52,7 +52,6 @@ export const handlePhoneChange = (
 
         if (targetCountry) {
             const fullNumber = targetCountry.code + value;
-
             const formatted = formatPhoneNumber(fullNumber, targetCountry.iso);
 
             if (!formatted) {

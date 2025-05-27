@@ -8,6 +8,7 @@ import {formatPhoneNumber, checkNumberValidity} from "../../utils/PhoneNumber";
 import {handlePhoneChange, handleVerificationCodeChange, handleSubmitLogin, handleSubmitVerifyCode} from "./workers";
 import {encrypt, loadKey, decrypt} from '../FGProto';
 
+
 export default function AuthContainer(props, ref) {
     const FastgramLogo = useRef(null);
     const [loginSubmitValue, setLoginSubmitValue] = useState("SUBMIT");
@@ -117,6 +118,9 @@ export function AuthForm(
 ) {
     return (
         <>
+        <div
+            className={`auth-form-wrapper ${EnterVerifyCode ? 'verify-mode' : 'login-mode'}`}
+        >
             <Paper
                 component="form"
                 sx={!EnterVerifyCode ? {
@@ -171,6 +175,7 @@ export function AuthForm(
 
                 }
             </Paper>
+        </div>
         </>
     );
 }
