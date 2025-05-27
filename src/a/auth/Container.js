@@ -118,9 +118,7 @@ export function AuthForm(
 ) {
     return (
         <>
-        <div
-            className={`auth-form-wrapper ${EnterVerifyCode ? 'verify-mode' : 'login-mode'}`}
-        >
+
             <Paper
                 component="form"
                 sx={!EnterVerifyCode ? {
@@ -175,7 +173,7 @@ export function AuthForm(
 
                 }
             </Paper>
-        </div>
+
         </>
     );
 }
