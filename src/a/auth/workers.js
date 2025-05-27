@@ -9,77 +9,87 @@ export const handlePhoneChange = (
     setCountryCode,
     setCountryData
 ) => {
-    const value = event.target.value.replace(/\s+/g, '');
+    const rawValue = event.target.value.replace(/\s+/g, '');
+    let value = rawValue;
     let foundCountry = null;
-
-    // Если не выбрана страна — пробуем найти по номеру
-    if (countryCode === "Select Country") {
-        foundCountry = countryCodes.find(({ code }) => value.startsWith(code));
-    } else {
-        // Иначе ищем по названию страны
-        foundCountry = countryCodes.find(({ country }) => countryCode.startsWith(country));
+    if (rawValue.length === 0) {
+        setCountryCode("Select Country");
+        setCountryData(undefined);
+        setPhoneNumber("+ ");
     }
 
-    // Устанавливаем countryData, если еще не установлено
-    if (!countryData && countryCode !== "Select Country") {
-        const codeMatch = countryCodes.find(({ code }) => countryCode.startsWith(code));
-        if (codeMatch) {
-            setCountryData(codeMatch);
-            countryData = codeMatch;
+    // Если страна не выбрана — ищем по коду
+    if (countryCode === "Select Country") {
+        foundCountry = countryCodes.find(({ code }) => value.startsWith(code));
+        if (foundCountry) {
+            setCountryCode(foundCountry.code);
+            setCountryData(foundCountry);
+            value = value.slice(foundCountry.code.length);
+        }
+    } else {
+        // Страна выбрана вручную
+        if (!countryData) {
+            foundCountry = countryCodes.find(
+                ({ code, country }) => countryCode === code || countryCode.startsWith(country)
+            );
+            if (foundCountry) {
+                setCountryData(foundCountry);
+                countryData = foundCountry;
+            }
+        } else {
+            foundCountry = countryData;
+        }
+
+        // Убираем дублирующийся код из ввода, даже если страна виртуальная (iso === "FV")
+        if (foundCountry && value.startsWith(foundCountry.code)) {
+            value = value.slice(foundCountry.code.length);
         }
     }
 
-    // Обработка номера телефона
+    // Форматирование номера
     try {
-        if (countryData) {
-            if (countryData.iso === "FV") {
-                setPhoneNumber(formatPhoneNumber(value, countryData.iso));
-            } else {
-                setPhoneNumber(
-                    formatPhoneNumber(value, countryData.iso)?.slice(countryData.code.length) || value
-                );
-            }
-        } else if (foundCountry) {
-            if (foundCountry.iso === "FV") {
-                setPhoneNumber(formatPhoneNumber(value, foundCountry.iso));
-            } else {
-                setPhoneNumber(
-                    formatPhoneNumber(value, foundCountry.iso)?.slice(foundCountry.code.length) || value
-                );
-            }
-        } else {
-            if (value.startsWith('+')) {
-                setPhoneNumber('+ ' + value.replace('+', ''));
-            } else {
+        const targetCountry = foundCountry;
+
+        if (targetCountry) {
+            const fullNumber = targetCountry.code + value;
+
+            const formatted = formatPhoneNumber(fullNumber, targetCountry.iso);
+
+            if (!formatted) {
                 setPhoneNumber(value);
+                return;
+            }
+
+            // Удаляем код страны в начале — даже если виртуальная
+            const withoutCountryCode = formatted.replace(
+                new RegExp(`^\\+?${targetCountry.code.replace('+', '')}\\s*`),
+                ''
+            );
+
+            setPhoneNumber(withoutCountryCode);
+        } else {
+            if (rawValue.startsWith('+')) {
+                setPhoneNumber('+ ' + rawValue.replace('+', ''));
+            } else {
+                setPhoneNumber(rawValue);
             }
         }
     } catch (e) {
         setPhoneNumber(value);
     }
 
-    // Обработка установки кода страны, если найдена
-    if (foundCountry && value.length > foundCountry.code.length) {
-        if (countryCode === "Select Country") {
-            setCountryCode(foundCountry.code);
-            setCountryData(foundCountry);
-            try {
-                setPhoneNumber(formatPhoneNumber(value.slice(foundCountry.code.length), foundCountry.iso));
-            } catch (e) {
-                setPhoneNumber(value.slice(foundCountry.code.length));
-            }
-        } else {
-            // Страна выбрана вручную — сбрасываем, если код не соответствует
-            setCountryCode("Select Country");
-            setCountryData(undefined);
-        }
-    } else if (value.length === 0) {
-        // Очистка
-        setCountryData(undefined);
+
+    // Очистка
+    if (value.length === 0 && rawValue.length === 0) {
         setCountryCode("Select Country");
+        setCountryData(undefined);
         setPhoneNumber("+ ");
     }
+
 };
+
+
+
 
 
 export function handleVerificationCodeChange(event, VerificationCodeMaxLen, setVerificationCode) {

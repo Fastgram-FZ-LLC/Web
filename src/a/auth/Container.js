@@ -25,7 +25,7 @@ export default function AuthContainer(props, ref) {
         <>
             <div id="auth-container">
                 <AuthHat/>
-                <AuthForm
+                <ForwardedAuthForm
                     EnterVerifyCode={EnterVerifyCode}
                     countryCode={countryCode}
                     setCountryCode={setCountryCode}
@@ -40,7 +40,12 @@ export default function AuthContainer(props, ref) {
                     VerificationCodeMaxLen={VerificationCodeMaxLen}
                     setVerificationCode={setVerificationCode}
                     phoneInputRef={phoneInputRef}
-
+                    KEYS={KEYS}
+                    setLoginSubmitValue={setLoginSubmitValue}
+                    setEnterVerifyCode={setEnterVerifyCode}
+                    setVerificationEmailAddr={setVerificationEmailAddr}
+                    setVerificationCodeMaxLen={setVerificationCodeMaxLen}
+                    ref={ref}
                 />
                 <ForwardedSubmitBtn
                     ref={ref}
@@ -103,7 +108,12 @@ export function AuthForm(
         formatPhoneNumber,
         setVerificationCode,
         phoneInputRef,
-    }
+        KEYS,
+        setLoginSubmitValue,
+        setEnterVerifyCode,
+        setVerificationEmailAddr,
+        setVerificationCodeMaxLen
+    }, ref
 ) {
     return (
         <>
@@ -131,7 +141,7 @@ export function AuthForm(
                             setCountryCode={setCountryCode}
                             phoneInputRef={phoneInputRef}
                         />
-                        <PhoneInput
+                        <ForwardedPhoneInput
                             phoneNumber={phoneNumber}
                             countryCode={countryCode}
                             setPhoneNumber={setPhoneNumber}
@@ -141,6 +151,14 @@ export function AuthForm(
                             countryCodes={countryCodes}
                             formatPhoneNumber={formatPhoneNumber}
                             phoneInputRef={phoneInputRef}
+                            VerificationCode={VerificationCode}
+                            VerificationCodeMaxLen={VerificationCodeMaxLen}
+                            KEYS={KEYS}
+                            setLoginSubmitValue={setLoginSubmitValue}
+                            setEnterVerifyCode={setEnterVerifyCode}
+                            setVerificationEmailAddr={setVerificationEmailAddr}
+                            setVerificationCodeMaxLen={setVerificationCodeMaxLen}
+                            ref={ref}
                         />
                     </> :
                     <VerificationCodeInput
@@ -381,7 +399,15 @@ export function PhoneInput({
                                setCountryCode,
                                setCountryData,
                                phoneInputRef,
-                           }) {
+
+                               VerificationCode,
+                               VerificationCodeMaxLen,
+                               KEYS,
+                               setLoginSubmitValue,
+                               setEnterVerifyCode,
+                               setVerificationEmailAddr,
+                               setVerificationCodeMaxLen
+                           }, ref) {
     return (
         <>
             <TextField
@@ -391,6 +417,7 @@ export function PhoneInput({
                 autoComplete="off"
                 value={phoneNumber}
                 inputRef={phoneInputRef}
+
                 onChange={(event) => handlePhoneChange(event, countryCode, countryCodes, countryData, setPhoneNumber, formatPhoneNumber, setCountryCode, setCountryData)}
                 onFocus={(event) => {
                     if (event.target.value === "" && countryCode === "Select Country") {
@@ -404,13 +431,34 @@ export function PhoneInput({
                 }}
                 onKeyDown={(e) => {
                     const allowedKeys = [
-                        'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Tab', 'Ctrl&V'
+                        'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Tab', 'Ctrl&V', 'Enter'
                     ];
                     if (
                         !/[0-9]/.test(e.key) &&      // не цифра
                         !allowedKeys.includes(e.key)
                     ) {
                         e.preventDefault();
+                    }
+                    if (e.key === 'Enter') {
+                        handleSubmitLogin({
+                            VerificationCode,
+                            VerificationCodeMaxLen,
+                            encrypt,
+                            loadKey,
+                            decrypt,
+                            KEYS,
+                            setLoginSubmitValue,
+                            countryData,
+                            phoneNumber,
+                            checkNumberValidity,
+                            setEnterVerifyCode,
+                            setVerificationEmailAddr,
+                            setVerificationCodeMaxLen,
+                            countryCode,
+                            setCountryData,
+                            countryCodes
+                        }, ref)
+
                     }
                 }}
                 InputLabelProps={{
@@ -459,3 +507,5 @@ export function PhoneInput({
 
 export const ForwardedAuthContainer = forwardRef(AuthContainer);
 export const ForwardedSubmitBtn = forwardRef(SubmitBtn);
+export const ForwardedPhoneInput = forwardRef(PhoneInput);
+export const ForwardedAuthForm = forwardRef(AuthForm);
