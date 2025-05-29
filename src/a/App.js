@@ -5,18 +5,13 @@ import {log} from "../utils/Loggers";
 import "./css/auth.css";
 import {ForwardedAuthContainer} from "./auth/Container";
 import {AuthHat, AuthForm, SubmitBtn} from "./auth/Container";
-
+import ChatList from "./ChatList";
+import Loader from "../utils/Loaders";
 
 export default function App_a() {
     const socketRef = useRef(null);
-    const [isConnected, setIsConnected] = useState(true);
-    const [newMessageFromServer, setNewMessageFromServer] = useState(undefined);
-    const [hasTriedConnecting, setHasTriedConnecting] = useState(false);
+    const [connectionStatus, setConnectionStatus] = useState("connecting"); // "connecting" | "connected" | "failed"
     const [KEYS, setKEYS] = useState(undefined);
-
-    if (!navigator.onLine) {
-        setIsConnected(false);
-    }
 
     window.onbeforeunload = () => {
         if (socketRef.current) {
@@ -27,10 +22,18 @@ export default function App_a() {
     const connect = async (isUnmounted) => {
         if (isUnmounted) return;
 
+        setConnectionStatus("connecting");
         log("Attempting to connect to DC1...");
         socketRef.current = new WebSocket('wss://localhost:8000/apiws');
 
+        let failTimeout = setTimeout(() => {
+            if (!isUnmounted) {
+                setConnectionStatus("failed");
+            }
+        }, 1000); // 1 секунда "буфера" перед ошибкой
+
         socketRef.current.onopen = async () => {
+            clearTimeout(failTimeout); // соединение установлено — отменить ошибку
             log('Connected to DC1. Doing handshake.');
             try {
                 const key = await handshake(socketRef.current);
@@ -39,10 +42,11 @@ export default function App_a() {
                 const base64Key = btoa(String.fromCharCode(...new Uint8Array(exportedKey)))
                 localStorage.setItem("DC1_SRV_KEY", base64Key);
                 log('Handshake done.');
-                setIsConnected(true);
+                setConnectionStatus("connected");
             } catch (err) {
                 console.error('Handshake failed:', err);
-                socketRef.current.close(); // закрываем соединение при неудаче
+                socketRef.current.close();
+                setConnectionStatus("failed");
             }
         };
 
@@ -51,19 +55,23 @@ export default function App_a() {
         };
 
         socketRef.current.onclose = () => {
+            clearTimeout(failTimeout); // на случай, если закрытие до таймера
             log('Connection closed. Retrying in 3 seconds...');
-            setIsConnected(false);
             if (!isUnmounted) {
-                setTimeout(connect, 3000); // попытка переподключения через 3 секунды
+                setTimeout(() => connect(isUnmounted), 3000);
             }
         };
     };
 
+
     useEffect(() => {
-        // setInterval(engine, 1000); // to ban devtools
+        if (!navigator.onLine) {
+            setConnectionStatus("failed");
+            return;
+        }
+
         let isUnmounted = false;
         connect(isUnmounted);
-        setHasTriedConnecting(true);
 
         return () => {
             isUnmounted = true;
@@ -73,20 +81,28 @@ export default function App_a() {
         };
     }, []);
 
+    // === UI Logic ===
 
-    if (!isConnected && hasTriedConnecting) {
-        return <ServerError c={connect}/>; // показываем ошибку до тех пор, пока не соединится
+    if (connectionStatus === "connecting") {
+        // return <div className="loader">Подключение...</div>;
+        document.body.style.background = "#002743";
+
+        return <div style={{  transition: "background 0.5s ease"}}><div className="background-layer"></div><Loader text="Just a moment..." /></div>;
     }
 
-    if (localStorage.getItem("DC1_AUTH_KEY")) {
-        return <>{newMessageFromServer ? newMessageFromServer['message'] : "null"}</>;
+    if (connectionStatus === "failed") {
+        return <ServerError c={connect} />;
+    }
+
+    if (localStorage.getItem("DC1-USR-ACC") && localStorage.getItem("DC1-DEVICE-TOKEN")) {
+        return <ChatList />;
     } else {
-        document.body.style.background = "#002743"
+        document.body.style.background = "#002743";
         return (
             <>
                 <div className="background-layer"></div>
-                <ForwardedAuthContainer KEYS={KEYS} ref={socketRef}/>
+                <ForwardedAuthContainer KEYS={KEYS} ref={socketRef} />
             </>
-        )
+        );
     }
 }

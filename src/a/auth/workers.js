@@ -1,5 +1,5 @@
 import React, {forwardRef} from 'react';
-
+import ChatList from "../ChatList";
 
 export function isValidName(name) {
     const NAME_REGEX = /^[\p{L}\p{M}]['\-.\s\p{L}\p{M}]{1,29}$/u;
@@ -258,7 +258,9 @@ export async function handleSubmitVerifyCode({
                 decrypted = JSON.parse(decrypted);
                 if (decrypted['is_ok']) {
                     if (localStorage.getItem("DC1-AUTH-MODE") === "login") {
-                        alert("logged in");
+                        localStorage.setItem("DC1-USR-ACC", JSON.stringify(decrypted['user']));
+                        localStorage.removeItem("DC1-AUTH-MODE");
+                        document.location.reload();
                     } else if (localStorage.getItem("DC1-AUTH-MODE") === "registration") {
                         if (decrypted['data_needed']) {
                             setEnterProfileData(true);
@@ -381,7 +383,10 @@ export async function handleSubmitVerifyEmailCode({
         try {
             decrypted = JSON.parse(decrypted);
             if (decrypted['is_ok']) {
-                alert("registered");
+                localStorage.setItem("DC1-USR-ACC", JSON.stringify(decrypted['user']));
+                localStorage.removeItem("DC1-AUTH-MODE");
+                return <ChatList/>;
+
             } else {
                 setLoginSubmitValue("CODE_IS_INVALID");
             }

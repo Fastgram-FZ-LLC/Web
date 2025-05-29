@@ -21,7 +21,11 @@ export function Img({src, id, alt, style=undefined}) {
     useEffect(() => {
         if (element.current) {
             getImgPath(src).then((img) => {
-                element.current.src = img;
+                try {
+                    element.current.src = img;
+                } catch (e) {
+                    console.error(e);
+                }
             });
         }
     }, []);

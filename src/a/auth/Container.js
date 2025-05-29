@@ -143,6 +143,8 @@ export default function AuthContainer(props, ref) {
                     RegEmailCode={RegEmailCode}
                     RegVerifyEmailCodeLength={RegVerifyEmailCodeLength}
                     setRegEmailCodeErr={setRegEmailCodeErr}
+
+
                 />
             </div>
         </>

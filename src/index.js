@@ -9,7 +9,8 @@ import reportWebVitals from './utils/reportWebVitals';
 import {consoleWarn} from "./utils/DevToolsMgr";
 
 
-localStorage.clear();
+// localStorage.clear();
+document.body.style.background = "#002743";
 
 consoleWarn();
 const root = ReactDOM.createRoot(document.getElementById('root'));
