@@ -777,7 +777,10 @@ export function FinishReg({
                     if (event.target.value.length > 30) {
                         setLastnameErr(`Your last name is too long (${event.target.value.length} of 30)`)
                     }
-
+                    if (event.target.value === '') {
+                        setLastnameErr(undefined);
+                        setLastName(undefined);
+                    }
                     // if (!isValidName(event.target.value)) {
                     //     setLastnameErr("You are not using real surname")
                     // }
