@@ -28,7 +28,7 @@ export default function App_a() {
         if (isUnmounted) return;
 
         log("Attempting to connect to DC1...");
-        socketRef.current = new WebSocket('wss://192.168.0.203:8000/apiws');
+        socketRef.current = new WebSocket('wss://localhost:8000/apiws');
 
         socketRef.current.onopen = async () => {
             log('Connected to DC1. Doing handshake.');

@@ -11,7 +11,7 @@ export default function App() {
 
     useEffect(() => {
         if (document.location.pathname == "/") {
-            if (curr_version === null) {
+            if (!curr_version) {
                 curr_version = "a";
                 localStorage.setItem('current_version', curr_version);
             }

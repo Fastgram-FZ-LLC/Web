@@ -5,8 +5,26 @@ import {countryCodes} from "../../utils/CountryCodes";
 import * as Flags from 'country-flag-icons/string/3x2';
 import {forwardRef, useRef, useState} from "react";
 import {formatPhoneNumber, checkNumberValidity} from "../../utils/PhoneNumber";
-import {handlePhoneChange, handleVerificationCodeChange, handleSubmitLogin, handleSubmitVerifyCode} from "./workers";
+import {
+    handlePhoneChange,
+    handleVerificationCodeChange,
+    handleSubmitLogin,
+    handleSubmitVerifyCode,
+    validateEmail,
+    isValidName,
+    handleSubmitProfileData,
+    handleSubmitVerifyEmailCode
+} from "./workers";
 import {encrypt, loadKey, decrypt} from '../FGProto';
+
+export const BANNED_EMOJIS = [
+    "💣", "🧨", "🔪", "🪓", "⚔️", "🔫", "🩸", "☠️", "🕱", "⚰️", "🪦",
+    "🖕", "👊", "🫵",
+    "🍆", "🍑", "💦", "👅", "👉", "👌", "🔞", "👙", "👠",
+    "🐒", "🦍", "🐗",
+    "🤡", "😈", "👿", "👹", "👺", "🤬",
+    "🏴", "🏴‍☠️"
+];
 
 
 export default function AuthContainer(props, ref) {
@@ -20,34 +38,78 @@ export default function AuthContainer(props, ref) {
     const [VerificationCodeMaxLen, setVerificationCodeMaxLen] = useState(0);
     const [verificationEmailAddr, setVerificationEmailAddr] = useState("");
     const phoneInputRef = useRef(null);
-
+    const [emailErr, setEmailErr] = useState("");
+    const [firstnameErr, setFirstnameErr] = useState(undefined);
+    const [EnterProfileData, setEnterProfileData] = useState(false);
+    const [firstName, setFirstName] = useState("");
+    const [lastName, setLastName] = useState("");
+    const [email, setEmail] = useState(undefined);
+    const [lastnameErr, setLastnameErr] = useState(undefined);
+    const [isEmailRequiredByCfg, setIsEmailRequiredByCfg] = useState(false);
+    const [isRegVerifyEmail, setIsRegVerifyEmail] = useState(false);
+    const [RegVerifyEmailCodeLength, setRegVerifyEmailCodeLength] = useState(0);
+    const [RegEmailCode, setRegEmailCode] = useState("");
+    const [RegEmailCodeErr, setRegEmailCodeErr] = useState(undefined);
     const KEYS = props.KEYS;
+
     return (
         <>
             <div id="auth-container">
                 <AuthHat/>
-                <ForwardedAuthForm
-                    EnterVerifyCode={EnterVerifyCode}
-                    countryCode={countryCode}
-                    setCountryCode={setCountryCode}
-                    phoneNumber={phoneNumber}
-                    setPhoneNumber={setPhoneNumber}
-                    formatPhoneNumber={formatPhoneNumber}
-                    setCountryData={setCountryData}
-                    countryCodes={countryCodes}
-                    countryData={countryData}
-                    VerificationCode={VerificationCode}
-                    verificationEmailAddr={verificationEmailAddr}
-                    VerificationCodeMaxLen={VerificationCodeMaxLen}
-                    setVerificationCode={setVerificationCode}
-                    phoneInputRef={phoneInputRef}
-                    KEYS={KEYS}
-                    setLoginSubmitValue={setLoginSubmitValue}
-                    setEnterVerifyCode={setEnterVerifyCode}
-                    setVerificationEmailAddr={setVerificationEmailAddr}
-                    setVerificationCodeMaxLen={setVerificationCodeMaxLen}
-                    ref={ref}
-                />
+                {
+                    !isRegVerifyEmail ? (
+                        !EnterProfileData ? (
+                            <ForwardedAuthForm
+                                EnterVerifyCode={EnterVerifyCode}
+                                countryCode={countryCode}
+                                setCountryCode={setCountryCode}
+                                phoneNumber={phoneNumber}
+                                setPhoneNumber={setPhoneNumber}
+                                formatPhoneNumber={formatPhoneNumber}
+                                setCountryData={setCountryData}
+                                countryCodes={countryCodes}
+                                countryData={countryData}
+                                VerificationCode={VerificationCode}
+                                verificationEmailAddr={verificationEmailAddr}
+                                VerificationCodeMaxLen={VerificationCodeMaxLen}
+                                setVerificationCode={setVerificationCode}
+                                phoneInputRef={phoneInputRef}
+                                KEYS={KEYS}
+                                setLoginSubmitValue={setLoginSubmitValue}
+                                setEnterVerifyCode={setEnterVerifyCode}
+                                setVerificationEmailAddr={setVerificationEmailAddr}
+                                setVerificationCodeMaxLen={setVerificationCodeMaxLen}
+                                ref={ref}
+                            />
+                        ) : (
+                            <FinishReg
+                                firstName={firstName}
+                                setFirstName={setFirstName}
+                                lastName={lastName}
+                                setLastName={setLastName}
+                                email={email}
+                                setEmail={setEmail}
+                                emailErr={emailErr}
+                                setEmailErr={setEmailErr}
+                                firstnameErr={firstnameErr}
+                                setFirstnameErr={setFirstnameErr}
+                                lastnameErr={lastnameErr}
+                                setLastnameErr={setLastnameErr}
+                                isEmailRequiredByCfg={isEmailRequiredByCfg}
+                            />
+                        )
+                    ) : (
+                        <FinishRegVerifyEmail
+                            RegEmailCode={RegEmailCode}
+                            setRegEmailCode={setRegEmailCode}
+                            RegEmailCodeErr={RegEmailCodeErr}
+                            setRegEmailCodeErr={setRegEmailCodeErr}
+                            RegVerifyEmailCodeLength={RegVerifyEmailCodeLength}
+                        />
+                    )
+                }
+
+
                 <ForwardedSubmitBtn
                     ref={ref}
                     EnterVerifyCode={EnterVerifyCode}
@@ -68,8 +130,20 @@ export default function AuthContainer(props, ref) {
                     countryCode={countryCode}
                     setCountryData={setCountryData}
                     countryCodes={countryCodes}
+                    EnterProfileData={EnterProfileData}
+                    setEnterProfileData={setEnterProfileData}
+                    firstName={firstName}
+                    lastName={lastName}
+                    email={email}
+                    setIsEmailRequiredByCfg={setIsEmailRequiredByCfg}
+                    isEmailRequiredByCfg={isEmailRequiredByCfg}
+                    setRegVerifyEmailCodeLength={setRegVerifyEmailCodeLength}
+                    setIsRegVerifyEmail={setIsRegVerifyEmail}
+                    isRegVerifyEmail={isRegVerifyEmail}
+                    RegEmailCode={RegEmailCode}
+                    RegVerifyEmailCodeLength={RegVerifyEmailCodeLength}
+                    setRegEmailCodeErr={setRegEmailCodeErr}
                 />
-
             </div>
         </>
     );
@@ -198,7 +272,20 @@ export function SubmitBtn(
         setLoginSubmitValue,
         countryCode,
         setCountryData,
-        countryCodes
+        countryCodes,
+        EnterProfileData,
+        setEnterProfileData,
+        firstName,
+        lastName,
+        email,
+        setIsEmailRequiredByCfg,
+        isEmailRequiredByCfg,
+        setRegVerifyEmailCodeLength,
+        setIsRegVerifyEmail,
+        isRegVerifyEmail,
+        RegEmailCode,
+        RegVerifyEmailCodeLength,
+        setRegEmailCodeErr
     },
     ref
 ) {
@@ -210,7 +297,8 @@ export function SubmitBtn(
                 loadingPosition="start"
                 variant="contained"
                 disableElevation
-                onClick={!EnterVerifyCode
+
+                onClick={!isRegVerifyEmail ? !EnterProfileData ? !EnterVerifyCode
                     ? (event) => {
                         handleSubmitLogin({
                             event,
@@ -241,9 +329,38 @@ export function SubmitBtn(
                             loadKey,
                             decrypt,
                             KEYS,
-                            setLoginSubmitValue
+                            setLoginSubmitValue,
+                            setEnterProfileData,
+                            setIsEmailRequiredByCfg
                         }, ref)
-                    }
+                    } : (event) => {
+                    handleSubmitProfileData({
+                        event,
+                        firstName,
+                        lastName,
+                        email,
+                        setLoginSubmitValue,
+                        isEmailRequiredByCfg,
+                        setRegVerifyEmailCodeLength,
+                        setIsRegVerifyEmail,
+                        encrypt,
+                        loadKey,
+                        decrypt,
+                        KEYS,
+                    }, ref)
+                } : (event) => {
+                    handleSubmitVerifyEmailCode(
+                        {
+                            RegEmailCode,
+                            RegVerifyEmailCodeLength,
+                            setRegEmailCodeErr, encrypt,
+                            loadKey,
+                            decrypt,
+                            KEYS,
+                            setLoginSubmitValue
+                        }, ref
+                    )
+                }
                 }
                 sx={{
                     width: '100%',
@@ -507,6 +624,400 @@ export function PhoneInput({
         </>
     );
 }
+
+
+export function FinishReg({
+                              firstName,
+                              setFirstName,
+                              lastName,
+                              setLastName,
+                              email,
+                              setEmail,
+                              emailErr,
+                              setEmailErr,
+                              firstnameErr,
+                              setFirstnameErr,
+                              lastnameErr,
+                              setLastnameErr,
+                              isEmailRequiredByCfg
+                          }) {
+    return (
+        <>
+            <TextField
+                id="first-name"
+                label={!firstnameErr ? 'First name (required)' : firstnameErr}
+                variant="outlined"
+                autoComplete="off"
+                value={firstName}
+                onChange={(event) => {
+                    // if (BANNED_EMOJIS.some(emoji => event.target.value.includes(emoji))) {
+                    //     event.preventDefault();
+                    // } else {
+                    //     setFirstName(event.target.value);
+                    // }
+                    setFirstName(event.target.value);
+                    if (event.target.value.length > 20) {
+                        setFirstnameErr(`Your first name is too long (${event.target.value.length} of 20)`)
+                    }
+                    if (event.target.value.length > 2 && event.target.value.length < 21) {
+                        setFirstnameErr(undefined)
+                    }
+                }}
+
+                onBlur={(event) => {
+
+                    if (event.target.value.length < 3) {
+                        setFirstnameErr("Your first name is too short")
+                    }
+                    if (event.target.value.length > 2 && event.target.value.length < 21) {
+                        setFirstnameErr(undefined)
+                    }
+                    if (event.target.value.length > 20) {
+                        setFirstnameErr(`Your first name is too long (${event.target.value.length} of 20)`)
+                    }
+                    //
+                    // if (!isValidName(event.target.value)) {
+                    //     setFirstnameErr("You are not using real name")
+                    // }
+                    if (event.target.value === '') {
+                        setFirstnameErr("First name field is mandatory")
+                    }
+                }}
+
+                InputLabelProps={firstnameErr ? {
+                    style: {color: 'yellow', fontWeight: "bold"}, // Цвет лейбла
+                } : {
+                    style: {color: '#B0CFFF'}, // Цвет лейбла
+                }}
+                inputProps={{
+                    inputMode: 'numeric',     // Мобильные клавиатуры показывают только цифры
+                    pattern: '[0-9]*',        // HTML pattern
+                }}
+                InputProps={{
+                    style: {
+                        color: '#FFFFFF',         // Цвет текста
+                        borderColor: '#66B2FF',   // Это для кастомных бордеров, см. ниже
+                        borderRadius: 15
+
+                    },
+                }}
+                sx={firstnameErr ? {
+                    '& .MuiOutlinedInput-root': {
+                        '& fieldset': {
+                            borderColor: 'red',
+
+                        },
+                        '&:hover fieldset': {
+                            borderColor: 'red',
+
+                        },
+                        '&.Mui-focused fieldset': {
+                            borderColor: 'red',
+
+                        },
+                    },
+                } : {
+                    '& .MuiOutlinedInput-root': {
+                        '& fieldset': {
+                            borderColor: '#3399FF',
+
+                        },
+                        '&:hover fieldset': {
+                            borderColor: '#66B2FF',
+
+                        },
+                        '&.Mui-focused fieldset': {
+                            borderColor: '#00BFFF',
+
+                        },
+                    },
+                }}
+                style={{
+                    width: "100%",
+                    // background: "#d8d9d8",
+                    background: "#4b4b4b",
+                    borderRadius: 15,
+                    marginLeft: "2%",
+                    marginRight: "0"
+                }}
+            ></TextField>
+            <br/>
+            <TextField
+                id="last-name"
+                label={!lastnameErr ? 'Last name' : lastnameErr}
+                variant="outlined"
+                autoComplete="off"
+                value={lastName}
+                onChange={(event) => {
+                    // if (BANNED_EMOJIS.some(emoji => event.target.value.includes(emoji))) {
+                    //     event.preventDefault();
+                    // } else {
+                    //     setLastName(event.target.value);
+                    // }
+                    setLastName(event.target.value);
+                    if (event.target.value.length > 30) {
+                        setLastnameErr(`Your last name is too long (${event.target.value.length} of 30)`)
+                    }
+                    if (event.target.value.length > 2 && event.target.value.length < 31) {
+                        setLastnameErr(undefined)
+                    }
+
+                }}
+
+                onBlur={(event) => {
+
+                    if (event.target.value.length < 3) {
+                        setLastnameErr("Your last name is too short")
+                    }
+                    if (event.target.value.length > 2 && event.target.value.length < 31) {
+                        setLastnameErr(undefined)
+                    }
+                    if (event.target.value.length > 30) {
+                        setLastnameErr(`Your last name is too long (${event.target.value.length} of 30)`)
+                    }
+
+                    // if (!isValidName(event.target.value)) {
+                    //     setLastnameErr("You are not using real surname")
+                    // }
+                }}
+
+
+                InputLabelProps={{
+                    style: {color: '#B0CFFF'}, // Цвет лейбла
+                }}
+                inputProps={{
+                    inputMode: 'numeric',     // Мобильные клавиатуры показывают только цифры
+                    pattern: '[0-9]*',        // HTML pattern
+                }}
+                InputProps={{
+                    style: {
+                        color: '#FFFFFF',         // Цвет текста
+                        borderColor: '#66B2FF',   // Это для кастомных бордеров, см. ниже
+                        borderRadius: 15
+
+                    },
+                }}
+                sx={{
+                    '& .MuiOutlinedInput-root': {
+                        '& fieldset': {
+                            borderColor: '#3399FF',
+
+                        },
+                        '&:hover fieldset': {
+                            borderColor: '#66B2FF',
+
+                        },
+                        '&.Mui-focused fieldset': {
+                            borderColor: '#00BFFF',
+
+                        },
+                    },
+                }}
+                style={{
+                    width: "100%",
+                    // background: "#d8d9d8",
+                    background: "#4b4b4b",
+                    borderRadius: 15,
+                    marginLeft: "2%",
+                    marginRight: "0"
+                }}
+            ></TextField>
+
+
+            <br/>
+            <TextField
+                id="email"
+                label={!emailErr ? isEmailRequiredByCfg ? 'Valid email (required)' : 'Valid email' : emailErr}
+                variant="outlined"
+                autoComplete="off"
+                value={email}
+                onChange={(event) => {
+                    setEmail(event.target.value);
+                }}
+                onBlur={(event) => {
+                    if (event.target.value === '' && isEmailRequiredByCfg) {
+                        setEmailErr("Email field is mandatory");
+                    }
+                    if (!validateEmail(event.target.value) && event.target.value !== '') {
+                        setEmailErr("Email is invalid");
+                    }
+                    if (validateEmail(event.target.value)) {
+                        setEmailErr(undefined);
+                    }
+                }}
+
+
+                InputLabelProps={emailErr ? {
+                    style: {color: 'yellow', fontWeight: "bold"}, // Цвет лейбла
+                } : {
+                    style: {color: '#B0CFFF'}, // Цвет лейбла
+                }}
+                inputProps={{
+                    inputMode: 'numeric',     // Мобильные клавиатуры показывают только цифры
+                    pattern: '[0-9]*',        // HTML pattern
+                }}
+                InputProps={{
+                    style: {
+                        color: '#FFFFFF',         // Цвет текста
+                        borderColor: '#66B2FF',   // Это для кастомных бордеров, см. ниже
+                        borderRadius: 15
+
+                    },
+                }}
+                sx={emailErr ? {
+                    '& .MuiOutlinedInput-root': {
+                        '& fieldset': {
+                            borderColor: 'red',
+
+                        },
+                        '&:hover fieldset': {
+                            borderColor: 'red',
+
+                        },
+                        '&.Mui-focused fieldset': {
+                            borderColor: 'red',
+
+                        },
+                    },
+                } : {
+                    '& .MuiOutlinedInput-root': {
+                        '& fieldset': {
+                            borderColor: '#3399FF',
+
+                        },
+                        '&:hover fieldset': {
+                            borderColor: '#66B2FF',
+
+                        },
+                        '&.Mui-focused fieldset': {
+                            borderColor: '#00BFFF',
+
+                        },
+                    },
+                }}
+                style={{
+                    width: "100%",
+                    // background: "#d8d9d8",
+                    background: "#4b4b4b",
+                    borderRadius: 15,
+                    marginLeft: "2%",
+                    marginRight: "0"
+                }}
+            ></TextField>
+        </>
+    )
+}
+
+
+export function FinishRegVerifyEmail(
+    {    RegEmailCode,
+    setRegEmailCode,
+    RegEmailCodeErr,
+    setRegEmailCodeErr,
+    RegVerifyEmailCodeLength}
+) {
+    return (
+        <>
+            <TextField
+                id="email-code"
+                label={RegEmailCodeErr ? RegEmailCodeErr : 'Code from email'}
+                variant="outlined"
+                autoComplete="off"
+                value={RegEmailCode}
+                onChange={(event) => {
+                    setRegEmailCode(event.target.value);
+                    if (event.target.value.length > RegVerifyEmailCodeLength) {
+                        setRegEmailCodeErr(`Code is too long (${event.target.value.length} of ${RegVerifyEmailCodeLength})`)
+                    }
+                    if (event.target.value.length < RegVerifyEmailCodeLength + 1) {
+                        setRegEmailCodeErr(undefined)
+                    }
+                }}
+                onKeyDown={(e) => {
+                    const allowedKeys = [
+                        'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Tab', 'Ctrl&V'
+                    ];
+                    if (
+                        !/[0-9]/.test(e.key) &&      // не цифра
+                        !allowedKeys.includes(e.key)
+                    ) {
+                        e.preventDefault();
+                    }
+                }}
+                onBlur={(event) => {
+
+                    if (event.target.value.length < RegVerifyEmailCodeLength + 1) {
+                        setRegEmailCodeErr(undefined)
+                    }
+                    if (event.target.value.length > RegVerifyEmailCodeLength + 1) {
+                        setRegEmailCodeErr(`Code is too long (${event.target.value.length} of ${RegVerifyEmailCodeLength})`)
+                    }
+                    if (event.target.value === '') {
+                        setRegEmailCodeErr("This field is mandatory")
+                    }
+                }}
+
+                InputLabelProps={RegEmailCodeErr ? {
+                    style: {color: 'yellow', fontWeight: "bold"}, // Цвет лейбла
+                } : {
+                    style: {color: '#B0CFFF'}, // Цвет лейбла
+                }}
+                inputProps={{
+                    inputMode: 'numeric',     // Мобильные клавиатуры показывают только цифры
+                    pattern: '[0-9]*',        // HTML pattern
+                }}
+                InputProps={{
+                    style: {
+                        color: '#FFFFFF',         // Цвет текста
+                        borderColor: '#66B2FF',   // Это для кастомных бордеров, см. ниже
+                        borderRadius: 15
+
+                    },
+                }}
+                sx={RegEmailCodeErr ? {
+                    '& .MuiOutlinedInput-root': {
+                        '& fieldset': {
+                            borderColor: 'red',
+
+                        },
+                        '&:hover fieldset': {
+                            borderColor: 'red',
+
+                        },
+                        '&.Mui-focused fieldset': {
+                            borderColor: 'red',
+
+                        },
+                    },
+                } : {
+                    '& .MuiOutlinedInput-root': {
+                        '& fieldset': {
+                            borderColor: '#3399FF',
+
+                        },
+                        '&:hover fieldset': {
+                            borderColor: '#66B2FF',
+
+                        },
+                        '&.Mui-focused fieldset': {
+                            borderColor: '#00BFFF',
+
+                        },
+                    },
+                }}
+                style={{
+                    width: "100%",
+                    // background: "#d8d9d8",
+                    background: "#4b4b4b",
+                    borderRadius: 15,
+                    marginLeft: "2%",
+                    marginRight: "0"
+                }}
+            ></TextField>
+        </>
+    )
+}
+
 
 export const ForwardedAuthContainer = forwardRef(AuthContainer);
 export const ForwardedSubmitBtn = forwardRef(SubmitBtn);

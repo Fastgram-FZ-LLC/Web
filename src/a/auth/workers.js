@@ -1,4 +1,23 @@
 import React, {forwardRef} from 'react';
+
+
+export function isValidName(name) {
+    const NAME_REGEX = /^[\p{L}\p{M}]['\-.\s\p{L}\p{M}]{1,29}$/u;
+
+    const trimmed = name.trim();
+
+    // Простейшие анти-мусор фильтры
+    const isJunk = /^([a-zA-Z]{1,2}|\d+|[^\p{L}]+)$/u.test(trimmed) ||
+        /[\u{1F300}-\u{1FAFF}]/u.test(trimmed); // блок эмодзи
+
+    return NAME_REGEX.test(trimmed) && !isJunk;
+}
+
+export function validateEmail(email) {
+    const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    return re.test(email);
+}
+
 export const handlePhoneChange = (
     event,
     countryCode,
@@ -20,7 +39,7 @@ export const handlePhoneChange = (
 
     // Если страна не выбрана — ищем по коду
     if (countryCode === "Select Country") {
-        foundCountry = countryCodes.find(({ code }) => value.startsWith(code));
+        foundCountry = countryCodes.find(({code}) => value.startsWith(code));
         if (foundCountry) {
             setCountryCode(foundCountry.code);
             setCountryData(foundCountry);
@@ -30,7 +49,7 @@ export const handlePhoneChange = (
         // Страна выбрана вручную
         if (!countryData) {
             foundCountry = countryCodes.find(
-                ({ code, country }) => countryCode === code || countryCode.startsWith(country)
+                ({code, country}) => countryCode === code || countryCode.startsWith(country)
             );
             if (foundCountry) {
                 setCountryData(foundCountry);
@@ -86,9 +105,6 @@ export const handlePhoneChange = (
     }
 
 };
-
-
-
 
 
 export function handleVerificationCodeChange(event, VerificationCodeMaxLen, setVerificationCode) {
@@ -166,6 +182,7 @@ export async function handleSubmitLogin({
             if (decrypted['is_ok']) {
                 console.log(decrypted);
                 localStorage.setItem("DC1-DEVICE-TOKEN", decrypted['token']);
+                localStorage.setItem("DC1-AUTH-MODE", decrypted['auth_mode'])
                 socketRef.current.send(await encrypt(
                     JSON.stringify({type: "auth", token: localStorage.getItem("DC1-DEVICE-TOKEN")}),
                     await loadKey()
@@ -214,7 +231,9 @@ export async function handleSubmitVerifyCode({
                                                  loadKey,
                                                  decrypt,
                                                  KEYS,
-                                                 setLoginSubmitValue
+                                                 setLoginSubmitValue,
+                                                 setEnterProfileData,
+                                                 setIsEmailRequiredByCfg
                                              }, socketRef) {
     event.preventDefault();
     if (VerificationCode.length === VerificationCodeMaxLen) {
@@ -234,11 +253,20 @@ export async function handleSubmitVerifyCode({
             const arrayBuffer = await event.data.arrayBuffer();
             const encryptedData = new Uint8Array(arrayBuffer);
             let decrypted = await decrypt(encryptedData, KEYS['key']);
-            console.warn(decrypted)
+            console.error(decrypted)
             try {
                 decrypted = JSON.parse(decrypted);
                 if (decrypted['is_ok']) {
-                    alert("logged in");
+                    if (localStorage.getItem("DC1-AUTH-MODE") === "login") {
+                        alert("logged in");
+                    } else if (localStorage.getItem("DC1-AUTH-MODE") === "registration") {
+                        if (decrypted['data_needed']) {
+                            setEnterProfileData(true);
+                            setIsEmailRequiredByCfg(decrypted['email_required']);
+                        }
+                    } else {
+                        alert("Error. Config mismatch");
+                    }
                 } else {
                     setLoginSubmitValue("CODE_IS_INVALID");
                 }
@@ -258,3 +286,112 @@ export async function handleSubmitVerifyCode({
 }
 
 
+export async function handleSubmitProfileData({
+                                                  event,
+                                                  firstName,
+                                                  lastName,
+                                                  email,
+                                                  setLoginSubmitValue,
+                                                  isEmailRequiredByCfg,
+                                                  setRegVerifyEmailCodeLength,
+                                                  setIsRegVerifyEmail,
+
+                                                  encrypt,
+                                                  loadKey,
+                                                  decrypt,
+                                                  KEYS
+                                              }, ref) {
+    if (isEmailRequiredByCfg && email === "") {
+        setLoginSubmitValue("EMAIL_REQUIRED");
+        return;
+    }
+
+    if (firstName === "") {
+        setLoginSubmitValue("FIRST_NAME_REQUIRED");
+        return;
+    }
+
+    ref.current.send(await encrypt(
+        JSON.stringify({
+            type: "reg_complete",
+            first_name: firstName,
+            last_name: lastName,
+            email: email,
+            token: localStorage.getItem("DC1-DEVICE-TOKEN")
+        }),
+        await loadKey()
+    ));
+
+
+    ref.current.onmessage = async (event) => {
+        const arrayBuffer = await event.data.arrayBuffer();
+        const encryptedData = new Uint8Array(arrayBuffer);
+        let decrypted = await decrypt(encryptedData, KEYS['key']);
+        console.error(decrypted)
+        try {
+            decrypted = JSON.parse(decrypted);
+            if (decrypted['is_ok']) {
+                if (decrypted['action'] === "verify_email") {
+                    setRegVerifyEmailCodeLength(decrypted['digits_length']);
+                    setIsRegVerifyEmail(true);
+                }
+            } else {
+                setLoginSubmitValue("UNKNOWN_ERROR");
+            }
+
+        } catch (e) {
+            console.error(e);
+            ref.current.close();
+        }
+
+
+    };
+
+}
+
+
+export async function handleSubmitVerifyEmailCode({
+                                                      RegEmailCode,
+                                                      RegVerifyEmailCodeLength,
+                                                      setRegEmailCodeErr,
+                                                      encrypt,
+                                                      loadKey,
+                                                      decrypt,
+                                                      KEYS,
+                                                      setLoginSubmitValue
+                                                  }, ref) {
+    if (RegEmailCode.length !== RegVerifyEmailCodeLength) {
+        setRegEmailCodeErr("INVALID_CODE_LENGTH");
+        return;
+    }
+    ref.current.send(await encrypt(
+        JSON.stringify({
+            type: "reg_verify_email",
+            code: parseInt(RegEmailCode),
+            token: localStorage.getItem("DC1-DEVICE-TOKEN")
+        }),
+        await loadKey()
+    ));
+
+    ref.current.onmessage = async (event) => {
+        const arrayBuffer = await event.data.arrayBuffer();
+        const encryptedData = new Uint8Array(arrayBuffer);
+        let decrypted = await decrypt(encryptedData, KEYS['key']);
+        console.error(decrypted)
+        try {
+            decrypted = JSON.parse(decrypted);
+            if (decrypted['is_ok']) {
+                alert("registered");
+            } else {
+                setLoginSubmitValue("CODE_IS_INVALID");
+            }
+
+        } catch (e) {
+            console.error(e);
+            ref.current.close();
+        }
+
+
+    };
+
+}

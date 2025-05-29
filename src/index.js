@@ -1,9 +1,15 @@
+// Copyright (c) 2025 Pavel Postolnyi
+// Licensed under AGPLv3 - see LICENSE file for details
+
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import reportWebVitals from './utils/reportWebVitals';
 import {consoleWarn} from "./utils/DevToolsMgr";
+
+
+localStorage.clear();
 
 consoleWarn();
 const root = ReactDOM.createRoot(document.getElementById('root'));
