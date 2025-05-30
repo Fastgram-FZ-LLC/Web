@@ -13,7 +13,6 @@ export async function generateECDHKeyPair() {
         true,
         ["deriveBits"]
     );
-
     const publicKeySpki = await window.crypto.subtle.exportKey("spki", keyPair.publicKey);
     const publicKeyPem = convertSpkiToPem(publicKeySpki);
 
@@ -115,7 +114,7 @@ export async function handshake(websocket) {
                     "raw",
                     sharedSecret,
                     { name: "AES-GCM" },
-                    false,
+                    true,
                     ["encrypt", "decrypt"]
                 );
 
@@ -194,4 +193,20 @@ export async function decrypt(encryptedData: ArrayBuffer | Uint8Array, key: Cryp
     );
 
     return new TextDecoder().decode(decryptedBuffer);
+}
+
+
+export async function loadKey() {
+    const base64Key = localStorage.getItem("DC1_SRV_KEY");
+    if (base64Key) {
+        const raw = Uint8Array.from(atob(base64Key), c => c.charCodeAt(0));
+        const key = await crypto.subtle.importKey(
+            "raw",
+            raw,
+            { name: "AES-GCM" },
+            false,
+            ["encrypt", "decrypt"]
+        );
+        return key;  // если ты используешь объект KEYSS['key']
+    }
 }

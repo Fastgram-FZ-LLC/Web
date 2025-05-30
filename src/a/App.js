@@ -1,53 +1,52 @@
-import { handshake, encrypt, decrypt } from "./FGProto";
-import { useRef, useEffect, useState } from "react";
+import {decrypt, encrypt, handshake, loadKey} from "./FGProto";
+import {useEffect, useRef, useState} from "react";
 import ServerError from "../system-pages/ServerError";
-import { log } from "../utils/Loggers";
-import { engine } from "../utils/DevToolsMgr";
+import {log} from "../utils/Loggers";
+import "./css/auth.css";
+import {ForwardedAuthContainer} from "./auth/Container";
+import {AuthHat, AuthForm, SubmitBtn} from "./auth/Container";
+import ChatList from "./ChatList";
+import Loader from "../utils/Loaders";
 
 export default function App_a() {
     const socketRef = useRef(null);
-    const [isConnected, setIsConnected] = useState(true);
-    const [newMessageFromServer, setNewMessageFromServer] = useState(undefined);
-    const [hasTriedConnecting, setHasTriedConnecting] = useState(false);
+    const [connectionStatus, setConnectionStatus] = useState("connecting"); // "connecting" | "connected" | "failed"
+    const [KEYS, setKEYS] = useState(undefined);
 
-    if (!navigator.onLine) {
-        setIsConnected(false);
-    }
+    window.onbeforeunload = () => {
+        if (socketRef.current) {
+            socketRef.current.close();
+        }
+    };
 
     const connect = async (isUnmounted) => {
         if (isUnmounted) return;
 
+        setConnectionStatus("connecting");
         log("Attempting to connect to DC1...");
-        socketRef.current = new WebSocket('ws://127.0.0.1:8000/apiws');
+        socketRef.current = new WebSocket('wss://localhost:8000/apiws');
+
+        let failTimeout = setTimeout(() => {
+            if (!isUnmounted) {
+                setConnectionStatus("failed");
+            }
+        }, 1000); // 1 секунда "буфера" перед ошибкой
 
         socketRef.current.onopen = async () => {
+            clearTimeout(failTimeout); // соединение установлено — отменить ошибку
             log('Connected to DC1. Doing handshake.');
             try {
-                const KEYS = await handshake(socketRef.current);
+                const key = await handshake(socketRef.current);
+                setKEYS(await key);
+                const exportedKey = await crypto.subtle.exportKey("raw", key['key']);
+                const base64Key = btoa(String.fromCharCode(...new Uint8Array(exportedKey)))
+                localStorage.setItem("DC1_SRV_KEY", base64Key);
                 log('Handshake done.');
-
-                const encryptedBytes = await encrypt(
-                    JSON.stringify({ type: "echo", message: "TEST_MSG_FGPROTO_WORKS" }),
-                    KEYS['key']
-                );
-
-                socketRef.current.send(encryptedBytes);
-                socketRef.current.onmessage = async (event) => {
-                    const arrayBuffer = await event.data.arrayBuffer();
-                    const encryptedData = new Uint8Array(arrayBuffer);
-                    const decrypted = await decrypt(encryptedData, KEYS['key']);
-                    try {
-                        setNewMessageFromServer(JSON.parse(decrypted));
-                    } catch (e) {
-                        console.error(e);
-                        socketRef.current.close();
-                    }
-                };
-
-                setIsConnected(true);
+                setConnectionStatus("connected");
             } catch (err) {
                 console.error('Handshake failed:', err);
-                socketRef.current.close(); // закрываем соединение при неудаче
+                socketRef.current.close();
+                setConnectionStatus("failed");
             }
         };
 
@@ -56,21 +55,23 @@ export default function App_a() {
         };
 
         socketRef.current.onclose = () => {
+            clearTimeout(failTimeout); // на случай, если закрытие до таймера
             log('Connection closed. Retrying in 3 seconds...');
-            setIsConnected(false);
             if (!isUnmounted) {
-                setTimeout(connect, 3000); // попытка переподключения через 3 секунды
+                setTimeout(() => connect(isUnmounted), 3000);
             }
         };
     };
 
+
     useEffect(() => {
-        // setInterval(engine, 1000); // to ban devtools
+        if (!navigator.onLine) {
+            setConnectionStatus("failed");
+            return;
+        }
 
         let isUnmounted = false;
-
         connect(isUnmounted);
-        setHasTriedConnecting(true);
 
         return () => {
             isUnmounted = true;
@@ -80,9 +81,74 @@ export default function App_a() {
         };
     }, []);
 
-    if (!isConnected && hasTriedConnecting) {
-        return <ServerError c={connect}/>; // показываем ошибку до тех пор, пока не соединится
+    // === UI Logic ===
+
+    if (connectionStatus === "connecting") {
+        // return <div className="loader">Подключение...</div>;
+        document.body.style.background = "#002743";
+
+        return <div style={{  transition: "background 0.5s ease"}}><div className="background-layer"></div><Loader text="Just a moment..." /></div>;
     }
 
-    return <>{newMessageFromServer ? newMessageFromServer['message'] : "null"}</>;
+    if (connectionStatus === "failed") {
+        return <ServerError c={connect} />;
+    }
+
+    if (localStorage.getItem("DC1-USR-ACC") && localStorage.getItem("DC1-DEVICE-TOKEN")) {
+        loadKey()
+            .then(key => encrypt(JSON.stringify({type: "resume-session", token: localStorage.getItem("DC1-DEVICE-TOKEN")}), key))
+            .then(encryptedData => {
+                socketRef.current.send(encryptedData);
+            });
+        let isLogin = 0;
+        socketRef.current.onmessage = async (event) => {
+            const arrayBuffer = await event.data.arrayBuffer();
+            const encryptedData = new Uint8Array(arrayBuffer);
+            let decrypted = await decrypt(encryptedData, KEYS['key']);
+            try {
+
+                decrypted = JSON.parse(decrypted);
+                if (decrypted['is_ok']) {
+
+                    if (decrypted['old_token'] === localStorage.getItem("DC1-DEVICE-TOKEN")) {
+                        localStorage.setItem("DC1-DEVICE-TOKEN", decrypted['new_token']);
+                    } else {
+                        setConnectionStatus("failed");
+                        return <></>;
+                    }
+                } else {
+                    localStorage.clear();
+                    isLogin = 1;
+
+                }
+
+            } catch (e) {
+                console.error(e);
+                socketRef.current.close();
+
+            }
+
+
+        };
+        if (isLogin) {
+            return (
+                <>
+                    <div className="background-layer"></div>
+                    <ForwardedAuthContainer KEYS={KEYS} ref={socketRef} />
+                </>
+            );
+        }
+        return <ChatList />;
+
+
+
+    } else {
+        document.body.style.background = "#002743";
+        return (
+            <>
+                <div className="background-layer"></div>
+                <ForwardedAuthContainer KEYS={KEYS} ref={socketRef} />
+            </>
+        );
+    }
 }
