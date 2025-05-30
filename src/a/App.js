@@ -95,7 +95,53 @@ export default function App_a() {
     }
 
     if (localStorage.getItem("DC1-USR-ACC") && localStorage.getItem("DC1-DEVICE-TOKEN")) {
+        loadKey()
+            .then(key => encrypt(JSON.stringify({type: "resume-session", token: localStorage.getItem("DC1-DEVICE-TOKEN")}), key))
+            .then(encryptedData => {
+                socketRef.current.send(encryptedData);
+            });
+        let isLogin = 0;
+        socketRef.current.onmessage = async (event) => {
+            const arrayBuffer = await event.data.arrayBuffer();
+            const encryptedData = new Uint8Array(arrayBuffer);
+            let decrypted = await decrypt(encryptedData, KEYS['key']);
+            try {
+
+                decrypted = JSON.parse(decrypted);
+                if (decrypted['is_ok']) {
+
+                    if (decrypted['old_token'] === localStorage.getItem("DC1-DEVICE-TOKEN")) {
+                        localStorage.setItem("DC1-DEVICE-TOKEN", decrypted['new_token']);
+                    } else {
+                        setConnectionStatus("failed");
+                        return <></>;
+                    }
+                } else {
+                    localStorage.clear();
+                    isLogin = 1;
+
+                }
+
+            } catch (e) {
+                console.error(e);
+                socketRef.current.close();
+
+            }
+
+
+        };
+        if (isLogin) {
+            return (
+                <>
+                    <div className="background-layer"></div>
+                    <ForwardedAuthContainer KEYS={KEYS} ref={socketRef} />
+                </>
+            );
+        }
         return <ChatList />;
+
+
+
     } else {
         document.body.style.background = "#002743";
         return (
