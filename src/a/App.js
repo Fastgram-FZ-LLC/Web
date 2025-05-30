@@ -5,7 +5,7 @@ import {log} from "../utils/Loggers";
 import "./css/auth.css";
 import {ForwardedAuthContainer} from "./auth/Container";
 import {AuthHat, AuthForm, SubmitBtn} from "./auth/Container";
-import ChatList from "./ChatList";
+import MainContainer from "./MainContainer";
 import Loader from "../utils/Loaders";
 
 export default function App_a() {
@@ -138,7 +138,7 @@ export default function App_a() {
                 </>
             );
         }
-        return <ChatList />;
+        return <MainContainer />;
 
 
 

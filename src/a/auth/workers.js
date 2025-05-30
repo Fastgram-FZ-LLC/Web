@@ -1,5 +1,5 @@
 import React, {forwardRef} from 'react';
-import ChatList from "../ChatList";
+import MainContainer from "../MainContainer";
 
 export function isValidName(name) {
     const NAME_REGEX = /^[\p{L}\p{M}]['\-.\s\p{L}\p{M}]{1,29}$/u;
@@ -385,7 +385,7 @@ export async function handleSubmitVerifyEmailCode({
             if (decrypted['is_ok']) {
                 localStorage.setItem("DC1-USR-ACC", JSON.stringify(decrypted['user']));
                 localStorage.removeItem("DC1-AUTH-MODE");
-                return <ChatList/>;
+                return <MainContainer/>;
 
             } else {
                 setLoginSubmitValue("CODE_IS_INVALID");
