@@ -6,8 +6,13 @@ import IconButton from "@mui/material/IconButton";
 import SearchIcon from "@mui/icons-material/Search";
 import TextField from "@mui/material/TextField";
 import InputAdornment from "@mui/material/InputAdornment";
+import ProfileMenu from "./ProfileMenu";
+import { getTimeOfDay } from "../utils/TimeMgr";
 
 export default function MainContainer() {
+    const [openUserMenu, setOpenUserMenu] = useState(false);
+    const usr_name = JSON.parse(localStorage.getItem("DC1-USR-ACC"))['first_name'];
+
     const [size, setSize] = useState({
         width: window.innerWidth * 0.3,
         height: window.innerHeight,
@@ -42,7 +47,8 @@ export default function MainContainer() {
             >
                 <div id="LeftSideBar">
                     <div id="LeftSideBarHead">
-                        <IconButton id="MenuButton">
+                        <ProfileMenu title={`Good ${getTimeOfDay()}, ${usr_name}!`} openUserMenu={openUserMenu} setOpenUserMenu={setOpenUserMenu} />
+                        <IconButton id="MenuButton" onClick={(event) => {setOpenUserMenu(!openUserMenu)}}  >
                             <MenuIcon id="MenuIcon" />
                         </IconButton>
 
