@@ -9,7 +9,7 @@ import InputAdornment from "@mui/material/InputAdornment";
 import ProfileMenu from "./ProfileMenu";
 import { getTimeOfDay } from "../utils/TimeMgr";
 
-export default function MainContainer() {
+export default function MainContainer({socket, KEYS}) {
     const [openUserMenu, setOpenUserMenu] = useState(false);
     const usr_name = JSON.parse(localStorage.getItem("DC1-USR-ACC"))['first_name'];
 
@@ -47,7 +47,7 @@ export default function MainContainer() {
             >
                 <div id="LeftSideBar">
                     <div id="LeftSideBarHead">
-                        <ProfileMenu title={`Good ${getTimeOfDay()}, ${usr_name}!`} openUserMenu={openUserMenu} setOpenUserMenu={setOpenUserMenu} />
+                        <ProfileMenu title={`Good ${getTimeOfDay()}, ${usr_name}!`} openUserMenu={openUserMenu} setOpenUserMenu={setOpenUserMenu} socket={socket} KEYS={KEYS} />
                         <IconButton id="MenuButton" onClick={(event) => {setOpenUserMenu(!openUserMenu)}}  >
                             <MenuIcon id="MenuIcon" />
                         </IconButton>
