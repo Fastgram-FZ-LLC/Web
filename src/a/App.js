@@ -138,7 +138,7 @@ export default function App_a() {
                 </>
             );
         }
-        return <MainContainer />;
+        return <MainContainer socket={socketRef.current} KEYS={KEYS} />;
 
 
 

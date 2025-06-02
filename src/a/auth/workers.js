@@ -158,7 +158,7 @@ export async function handleSubmitLogin({
             return;
         }
         socketRef.current.send(await encrypt(
-            JSON.stringify({type: "server_auth", phone_number: C_DATA['code'] + phoneNumber.replace(" ", "")}),
+            JSON.stringify({type: "server_auth", phone_number: C_DATA['code'] + phoneNumber.replace(" ", ""), device_platform: "web", device_desc: localStorage.getItem("DEVICE_DESC"), device_model: localStorage.getItem("DEVICE_VERSION")}),
             await loadKey()
         ));
     } else {
@@ -167,7 +167,7 @@ export async function handleSubmitLogin({
             return;
         }
         socketRef.current.send(await encrypt(
-            JSON.stringify({type: "server_auth", phone_number: countryData['code'] + phoneNumber.replace(" ", "")}),
+            JSON.stringify({type: "server_auth", phone_number: countryData['code'] + phoneNumber.replace(" ", ""), device_platform: "web", device_desc: localStorage.getItem("DEVICE_DESC"), device_model: localStorage.getItem("DEVICE_VERSION")}),
             await loadKey()
         ));
     }
