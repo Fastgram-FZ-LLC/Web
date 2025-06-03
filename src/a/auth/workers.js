@@ -1,5 +1,5 @@
 import React, {forwardRef} from 'react';
-import ChatList from "../ChatList";
+import MainContainer from "../MainContainer";
 
 export function isValidName(name) {
     const NAME_REGEX = /^[\p{L}\p{M}]['\-.\s\p{L}\p{M}]{1,29}$/u;
@@ -158,7 +158,7 @@ export async function handleSubmitLogin({
             return;
         }
         socketRef.current.send(await encrypt(
-            JSON.stringify({type: "server_auth", phone_number: C_DATA['code'] + phoneNumber.replace(" ", "")}),
+            JSON.stringify({type: "server_auth", phone_number: C_DATA['code'] + phoneNumber.replace(" ", ""), device_platform: "web", device_desc: localStorage.getItem("DEVICE_DESC"), device_model: localStorage.getItem("DEVICE_VERSION")}),
             await loadKey()
         ));
     } else {
@@ -167,7 +167,7 @@ export async function handleSubmitLogin({
             return;
         }
         socketRef.current.send(await encrypt(
-            JSON.stringify({type: "server_auth", phone_number: countryData['code'] + phoneNumber.replace(" ", "")}),
+            JSON.stringify({type: "server_auth", phone_number: countryData['code'] + phoneNumber.replace(" ", ""), device_platform: "web", device_desc: localStorage.getItem("DEVICE_DESC"), device_model: localStorage.getItem("DEVICE_VERSION")}),
             await loadKey()
         ));
     }
@@ -385,7 +385,7 @@ export async function handleSubmitVerifyEmailCode({
             if (decrypted['is_ok']) {
                 localStorage.setItem("DC1-USR-ACC", JSON.stringify(decrypted['user']));
                 localStorage.removeItem("DC1-AUTH-MODE");
-                return <ChatList/>;
+                return <MainContainer/>;
 
             } else {
                 setLoginSubmitValue("CODE_IS_INVALID");

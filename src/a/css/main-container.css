@@ -1,0 +1,236 @@
+@font-face {
+    font-family: "SansThai";
+    src: url("../../../public/fonts/SansThai.ttf") format("truetype");
+}
+
+#main-container {
+    display: flex;
+    height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+}
+
+/* Сайдбар */
+#LeftSideBar {
+    height: 100vh;
+    width: 30vw;
+    /*min-width: 280px;*/
+    /*max-width: 400px;*/
+    border-right: 2px solid white;
+    background-color: transparent;
+}
+
+/* Шапка сайдбара */
+#LeftSideBarHead {
+    width: 100%;
+    height: 8vh;
+    display: flex;
+    align-items: center;
+    padding: 0 1vw;
+    gap: 1vw;
+    border-bottom: 2px solid white;
+}
+
+/* Иконка меню */
+#MenuIcon {
+    font-size: 2vw;
+    color: white;
+}
+
+/* Поле поиска */
+#ChatSearch {
+    width: 24vw;
+    font-size: 1vw;
+}
+
+#ChatSearch::placeholder {
+    color: white;
+    opacity: 0.8;
+}
+
+#ChatSearch:hover {
+    border-bottom-color: white;
+}
+
+/* Контейнер чата */
+#ChatContainer {
+    height: 100vh;
+    width: 70vw;
+    margin-left: 30vw;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+}
+
+/* Содержимое */
+#ChatContent {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    z-index: 1;
+}
+
+#StartNewChatSign {
+    background-color: gray;
+    color: white;
+    padding: 0.8vw;
+    border-radius: 1vw;
+    width: 15vw;
+    font-family: "SansThai", sans-serif;
+    font-size: 1rem;
+    word-wrap: break-word;
+}
+#MenuButton {
+    min-width: 48px;
+    min-height: 48px;
+    padding: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    position: relative;
+    z-index: 9999;
+    background: transparent;
+    border: none;
+}
+
+.chat-list-item {
+    display: block;
+    width: 100%;
+    background: none;
+    border: none;
+    color: white;
+    padding: 0.5rem 1rem;
+    text-align: left;
+    font-size: 1rem;
+    cursor: pointer;
+    border-bottom: 1px solid #444;
+}
+
+.chat-list-item:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+}
+/* Адаптация */
+/*@media (max-width: 768px) {*/
+/*    .chat-hidden-mobile {*/
+/*        display: none;*/
+/*    }*/
+/*    !*#LeftSideBar {*!*/
+/*    !*    width: 100vw;*!*/
+/*    !*    height: auto;*!*/
+/*    !*    border-right: none;*!*/
+/*    !*    border-bottom: 2px solid white;*!*/
+/*    !*}*!*/
+/*    #LeftSideBar {*/
+/*        width: 100vw !important;*/
+/*        height: 100vh !important;*/
+/*        position: fixed !important;*/
+/*        top: 0;*/
+/*        left: 0;*/
+/*        z-index: 1000;*/
+/*        background-color: #222;*/
+/*    }*/
+
+/*    !*#ChatContainer {*!*/
+/*    !*    margin-left: 0;*!*/
+/*    !*    !*width: 100vw;*!*!*/
+/*    !*}*!*/
+
+/*    #ChatSearch {*/
+/*        width: 80vw;*/
+/*        font-size: 4vw;*/
+/*    }*/
+
+/*    #MenuIcon {*/
+/*        font-size: 6vw;*/
+/*    }*/
+
+/*    #StartNewChatSign {*/
+/*        width: 80vw;*/
+/*        font-size: 0.9rem;*/
+/*    }*/
+/*    !*#LeftSideBarHead {*!*/
+/*    !*    height: 56px;*!*/
+/*    !*}*!*/
+
+/*    #MenuButton {*/
+/*        min-width: 6vw;*/
+/*        min-height: 6vw;*/
+/*        padding: 6px;*/
+/*    }*/
+/*    #ChatContainer {*/
+/*        position: relative;*/
+/*        height: 100vh;*/
+/*        background-color: #111;*/
+/*        overflow: auto;*/
+/*    }*/
+
+/*    #LeftSideBarHead {*/
+/*        height: 56px;*/
+/*    }*/
+
+/*}*/
+
+@media (max-width: 768px) {
+    #LeftSideBar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        height: 100vh;
+        width: 100vw;
+        z-index: 1000;
+        background-color: transparent; /* как было */
+        border-right: none;
+        border-bottom: 2px solid white;
+        overflow-y: auto;
+        transition: transform 0.3s ease;
+        transform: translateX(0); /* по умолчанию видно */
+    }
+
+    #LeftSideBar.hide {
+        transform: translateX(-100%);
+    }
+
+    #ChatContainer {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100vw;
+        height: 100vh;
+        background-color: transparent; /* оставляем твой */
+        margin-left: 0 !important; /* отменяем сдвиг */
+        display: none; /* по умолчанию скрыт */
+        flex-direction: column;
+        z-index: 999; /* ниже сайдбара */
+    }
+
+    #ChatContainer.show {
+        display: flex;
+    }
+
+    #LeftSideBarHead {
+        height: 56px;
+    }
+
+    #ChatSearch {
+        width: 80vw;
+        font-size: 4vw;
+    }
+
+    #MenuIcon {
+        font-size: 6vw;
+    }
+
+    #StartNewChatSign {
+        width: 80vw;
+        font-size: 0.9rem;
+    }
+
+    #MenuButton {
+        min-width: 6vw;
+        min-height: 6vw;
+        padding: 6px;
+    }
+}
