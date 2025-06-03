@@ -53,7 +53,7 @@ export default function MainContainer({socket, KEYS}) {
                         </IconButton>
 
                         <TextField
-                            placeholder="Search"
+                            placeholder="Search chats or users"
                             variant="standard"
                             id="ChatSearch"
                             sx={{

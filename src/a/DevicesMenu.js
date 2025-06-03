@@ -6,8 +6,24 @@ import FormControl from '@mui/material/FormControl';
 import Select from '@mui/material/Select';
 import Divider from '@mui/material/Divider';
 import Swal from 'sweetalert2';
-
-
+import PropTypes from 'prop-types';
+import {Global} from '@emotion/react';
+import {styled} from '@mui/material/styles';
+import CssBaseline from '@mui/material/CssBaseline';
+import {grey} from '@mui/material/colors';
+import Button from '@mui/material/Button';
+import Box from '@mui/material/Box';
+import Skeleton from '@mui/material/Skeleton';
+import Typography from '@mui/material/Typography';
+import SwipeableDrawer from '@mui/material/SwipeableDrawer';
+import CloseIcon from '@mui/icons-material/Close';
+import Table from '@mui/material/Table';
+import TableBody from '@mui/material/TableBody';
+import TableCell from '@mui/material/TableCell';
+import TableContainer from '@mui/material/TableContainer';
+import TableHead from '@mui/material/TableHead';
+import TableRow from '@mui/material/TableRow';
+import Paper from '@mui/material/Paper';
 import AndroidIcon from '@mui/icons-material/Android';
 import CLIIcon from '@mui/icons-material/Terminal';
 import WebIcon from '@mui/icons-material/Public';
@@ -17,8 +33,7 @@ import IphoneIcon from '@mui/icons-material/PhoneIphone';
 import MacbookIcon from '@mui/icons-material/LaptopMac';
 import UnkDeviceIcon from '@mui/icons-material/DevicesOther';
 import StopIcon from '@mui/icons-material/PanTool';
-
-
+import Alert from '@mui/material/Alert';
 import List from '@mui/material/List';
 import ListItem from '@mui/material/ListItem';
 import ListItemButton from '@mui/material/ListItemButton';
@@ -26,14 +41,55 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import InboxIcon from '@mui/icons-material/Inbox';
 import DraftsIcon from '@mui/icons-material/Drafts';
+import "./css/device-menu.css";
+
+const drawerBleeding = 56;
+
+const Root = styled('div')(({theme}) => ({
+    height: '100%',
+    backgroundColor: grey[100],
+    ...theme.applyStyles('dark', {
+        backgroundColor: (theme.vars || theme).palette.background.default,
+    }),
+}));
+
+const StyledBox = styled('div')(({theme}) => ({
+    backgroundColor: '#fff',
+    ...theme.applyStyles('dark', {
+        backgroundColor: grey[800],
+    }),
+}));
+
+const Puller = styled('div')(({theme}) => ({
+    width: 30,
+    height: 6,
+    backgroundColor: grey[300],
+    borderRadius: 3,
+    position: 'absolute',
+    top: 8,
+    left: 'calc(50% - 15px)',
+    ...theme.applyStyles('dark', {
+        backgroundColor: grey[900],
+    }),
+}));
 
 
-export default function DevicesMenu({socket, KEYS, setOpenUserMenu, selectedMenu, setSelectedMenu}) {
+export default function DevicesMenu({
+                                        socket,
+                                        KEYS,
+                                        setOpenUserMenu,
+                                        selectedMenu,
+                                        setSelectedMenu,
+                                        setOpenCurrDeviceDrawer,
+                                        setCurrDeviceData,
+                                        setCurrDeviceHash,
+                                        devices,
+                                        setDevices
+                                    }) {
     const [timeouts, setTimeouts] = useState([]);
     const [currentTimeout, setCurrentTimeout] = useState(7776000);
     const [timeoutErr, setTimeoutErr] = useState(undefined);
     const [currentDeviceHash, setCurrentDeviceHash] = useState(undefined);
-    const [devices, setDevices] = useState([]);
 
     useEffect(() => {
         loadKey()
@@ -109,6 +165,9 @@ export default function DevicesMenu({socket, KEYS, setOpenUserMenu, selectedMenu
                 setOpenUserMenu={setOpenUserMenu}
                 selectedMenu={selectedMenu}
                 setSelectedMenu={setSelectedMenu}
+                setOpenCurrDeviceDrawer={setOpenCurrDeviceDrawer}
+                setCurrDeviceData={setCurrDeviceData}
+                setCurrDeviceHash={setCurrDeviceHash}
             />
             <ChangeDeviceTimeout
                 timeouts={timeouts}
@@ -121,7 +180,20 @@ export default function DevicesMenu({socket, KEYS, setOpenUserMenu, selectedMenu
     )
 }
 
-function DevicesList({devices, currentDeviceHash, setCurrentDeviceHash, socket, setDevices, setOpenUserMenu, selectedMenu, setSelectedMenu}) {
+function DevicesList({
+                         devices,
+                         currentDeviceHash,
+                         setCurrentDeviceHash,
+                         socket,
+                         setDevices,
+                         setOpenUserMenu,
+                         selectedMenu,
+                         setSelectedMenu,
+                         setOpenCurrDeviceDrawer,
+                         setCurrDeviceData,
+                         setCurrDeviceHash
+                     }) {
+
     console.warn(devices)
     const listItems = [];
 
@@ -136,6 +208,10 @@ function DevicesList({devices, currentDeviceHash, setCurrentDeviceHash, socket, 
                 <>
                     <ListItem key={key} disablePadding style={{marginLeft: 0}}>
                         <ListItemButton onClick={() => {
+                            setOpenCurrDeviceDrawer(true);
+                            setOpenUserMenu(false)
+                            setCurrDeviceData(devices[key]);
+                            setCurrDeviceHash(key);
                         }}>
                             {platformToIcon(item.device_platform)}
                             <ListItemText primary={item.device_desc + " " + item.device_model}
@@ -170,6 +246,10 @@ function DevicesList({devices, currentDeviceHash, setCurrentDeviceHash, socket, 
             listItems.push(
                 <ListItem key={key} disablePadding>
                     <ListItemButton onClick={() => {
+                        setOpenCurrDeviceDrawer(true);
+                        setOpenUserMenu(false)
+                        setCurrDeviceData(devices[key]);
+                        setCurrDeviceHash(key);
                     }}>
                         {platformToIcon(item.device_platform)}
                         <ListItemText
@@ -369,6 +449,7 @@ function killAllDevices(event, currentDeviceHash, devices, socket, setDevices, s
                         setDevices(all_devices);
                     } else {
                         const prev_entry = selectedMenu;
+
                         setOpenUserMenu(false);
 
                         Swal.fire({
@@ -377,9 +458,15 @@ function killAllDevices(event, currentDeviceHash, devices, socket, setDevices, s
                             icon: 'error',
                             showCancelButton: false,
                             confirmButtonText: 'OK',
+                            allowOutsideClick: false,
+                            allowEscapeKey: false,
+                            allowEnterKey: true,
+                            backdrop: true,
                         }).then((result) => {
-                            setSelectedMenu(prev_entry);
-                            setOpenUserMenu(true);
+                            if (result.isConfirmed) {
+                                setSelectedMenu(prev_entry);
+                                setOpenUserMenu(true);
+                            }
                         });
                     }
 
@@ -393,4 +480,303 @@ function killAllDevices(event, currentDeviceHash, devices, socket, setDevices, s
 
 
     }
+}
+
+
+export function CurrentDeviceDrawer({
+                                        openCurrDeviceDrawer,
+                                        setOpenCurrDeviceDrawer,
+                                        selectedMenu,
+                                        setOpenUserMenu,
+                                        setSelectedMenu,
+                                        currDeviceData,
+                                        socket,
+                                        currDeviceHash,
+                                        devices,
+                                        setDevices
+                                    }) {
+console.error(devices)
+    const [prevEntry, setPrevEntry] = useState(selectedMenu);
+    const [tableData, setTableData] = useState([]);
+
+    if (!prevEntry && selectedMenu) {
+        setPrevEntry(selectedMenu)
+    }
+    const toggleDrawer = (newOpen) => () => {
+        setOpenCurrDeviceDrawer(newOpen);
+
+        if (!newOpen) {
+            setSelectedMenu(prevEntry);
+            setOpenUserMenu(true);
+        }
+    };
+    useEffect(() => {
+        if (currDeviceData) {
+            const login_at = new Date(currDeviceData['device_login_at'] * 1000);
+            let seen_at;
+            if (!currDeviceData['device_is_online']) {
+                seen_at = new Date(currDeviceData['device_last_seen'] * 1000).toLocaleString();
+            } else {
+                seen_at = undefined
+            }
+
+
+            let tableValues = [
+                createData("IP", currDeviceData['device_ip']),
+                createData("Location", currDeviceData['device_city'] + ", " + currDeviceData['device_country']),
+                createData("Status", currDeviceData['device_is_online'] ? "Online" : "Offline"),
+                createData("Last seen at", currDeviceData['device_is_online'] ? "This device is active now" : seen_at),
+                createData("Completed auth", currDeviceData['device_is_completed_auth'] ? "Yes" : "No"),
+                createData("Current", currDeviceData['device_is_current'] ? "Yes" : "No"),
+                createData("Login at", login_at ? login_at.toLocaleString() : "-"),
+                createData("Note", (Date.now() / 1000 < login_at.getTime() + 3600 * 24 * 1000) ? "This device was logged in less than 24 hours ago. Be careful!" : "-"),
+
+            ];
+            setTableData(tableValues);
+        }
+    }, [currDeviceData]);
+    if (!currDeviceData) {
+        return;
+    }
+    let icon = undefined;
+    const baseStyle = {
+        fontSize: '6rem',
+        borderRadius: '50%',
+        padding: '10px',
+        alignSelf: 'center',
+        boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+        transition: 'transform 0.3s ease',
+    };
+
+    let iconStyle = {
+        ...baseStyle,
+        color: "white",
+        backgroundColor: 'gray',
+        cursor: 'default',
+    };
+
+    if (currDeviceData['device_platform'] === "Web") {
+        iconStyle = {
+            ...iconStyle,
+            backgroundColor: 'linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)', // синий градиент
+            color: '#005f99',
+            boxShadow: '0 0 15px #00f2fe',
+            cursor: 'pointer',
+        };
+        icon = <WebIcon id="CurrentDeviceIcon" style={iconStyle}/>;
+    } else if (currDeviceData['device_platform'] === "cli") {
+        iconStyle = {
+            ...iconStyle,
+            backgroundColor: '#2d2d2d', // темно-серый
+            color: '#f5f5f5',
+            boxShadow: '0 0 15px #888',
+            cursor: 'pointer',
+        };
+        icon = <CLIIcon id="CurrentDeviceIcon" style={iconStyle}/>;
+    } else if (currDeviceData['device_platform'] === "windows") {
+        iconStyle = {
+            ...iconStyle,
+            backgroundColor: '#0078d7', // фирменный синий Windows
+            color: '#fff',
+            boxShadow: '0 0 15px #0078d7',
+            cursor: 'pointer',
+        };
+        icon = <WindowsIcon id="CurrentDeviceIcon" style={iconStyle}/>;
+    } else if (currDeviceData['device_platform'] === "android") {
+        iconStyle = {
+            ...iconStyle,
+            backgroundColor: '#3ddc84', // зеленый андроид
+            color: '#004d28',
+            boxShadow: '0 0 15px #3ddc84',
+            cursor: 'pointer',
+        };
+        icon = <AndroidIcon id="CurrentDeviceIcon" style={iconStyle}/>;
+    } else if (currDeviceData['device_platform'] === "linux") {
+        iconStyle = {
+            ...iconStyle,
+            backgroundColor: '#f0db4f', // желтый (можно поменять на красный или оранжевый)
+            color: '#000',
+            boxShadow: '0 0 15px #f0db4f',
+            cursor: 'pointer',
+        };
+        icon = <LinuxIcon id="CurrentDeviceIcon" style={iconStyle}/>;
+    } else if (currDeviceData['device_platform'] === "ios") {
+        iconStyle = {
+            ...iconStyle,
+            backgroundColor: 'linear-gradient(135deg, #5fc3e4 0%, #007aff 100%)', // градиент iOS синий
+            color: '#fff',
+            boxShadow: '0 0 15px #007aff',
+            cursor: 'pointer',
+        };
+        icon = <IphoneIcon id="CurrentDeviceIcon" style={iconStyle}/>;
+    } else if (currDeviceData['device_platform'] === "macos") {
+        iconStyle = {
+            ...iconStyle,
+            backgroundColor: '#333', // темно-серый для MacOS
+            color: '#bbb',
+            boxShadow: '0 0 15px #555',
+            cursor: 'pointer',
+        };
+        icon = <MacbookIcon id="CurrentDeviceIcon" style={iconStyle}/>;
+    } else {
+        iconStyle = {
+            ...iconStyle,
+            backgroundColor: '#aaa',
+            color: '#444',
+            boxShadow: '0 0 15px #666',
+            cursor: 'default',
+        };
+        icon = <UnkDeviceIcon id="CurrentDeviceIcon" style={iconStyle}/>;
+    }
+
+
+    return (
+        <>
+            <SwipeableDrawer
+                anchor="bottom"
+                open={openCurrDeviceDrawer}
+                onClose={toggleDrawer(false)}
+                onOpen={toggleDrawer(true)}
+                swipeAreaWidth={drawerBleeding}
+                disableSwipeToOpen={true}
+                PaperProps={{
+                    sx: {
+                        height: '87vh', // или сколько тебе нужно — можно и 300px
+                        borderTopLeftRadius: 12,
+                        borderTopRightRadius: 12,
+                        width: "40vw",
+                        marginLeft: "30vw",
+                        display: 'flex',
+                        backdropFilter: 'blur(5px)',
+                    }
+                }}
+
+            >
+
+                <CloseIcon sx={{
+                    color: "grey",
+                    alignSelf: "end",
+                    fontSize: '45px',
+                    cursor: 'pointer',
+                    marginRight: "5px",
+                    marginTop: "5px"
+                }} onClick={(event) => {
+                    setOpenCurrDeviceDrawer(false);
+                    setSelectedMenu(prevEntry);
+                    setOpenUserMenu(true);
+                }}/>
+                {icon}
+                <br/>
+                {/*{JSON.stringify(currDeviceData)}*/}
+                <h1 style={{alignSelf: "center"}}>{currDeviceData['device_desc']}</h1>
+                <small style={{
+                    color: "grey",
+                    alignSelf: "center",
+                    fontSize: "17px",
+                    fontStyle: "italic",
+                }}>Version {currDeviceData['device_model']}</small>
+                <br/>
+                <DeviceTable tableData={tableData}/>
+
+                {currDeviceData['device_is_current'] ? <Alert variant="outlined" severity="info" sx={{
+                    width: "70%",
+                    alignSelf: "center",
+                }}>
+                    You can't end your current session here. To do this, use the logout button.
+                </Alert> : <Button variant="contained" color="error" style={{
+                    width: "80%",
+                    alignSelf: "center",
+
+                }} onClick={(event) => {
+                    killDevice(event, currDeviceHash, socket, setOpenCurrDeviceDrawer, devices, setDevices, prevEntry, setSelectedMenu, setOpenUserMenu)
+                }}>TERMINATE THIS SESSION</Button>}
+            </SwipeableDrawer>
+        </>
+    )
+}
+
+export function DeviceTable({tableData}) {
+    return (
+        <TableContainer>
+            <Table sx={{width: "70%", marginLeft: "15%"}} aria-label="simple table">
+                <TableBody>
+                    {tableData.map((row) => (
+                        <TableRow
+                            key={row.entryName}
+                            sx={{'&:last-child td, &:last-child th': {border: 0}}}
+                        >
+                            <TableCell component="th" scope="row" sx={{
+                                fontWeight: 'bold',
+                                paddingLeft: "55px",
+                                color: "blue"
+                            }}>
+                                {row.entryName}
+                            </TableCell>
+                            <TableCell align="right" sx={{
+                                paddingRight: "55px",
+
+                            }}><span>{row.data}</span></TableCell>
+                        </TableRow>
+                    ))}
+                </TableBody>
+            </Table>
+            <br/>
+
+        </TableContainer>
+    );
+}
+
+function createData(entryName, data) {
+    return {entryName, data};
+}
+
+
+function killDevice(event, device_hash, socket, setOpenCurrDeviceDrawer, devices, setDevices, prevEntry, setSelectedMenu, setOpenUserMenu) {
+    if (device_hash) {
+        loadKey()
+            .then(key => encrypt(JSON.stringify({
+                type: "s-kill-device",
+                device_hash: device_hash,
+                token: localStorage.getItem("DC1-DEVICE-TOKEN")
+            }), key))
+            .then(encryptedData => {
+                socket.send(encryptedData);
+            });
+
+        socket.onmessage = async (event) => {
+            const arrayBuffer = await event.data.arrayBuffer();
+            const encryptedData = new Uint8Array(arrayBuffer);
+            let decrypted = await decrypt(encryptedData, await loadKey(localStorage.getItem("DC1-DEVICE-TOKEN")));
+            try {
+
+                decrypted = JSON.parse(decrypted);
+                if (decrypted['is_ok']) {
+                    const x = device_hash;
+                    const {[device_hash]: _, ...otherDevices} = devices;
+                    setSelectedMenu(prevEntry);
+                    setDevices(otherDevices);
+                    setOpenCurrDeviceDrawer(false);
+                    setOpenUserMenu(true);
+                } else {
+                    setOpenCurrDeviceDrawer(false);
+                    Swal.fire({
+                        title: 'Fastgram',
+                        text: decrypted['error'],
+                        icon: 'error',
+                        showCancelButton: false,
+                        confirmButtonText: 'OK',
+                    }).then((result) => {
+                        setOpenCurrDeviceDrawer(true);
+                    });
+                }
+
+            } catch (e) {
+                console.error(e);
+                socket.close();
+
+            }
+        };
+    }
+
+
 }
