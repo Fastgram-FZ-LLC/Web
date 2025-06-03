@@ -127,7 +127,7 @@ export default function App_a() {
                         // localStorage.clear();
                         // isLogin = 1;
                         setConnectionStatus("connecting");
-                        await connect(isUnmounted);
+                        await connect(true);
                     }
 
                 } catch (e) {

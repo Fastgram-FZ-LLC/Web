@@ -9,12 +9,38 @@ export const menuItems = [
     {
         title: "Account",
         icon: <AccountCircleIcon fontSize="large" />,
-        handler: (event, setOpenUserMenu, openUserMenu, socket) => {}
+        handler: (event, setOpenUserMenu, openUserMenu, socket) => {
+            setOpenUserMenu(false);
+
+            Swal.fire({
+                title: 'Fastgram',
+                text: 'This item is not ready yet.',
+                icon: 'error',
+                showCancelButton: false,
+                confirmButtonText: 'OK',
+            }).then((result) => {
+                setOpenUserMenu(true);
+
+            });
+        }
     },
     {
         title: "Notifications",
         icon: <NotificationsIcon fontSize="large" />,
-        handler: (event, setOpenUserMenu, openUserMenu, socket) => {}
+        handler: (event, setOpenUserMenu, openUserMenu, socket) => {
+            setOpenUserMenu(false);
+
+            Swal.fire({
+                title: 'Fastgram',
+                text: 'This item is not ready yet.',
+                icon: 'error',
+                showCancelButton: false,
+                confirmButtonText: 'OK',
+            }).then((result) => {
+                setOpenUserMenu(true);
+
+            });
+        }
     },
     {
         title: "Devices",
