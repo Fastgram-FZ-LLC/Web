@@ -156,6 +156,16 @@ export default function DevicesMenu({
 
     return (
         <>
+        <Box
+            sx={{ display: 'flex', flexDirection: 'column', gap: 2, width: '100%' }}
+            // sx={{
+            //     width: '100%',
+            //     maxWidth: 600, // например, максимум для десктопа
+            //     margin: '0 auto', // по центру
+            //     padding: { xs: 1, sm: 2 }, // адаптивные отступы
+            //     boxSizing: 'border-box',
+            // }}
+        >
             <DevicesList
                 devices={devices}
                 currentDeviceHash={currentDeviceHash}
@@ -176,6 +186,7 @@ export default function DevicesMenu({
                 socket={socket}
                 KEYS={KEYS}
             />
+        </Box>
         </>
     )
 }
@@ -271,7 +282,7 @@ function DevicesList({
     return (
         <>
             {/*{JSON.stringify(devices)}*/}
-            <List>
+            <List sx={{ width: '100%', padding: 0, margin: 0 }}>
                 {/*{devices.forEach((device) => {*/}
                 {/*    return (*/}
                 {/*        <>*/}
@@ -305,7 +316,14 @@ function ChangeDeviceTimeout({
                              }) {
     return (
         <>
-
+            <Box sx={{
+                width: '100%',
+                maxWidth: 600,
+                margin: '20px auto',
+                padding: { xs: 1, sm: 2 },
+                boxSizing: 'border-box',
+                overflowX: 'auto', // если внутри таблица или список, чтоб скроллилась
+            }}>
             <FormControl sx={{m: 1, minWidth: 120, marginTop: "-5% !important"}}>
                 <Divider component="div"/>
                 <br/>
@@ -327,6 +345,7 @@ function ChangeDeviceTimeout({
                         disconnected from your account.</FormHelperText> :
                     <FormHelperText style={{color: "red"}}>{timeoutErr}</FormHelperText>}
             </FormControl>
+            </Box>
         </>
     )
 }
@@ -493,15 +512,15 @@ export function CurrentDeviceDrawer({
                                         socket,
                                         currDeviceHash,
                                         devices,
-                                        setDevices
+                                        setDevices,
                                     }) {
-console.error(devices)
     const [prevEntry, setPrevEntry] = useState(selectedMenu);
     const [tableData, setTableData] = useState([]);
 
     if (!prevEntry && selectedMenu) {
-        setPrevEntry(selectedMenu)
+        setPrevEntry(selectedMenu);
     }
+
     const toggleDrawer = (newOpen) => () => {
         setOpenCurrDeviceDrawer(newOpen);
 
@@ -510,125 +529,134 @@ console.error(devices)
             setOpenUserMenu(true);
         }
     };
+
     useEffect(() => {
         if (currDeviceData) {
-            const login_at = new Date(currDeviceData['device_login_at'] * 1000);
+            const login_at = new Date(currDeviceData["device_login_at"] * 1000);
             let seen_at;
-            if (!currDeviceData['device_is_online']) {
-                seen_at = new Date(currDeviceData['device_last_seen'] * 1000).toLocaleString();
+            if (!currDeviceData["device_is_online"]) {
+                seen_at = new Date(currDeviceData["device_last_seen"] * 1000).toLocaleString();
             } else {
-                seen_at = undefined
+                seen_at = undefined;
             }
 
-
             let tableValues = [
-                createData("IP", currDeviceData['device_ip']),
-                createData("Location", currDeviceData['device_city'] + ", " + currDeviceData['device_country']),
-                createData("Status", currDeviceData['device_is_online'] ? "Online" : "Offline"),
-                createData("Last seen at", currDeviceData['device_is_online'] ? "This device is active now" : seen_at),
-                createData("Completed auth", currDeviceData['device_is_completed_auth'] ? "Yes" : "No"),
-                createData("Current", currDeviceData['device_is_current'] ? "Yes" : "No"),
+                createData("IP", currDeviceData["device_ip"]),
+                createData("Location", currDeviceData["device_city"] + ", " + currDeviceData["device_country"]),
+                createData("Status", currDeviceData["device_is_online"] ? "Online" : "Offline"),
+                createData(
+                    "Last seen at",
+                    currDeviceData["device_is_online"] ? "This device is active now" : seen_at
+                ),
+                createData("Completed auth", currDeviceData["device_is_completed_auth"] ? "Yes" : "No"),
+                createData("Current", currDeviceData["device_is_current"] ? "Yes" : "No"),
                 createData("Login at", login_at ? login_at.toLocaleString() : "-"),
-                createData("Note", (Date.now() / 1000 < login_at.getTime() + 3600 * 24 * 1000) ? "This device was logged in less than 24 hours ago. Be careful!" : "-"),
-
+                createData(
+                    "Note",
+                    Date.now() / 1000 < login_at.getTime() + 3600 * 24 * 1000
+                        ? "This device was logged in less than 24 hours ago. Be careful!"
+                        : "-"
+                ),
             ];
             setTableData(tableValues);
         }
     }, [currDeviceData]);
+
     if (!currDeviceData) {
-        return;
+        return null;
     }
+
+    // Иконки и стили оставляю без изменений (копирую твои)
     let icon = undefined;
     const baseStyle = {
-        fontSize: '6rem',
-        borderRadius: '50%',
-        padding: '10px',
-        alignSelf: 'center',
-        boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
-        transition: 'transform 0.3s ease',
+        fontSize: "6rem",
+        borderRadius: "50%",
+        padding: "10px",
+        alignSelf: "center",
+        boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
+        transition: "transform 0.3s ease",
     };
 
     let iconStyle = {
         ...baseStyle,
         color: "white",
-        backgroundColor: 'gray',
-        cursor: 'default',
+        backgroundColor: "gray",
+        cursor: "default",
     };
 
-    if (currDeviceData['device_platform'] === "Web") {
+    if (currDeviceData["device_platform"] === "Web") {
         iconStyle = {
             ...iconStyle,
-            backgroundColor: 'linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)', // синий градиент
-            color: '#005f99',
-            boxShadow: '0 0 15px #00f2fe',
-            cursor: 'pointer',
+            backgroundColor: "linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)",
+            color: "#005f99",
+            boxShadow: "0 0 15px #00f2fe",
+            cursor: "pointer",
         };
-        icon = <WebIcon id="CurrentDeviceIcon" style={iconStyle}/>;
-    } else if (currDeviceData['device_platform'] === "cli") {
+        icon = <WebIcon id="CurrentDeviceIcon" style={iconStyle} />;
+    } else if (currDeviceData["device_platform"] === "cli") {
         iconStyle = {
             ...iconStyle,
-            backgroundColor: '#2d2d2d', // темно-серый
-            color: '#f5f5f5',
-            boxShadow: '0 0 15px #888',
-            cursor: 'pointer',
+            backgroundColor: "#2d2d2d",
+            color: "#f5f5f5",
+            boxShadow: "0 0 15px #888",
+            cursor: "pointer",
         };
-        icon = <CLIIcon id="CurrentDeviceIcon" style={iconStyle}/>;
-    } else if (currDeviceData['device_platform'] === "windows") {
+        icon = <CLIIcon id="CurrentDeviceIcon" style={iconStyle} />;
+    } else if (currDeviceData["device_platform"] === "windows") {
         iconStyle = {
             ...iconStyle,
-            backgroundColor: '#0078d7', // фирменный синий Windows
-            color: '#fff',
-            boxShadow: '0 0 15px #0078d7',
-            cursor: 'pointer',
+            backgroundColor: "#0078d7",
+            color: "#fff",
+            boxShadow: "0 0 15px #0078d7",
+            cursor: "pointer",
         };
-        icon = <WindowsIcon id="CurrentDeviceIcon" style={iconStyle}/>;
-    } else if (currDeviceData['device_platform'] === "android") {
+        icon = <WindowsIcon id="CurrentDeviceIcon" style={iconStyle} />;
+    } else if (currDeviceData["device_platform"] === "android") {
         iconStyle = {
             ...iconStyle,
-            backgroundColor: '#3ddc84', // зеленый андроид
-            color: '#004d28',
-            boxShadow: '0 0 15px #3ddc84',
-            cursor: 'pointer',
+            backgroundColor: "#3ddc84",
+            color: "#004d28",
+            boxShadow: "0 0 15px #3ddc84",
+            cursor: "pointer",
         };
-        icon = <AndroidIcon id="CurrentDeviceIcon" style={iconStyle}/>;
-    } else if (currDeviceData['device_platform'] === "linux") {
+        icon = <AndroidIcon id="CurrentDeviceIcon" style={iconStyle} />;
+    } else if (currDeviceData["device_platform"] === "linux") {
         iconStyle = {
             ...iconStyle,
-            backgroundColor: '#f0db4f', // желтый (можно поменять на красный или оранжевый)
-            color: '#000',
-            boxShadow: '0 0 15px #f0db4f',
-            cursor: 'pointer',
+            backgroundColor: "#f0db4f",
+            color: "#000",
+            boxShadow: "0 0 15px #f0db4f",
+            cursor: "pointer",
         };
-        icon = <LinuxIcon id="CurrentDeviceIcon" style={iconStyle}/>;
-    } else if (currDeviceData['device_platform'] === "ios") {
+        icon = <LinuxIcon id="CurrentDeviceIcon" style={iconStyle} />;
+    } else if (currDeviceData["device_platform"] === "ios") {
         iconStyle = {
             ...iconStyle,
-            backgroundColor: 'linear-gradient(135deg, #5fc3e4 0%, #007aff 100%)', // градиент iOS синий
-            color: '#fff',
-            boxShadow: '0 0 15px #007aff',
-            cursor: 'pointer',
+            backgroundColor: "linear-gradient(135deg, #5fc3e4 0%, #007aff 100%)",
+            color: "#fff",
+            boxShadow: "0 0 15px #007aff",
+            cursor: "pointer",
         };
-        icon = <IphoneIcon id="CurrentDeviceIcon" style={iconStyle}/>;
-    } else if (currDeviceData['device_platform'] === "macos") {
+        icon = <IphoneIcon id="CurrentDeviceIcon" style={iconStyle} />;
+    } else if (currDeviceData["device_platform"] === "macos") {
         iconStyle = {
             ...iconStyle,
-            backgroundColor: '#333', // темно-серый для MacOS
-            color: '#bbb',
-            boxShadow: '0 0 15px #555',
-            cursor: 'pointer',
+            backgroundColor: "#333",
+            color: "#bbb",
+            boxShadow: "0 0 15px #555",
+            cursor: "pointer",
         };
-        icon = <MacbookIcon id="CurrentDeviceIcon" style={iconStyle}/>;
+        icon = <MacbookIcon id="CurrentDeviceIcon" style={iconStyle} />;
     } else {
         iconStyle = {
             ...iconStyle,
-            backgroundColor: '#aaa',
-            color: '#444',
-            boxShadow: '0 0 15px #666',
-            cursor: 'default',
+            backgroundColor: "#aaa",
+            color: "#444",
+            boxShadow: "0 0 15px #666",
+            cursor: "default",
         };
-        icon = <UnkDeviceIcon id="CurrentDeviceIcon" style={iconStyle}/>;
+        icon = <UnkDeviceIcon id="CurrentDeviceIcon" style={iconStyle} />;
     }
-
 
     return (
         <>
@@ -641,90 +669,145 @@ console.error(devices)
                 disableSwipeToOpen={true}
                 PaperProps={{
                     sx: {
-                        height: '87vh', // или сколько тебе нужно — можно и 300px
+                        height: { xs: '87vh', sm: '87vh' }, // можно оставить или подогнать
                         borderTopLeftRadius: 12,
                         borderTopRightRadius: 12,
-                        width: "40vw",
-                        marginLeft: "30vw",
+                        width: { xs: '100vw', sm: '40vw' }, // адаптация ширины дравера
+                        marginLeft: { xs: 0, sm: '30vw' }, // убираем отступ на мобилках
                         display: 'flex',
                         backdropFilter: 'blur(5px)',
+                        overflow: 'auto', // добавим скролл внутри, если содержимое длинное
                     }
                 }}
-
             >
-
-                <CloseIcon sx={{
-                    color: "grey",
-                    alignSelf: "end",
-                    fontSize: '45px',
-                    cursor: 'pointer',
-                    marginRight: "5px",
-                    marginTop: "5px"
-                }} onClick={(event) => {
-                    setOpenCurrDeviceDrawer(false);
-                    setSelectedMenu(prevEntry);
-                    setOpenUserMenu(true);
-                }}/>
+                <CloseIcon
+                    sx={{
+                        color: "grey",
+                        alignSelf: "flex-end",
+                        fontSize: { xs: "35px", sm: "45px" }, // чуть меньше на мобилке
+                        cursor: "pointer",
+                        marginRight: "5px",
+                        marginTop: "5px",
+                    }}
+                    onClick={(event) => {
+                        setOpenCurrDeviceDrawer(false);
+                        setSelectedMenu(prevEntry);
+                        setOpenUserMenu(true);
+                    }}
+                />
                 {icon}
-                <br/>
-                {/*{JSON.stringify(currDeviceData)}*/}
-                <h1 style={{alignSelf: "center"}}>{currDeviceData['device_desc']}</h1>
-                <small style={{
-                    color: "grey",
-                    alignSelf: "center",
-                    fontSize: "17px",
-                    fontStyle: "italic",
-                }}>Version {currDeviceData['device_model']}</small>
-                <br/>
-                <DeviceTable tableData={tableData}/>
+                <br />
+                <h1
+                    style={{
+                        alignSelf: "center",
+                        fontSize: { xs: "1.5rem", sm: "2rem" }, // масштабируем шрифт
+                        textAlign: "center",
+                        margin: 0,
+                    }}
+                >
+                    {currDeviceData["device_desc"]}
+                </h1>
+                <small
+                    style={{
+                        color: "grey",
+                        alignSelf: "center",
+                        fontSize: { xs: "13px", sm: "17px" },
+                        fontStyle: "italic",
+                        marginBottom: 10,
+                    }}
+                >
+                    Version {currDeviceData["device_model"]}
+                </small>
+                <DeviceTable tableData={tableData} />
 
-                {currDeviceData['device_is_current'] ? <Alert variant="outlined" severity="info" sx={{
-                    width: "70%",
-                    alignSelf: "center",
-                }}>
-                    You can't end your current session here. To do this, use the logout button.
-                </Alert> : <Button variant="contained" color="error" style={{
-                    width: "80%",
-                    alignSelf: "center",
-
-                }} onClick={(event) => {
-                    killDevice(event, currDeviceHash, socket, setOpenCurrDeviceDrawer, devices, setDevices, prevEntry, setSelectedMenu, setOpenUserMenu)
-                }}>TERMINATE THIS SESSION</Button>}
+                {currDeviceData["device_is_current"] ? (
+                    <Alert
+                        variant="outlined"
+                        severity="info"
+                        sx={{
+                            width: { xs: "90%", sm: "70%" },
+                            alignSelf: "center",
+                            mt: 2,
+                        }}
+                    >
+                        You can't end your current session here. To do this, use the logout button.
+                    </Alert>
+                ) : (
+                    <Button
+                        variant="contained"
+                        color="error"
+                        style={{
+                            width: "80%",
+                            alignSelf: "center",
+                            marginTop: 20,
+                        }}
+                        onClick={(event) => {
+                            killDevice(
+                                event,
+                                currDeviceHash,
+                                socket,
+                                setOpenCurrDeviceDrawer,
+                                devices,
+                                setDevices,
+                                prevEntry,
+                                setSelectedMenu,
+                                setOpenUserMenu
+                            );
+                        }}
+                    >
+                        TERMINATE THIS SESSION
+                    </Button>
+                )}
             </SwipeableDrawer>
         </>
-    )
+    );
 }
-
-export function DeviceTable({tableData}) {
+export function DeviceTable({ tableData }) {
     return (
-        <TableContainer>
-            <Table sx={{width: "70%", marginLeft: "15%"}} aria-label="simple table">
+        <TableContainer
+            sx={{
+                width: { xs: "95vw", sm: "70%" }, // полная ширина на мобилках, 70% на десктопах
+                marginLeft: { xs: 0, sm: "15%" }, // убрать отступы на мобилках, оставить на десктопе
+                overflowX: "auto", // горизонтальный скролл если не помещается
+            }}
+        >
+            <Table aria-label="simple table" size="small" sx={{ minWidth: 300 }}>
                 <TableBody>
                     {tableData.map((row) => (
                         <TableRow
                             key={row.entryName}
-                            sx={{'&:last-child td, &:last-child th': {border: 0}}}
+                            sx={{ "&:last-child td, &:last-child th": { border: 0 } }}
                         >
-                            <TableCell component="th" scope="row" sx={{
-                                fontWeight: 'bold',
-                                paddingLeft: "55px",
-                                color: "blue"
-                            }}>
+                            <TableCell
+                                component="th"
+                                scope="row"
+                                sx={{
+                                    fontWeight: "bold",
+                                    paddingLeft: { xs: 2, sm: "55px" },
+                                    color: "blue",
+                                    whiteSpace: "nowrap", // чтобы название не переносилось
+                                }}
+                            >
                                 {row.entryName}
                             </TableCell>
-                            <TableCell align="right" sx={{
-                                paddingRight: "55px",
-
-                            }}><span>{row.data}</span></TableCell>
+                            <TableCell
+                                align="right"
+                                sx={{
+                                    paddingRight: { xs: 2, sm: "55px" },
+                                    whiteSpace: "normal", // для данных разрешаем перенос
+                                }}
+                            >
+                                <span>{row.data}</span>
+                            </TableCell>
                         </TableRow>
                     ))}
                 </TableBody>
             </Table>
-            <br/>
-
+            <br />
         </TableContainer>
     );
 }
+
 
 function createData(entryName, data) {
     return {entryName, data};

@@ -1,11 +1,17 @@
 #ProfileMenuModal {
-    width: 45vw !important;
     margin-left: auto;
     margin-right: auto;
 }
 
+/* Адаптивность для заголовка */
 #ProfileMenuTitle {
-    font-size: 25px !important;
     font-weight: bold !important;
     font-family: Tahoma, serif !important;
+}
+
+/* Медиа-запрос для мобильных устройств */
+@media (max-width: 600px) {
+    #ProfileMenuTitle {
+        font-size: 18px !important;
+    }
 }
