@@ -15,6 +15,7 @@
     "devtools-detect": "^4.0.2",
     "framer-motion": "^12.12.1",
     "google-libphonenumber": "^3.2.40",
+    "lodash": "^4.17.21",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-rnd": "^10.5.2",
