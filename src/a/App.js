@@ -24,8 +24,8 @@ export default function App_a() {
 
         setConnectionStatus("connecting");
         log("Attempting to connect to DC1...");
-        socketRef.current = new WebSocket('wss://192.168.0.111:8000/apiws');
-        // socketRef.current = new WebSocket('wss://localhost:8000/apiws');
+        // socketRef.current = new WebSocket('wss://192.168.0.111:8000/apiws');
+        socketRef.current = new WebSocket('wss://localhost:8000/apiws');
 
         let failTimeout = setTimeout(() => {
             if (!isUnmounted) {
@@ -97,7 +97,8 @@ export default function App_a() {
         return <ServerError c={connect}/>;
     }
 
-        if (localStorage.getItem("DC1-USR-ACC") && localStorage.getItem("DC1-DEVICE-TOKEN")) {
+    if (localStorage.getItem("DC1-USR-ACC") && localStorage.getItem("DC1-DEVICE-TOKEN")) {
+        if (socketRef.current.readyState === WebSocket.OPEN) {
             loadKey()
                 .then(key => encrypt(JSON.stringify({
                     type: "resume-session",
@@ -106,51 +107,40 @@ export default function App_a() {
                 .then(encryptedData => {
                     socketRef.current.send(encryptedData);
                 });
-            let isLogin = 0;
-            socketRef.current.onmessage = async (event) => {
-                const arrayBuffer = await event.data.arrayBuffer();
-                const encryptedData = new Uint8Array(arrayBuffer);
-                let decrypted = await decrypt(encryptedData, KEYS['key']);
-                try {
+        }
+        let isLogin = 0;
+        socketRef.current.onmessage = async (event) => {
+            const arrayBuffer = await event.data.arrayBuffer();
+            const encryptedData = new Uint8Array(arrayBuffer);
+            let decrypted = await decrypt(encryptedData, KEYS['key']);
+            try {
 
-                    decrypted = JSON.parse(decrypted);
-                    if (decrypted['is_ok']) {
+                decrypted = JSON.parse(decrypted);
+                if (decrypted['is_ok']) {
 
-                        if (decrypted['old_token'] === localStorage.getItem("DC1-DEVICE-TOKEN")) {
-                            localStorage.setItem("DC1-DEVICE-TOKEN", decrypted['new_token']);
-                        } else {
-                            setConnectionStatus("failed");
-                            return <></>;
-                        }
+                    if (decrypted['old_token'] === localStorage.getItem("DC1-DEVICE-TOKEN")) {
+                        localStorage.setItem("DC1-DEVICE-TOKEN", decrypted['new_token']);
                     } else {
-                        // App();
-                        // localStorage.clear();
-                        // isLogin = 1;
-                        setConnectionStatus("connecting");
-                        await connect(true);
+                        setConnectionStatus("failed");
+                        return <></>;
                     }
-
-                } catch (e) {
-                    console.error(e);
-                    socketRef.current.close();
-
+                } else {
+                    // App();
+                    // localStorage.clear();
+                    // isLogin = 1;
+                    setConnectionStatus("connecting");
+                    await connect(true);
                 }
 
+            } catch (e) {
+                console.error(e);
+                socketRef.current.close();
 
-            };
-            if (isLogin) {
-                return (
-                    <>
-                        <div className="background-layer"></div>
-                        <ForwardedAuthContainer KEYS={KEYS} ref={socketRef}/>
-                    </>
-                );
             }
-            return <MainContainer socket={socketRef.current} KEYS={KEYS}/>;
 
 
-        } else {
-            document.body.style.background = "#002743";
+        };
+        if (isLogin) {
             return (
                 <>
                     <div className="background-layer"></div>
@@ -158,4 +148,16 @@ export default function App_a() {
                 </>
             );
         }
+        return <MainContainer socket={socketRef.current} KEYS={KEYS}/>;
+
+
+    } else {
+        document.body.style.background = "#002743";
+        return (
+            <>
+                <div className="background-layer"></div>
+                <ForwardedAuthContainer KEYS={KEYS} ref={socketRef}/>
+            </>
+        );
+    }
 }
