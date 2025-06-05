@@ -10,7 +10,16 @@ import ProfileMenu from "./ProfileMenu";
 import {getTimeOfDay} from "../utils/TimeMgr";
 import {debounce} from "lodash";
 import {decrypt, encrypt, loadKey} from "./FGProto";
-import CircularProgress from '@mui/material/CircularProgress';
+import {
+    SearchHint,
+    SearchLoading,
+    SearchNotFound,
+    SearchResults,
+} from "./components/Search";
+import { useNavigate } from "react-router-dom";
+import Divider from '@mui/material/Divider';
+import dbmgr from "../utils/IDB";
+
 
 
 export default function MainContainer({socket, KEYS}) {
@@ -19,16 +28,18 @@ export default function MainContainer({socket, KEYS}) {
     const [search, setSearch] = useState(undefined);
     const [searchData, setSearchData] = useState(null);
     const [searchIsLoading, setSearchIsLoading] = useState(false);
+    const [selectedChat, setSelectedChat] = useState(null);
+    const [showSidebar, setShowSidebar] = useState(true);
+    const navigate = useNavigate();
+    const [currChatProfile, setCurrChatProfile] = useState(null);
+
+
     const [size, setSize] = useState({
         width: window.innerWidth * 0.3,
         height: window.innerHeight,
     });
 
-    // Добавляем выбранный чат
-    const [selectedChat, setSelectedChat] = useState(null);
 
-    // Для мобильного экрана — показывать ли сайдбар
-    const [showSidebar, setShowSidebar] = useState(true);
 
     useEffect(() => {
         const onResize = () => {
@@ -68,6 +79,19 @@ export default function MainContainer({socket, KEYS}) {
         }
     }, 700);
 
+if (window.location.hash && !selectedChat) {
+    setSelectedChat(window.location.hash.split("#")[1]);
+}
+
+    useEffect(() => {
+        async function fetchProfile() {
+            if (selectedChat && !currChatProfile) {
+                const profile = await dbmgr("acc1", "users", "get", { key: selectedChat });
+                setCurrChatProfile(profile);
+            }
+        }
+        fetchProfile();
+    }, [selectedChat, currChatProfile]);
 
     return (
         <div id="main-container">
@@ -148,149 +172,26 @@ export default function MainContainer({socket, KEYS}) {
                         <div id="ChatList">
                             {search ? (
                                 <>
-                                    {search.trim().length > 0 && search.trim().length < 3 ? (
-                                        <div style={{
-                                            // backgroundColor: "#2c2f33",
-                                            backgroundColor: "#39395a",
-                                            color: "#ffffff",
-                                            borderRadius: "10px",
-                                            padding: "20px",
-                                            maxWidth: "400px",
-                                            margin: "20px auto",
-                                            textAlign: "center",
-                                            boxShadow: "0 4px 10px rgba(0, 0, 0, 0.3)"
-                                        }}>
-                                            <div style={{ fontSize: "40px", marginBottom: "10px" }}>🔍</div>
-                                            <h2 style={{ color: "#ff4c4c", margin: "0 0 10px 0" }}>Search</h2>
-                                            <p style={{ color: "#aaaaaa", margin: 0 }}>To start searching, you need to write at least 3 characters.</p>
-                                        </div>
-                                    ) : search.trim().length >= 3 ? (
-                                        searchIsLoading ? (
-                                            <>
-                                                <div
-                                                    id="SearchLoading"
-                                                    style={{
-                                                        display: "flex",
-                                                        flexDirection: "column",
-                                                        alignItems: "center",
-                                                        justifyContent: "center",
-                                                        height: "30vh",
-                                                        userSelect: "none",
-                                                        backgroundColor: "#39395a",
-                                                        color: "#ffffff",
-                                                        borderRadius: "10px",
-                                                        padding: "20px",
-                                                        maxWidth: "400px",
-                                                        margin: "20px auto",
-                                                        textAlign: "center",
-                                                        boxShadow: "0 4px 10px rgba(0, 0, 0, 0.3)"
-                                                    }}
-                                                >
-                                                    <CircularProgress
-                                                        size={60}
-                                                        style={{
-                                                            color: "#00bcd4",
-                                                        }}
-                                                    />
-                                                    <h2
-                                                        style={{
-                                                            marginTop: "16px",
-                                                            fontWeight: "600",
-                                                            fontFamily: "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif",
-                                                            letterSpacing: "0.05em",
-                                                        }}
-                                                    >
-                                                        Searching...
-                                                    </h2>
-                                                </div>
-                                            </>
-
-                                        ) : searchData ? (
-                                            searchData.is_ok && Object.keys(searchData['data']).length > 0 ? (
-                                                <div id='SearchData' style={{
-                                                    marginTop: "10px",
-                                                    width: "95%",
-                                                    marginLeft: "auto",
-                                                    marginRight: "auto",
-                                                }}>
-                                                    {Object.values(searchData['data']).map((item, id) => !item.is_hidden && !item.is_deleted ? (
-                                                        <div key={id} style={{
-                                                            display: "flex",
-                                                            flexDirection: "column",
-                                                            padding: "10px 20px",
-                                                            backgroundColor: "#39395a",
-                                                            borderRadius: "10px",
-                                                            marginBottom: "15px",
-                                                            boxShadow: "0 4px 10px rgba(0, 0, 0, 0.3)"
-                                                        }}>
-                                                            <div style={{
-                                                                display: "flex",
-                                                                alignItems: "center",
-                                                                gap: "15px"
-                                                            }}>
-                                                                <img
-                                                                    src="https://192.168.0.111:3000/DefaultUser.png"
-                                                                    alt="DefaultUserPhoto"
-                                                                    style={{
-                                                                        width: "60px",
-                                                                        height: "60px",
-                                                                        borderRadius: "50%",
-                                                                        objectFit: "cover",
-                                                                        border: "2px solid #fff",
-                                                                        backgroundColor: "#ffffff"
-                                                                    }}
-                                                                />
-                                                                <div>
-                                                                    <h2 style={{
-                                                                        margin: 0,
-                                                                        fontSize: "1.2rem",
-                                                                        color: "#ffffff"
-                                                                    }}>
-                                                                        {item.first_name} {item.last_name ? item.last_name : null}
-                                                                    </h2>
-                                                                     <p style={{ color: "#aaa" }}>MESSAGE</p>
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    ) : null
-                                                    )}
-
-                                                </div>
-                                            ) : (
-                                                <>
-                                                    <div style={{
-                                                        // backgroundColor: "#2c2f33",
-                                                        backgroundColor: "#39395a",
-                                                        color: "#ffffff",
-                                                        borderRadius: "10px",
-                                                        padding: "20px",
-                                                        maxWidth: "400px",
-                                                        margin: "20px auto",
-                                                        textAlign: "center",
-                                                        boxShadow: "0 4px 10px rgba(0, 0, 0, 0.3)"
-                                                    }}>
-                                                        <div style={{ fontSize: "40px", marginBottom: "10px" }}>🔍</div>
-                                                        <h2 style={{ color: "#ff4c4c", margin: "0 0 10px 0" }}>Not found</h2>
-                                                        <p style={{ color: "#aaaaaa", margin: 0 }}>Try changing your request or formulating it differently.</p>
-                                                    </div>
-
-                                                </>
-                                            )
-                                        ) : null
-                                    ) : null}
+                                    {search.trim().length < 3 ? (
+                                        <SearchHint />
+                                    ) : searchIsLoading ? (
+                                        <SearchLoading />
+                                    ) : searchData?.is_ok && Object.keys(searchData.data).length > 0 ? (
+                                        <SearchResults data={searchData.data} setSelectedChat={setSelectedChat} selectedChat={selectedChat} navigate={navigate} setCurrChatProfile={setCurrChatProfile} />
+                                    ) : (
+                                        <SearchNotFound />
+                                    )}
                                 </>
                             ) : (
-                                <>
-                                    {["Chat 1", "Chat 2", "Chat 3"].map((chatName) => (
-                                        <button
-                                            key={chatName}
-                                            className="chat-list-item"
-                                            onClick={() => handleChatSelect(chatName)}
-                                        >
-                                            {chatName}
-                                        </button>
-                                    ))}
-                                </>
+                                ["Chat 1", "Chat 2", "Chat 3"].map((chatName) => (
+                                    <button
+                                        key={chatName}
+                                        className="chat-list-item"
+                                        onClick={() => handleChatSelect(chatName)}
+                                    >
+                                        {chatName}
+                                    </button>
+                                ))
                             )}
                         </div>
 
@@ -311,15 +212,37 @@ export default function MainContainer({socket, KEYS}) {
                             : "100vw",
                 }}
             >
-                <div id="ChatHead">
+                {selectedChat && window.location.hash && window.location.hash === "#" + selectedChat ? (
+               <> <div id="ChatHead">
                     {window.innerWidth <= 768 && !showSidebar && (
                         <IconButton onClick={handleShowSidebar} aria-label="Back to chat list">
                             ← Back
                         </IconButton>
                     )}
-                </div>
+                   <div id='AvatarContainer'>
+                       <img
+                           src="https://192.168.0.111:3000/DefaultUser.png"
+                           alt="DefaultUserPhoto"
+                           className="user-avatar"
+                       />
+                   </div>
+                   <div id="ChatInfoContainer">
+                       <h1 id="ChatTitle">
+                           {currChatProfile
+                               ? `${currChatProfile.first_name}${currChatProfile.last_name ? ' ' + currChatProfile.last_name : ''}`
+                               : 'Unknown User'}
+                       </h1>
+                       <span id="ChatStatus">
+    {currChatProfile?.status ?? 'Offline'}
+  </span>
+                   </div>
+
+
+                </div> <Divider component="div" sx={{
+                backgroundColor: "white",
+            }} /> </>) : null}
                 <div id="ChatContent">
-                    {selectedChat ? (
+                    {selectedChat && window.location.hash && window.location.hash === "#" + selectedChat ? (
                         <div>
                             {/* Здесь рендерим содержимое выбранного чата */}
                             <h2>{selectedChat}</h2>

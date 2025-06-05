@@ -173,6 +173,47 @@
 
 /*}*/
 
+
+.search-info-block {
+    background-color: #39395a;
+    color: #ffffff;
+    border-radius: 10px;
+    padding: 20px;
+    max-width: 400px;
+    margin: 20px auto;
+    text-align: center;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+}
+
+.search-result-item {
+    display: flex;
+    flex-direction: column;
+    padding: 10px 20px;
+    /*background-color: ;*/
+    border-radius: 10px;
+    margin-bottom: 15px;
+    margin-top: 20px !important;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+}
+
+.user-avatar {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid #fff;
+    background-color: #ffffff;
+}
+
+#ChatHead {
+    height: 8vh !important;
+    display: flex;
+    flex-direction: row;
+    /*vertical-align: middle;*/
+    /*align-items: center;*/
+    gap: 0.5vw;
+}
+
 @media (max-width: 768px) {
     #LeftSideBar {
         position: fixed;
@@ -233,4 +274,41 @@
         min-height: 6vw;
         padding: 6px;
     }
+}
+
+
+#AvatarContainer {
+    margin-left: 1vw;
+    align-self: center;
+}
+
+#ChatInfoContainer {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    /*margin-left: 1rem;*/
+    animation: fadeIn 0.3s ease-in;
+}
+
+#ChatTitle {
+    color: #ffffff;
+    font-size: 1.6rem;
+    font-weight: 600;
+    margin: 0;
+    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+#ChatStatus {
+    color: #8fbc8f; /* светло-зелёный для online или мягкий серый для offline */
+    font-style: italic;
+    font-size: 0.95rem;
+    margin-top: 0.2rem;
+    opacity: 0.85;
+    transition: color 0.3s ease;
+}
+
+/* Дополнительно: анимация появления */
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
 }
