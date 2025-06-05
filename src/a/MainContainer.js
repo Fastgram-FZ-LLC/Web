@@ -19,8 +19,9 @@ import {
 import { useNavigate } from "react-router-dom";
 import Divider from '@mui/material/Divider';
 import dbmgr from "../utils/IDB";
-
-
+import ChatMenuIcon from '@mui/icons-material/MoreVert';
+import CallIcon from '@mui/icons-material/Call';
+import NotificationIcon from '@mui/icons-material/NotificationsNone';
 
 export default function MainContainer({socket, KEYS}) {
     const [openUserMenu, setOpenUserMenu] = useState(false);
@@ -237,7 +238,12 @@ if (window.location.hash && !selectedChat) {
   </span>
                    </div>
 
-
+<div id='RightChatMenu'>
+    <NotificationIcon id='ChatHeadIcon' fontSize="large" />
+    <CallIcon id='ChatHeadIcon' fontSize="large" />
+    <SearchIcon id='ChatHeadIcon' fontSize="large" />
+    <ChatMenuIcon id='ChatHeadIcon' fontSize="large"  />
+</div>
                 </div> <Divider component="div" sx={{
                 backgroundColor: "white",
             }} /> </>) : null}
