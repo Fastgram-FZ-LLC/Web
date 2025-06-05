@@ -22,6 +22,8 @@ import dbmgr from "../utils/IDB";
 import ChatMenuIcon from '@mui/icons-material/MoreVert';
 import CallIcon from '@mui/icons-material/Call';
 import NotificationIcon from '@mui/icons-material/NotificationsNone';
+import EmojiIcon from '@mui/icons-material/InsertEmoticon';
+import SendIcon from '@mui/icons-material/Send';
 
 export default function MainContainer({socket, KEYS}) {
     const [openUserMenu, setOpenUserMenu] = useState(false);
@@ -258,7 +260,40 @@ if (window.location.hash && !selectedChat) {
                         <StartNewChatSign/>
                     )}
                 </div>
-                <div id="ChatFooter"></div>
+                <div id="ChatFooter">
+                    <EmojiIcon id="EmojiIcon" />
+                    <TextField
+                        id="MessageContainer"
+                        variant="outlined"
+                        placeholder="Message"
+                        multiline
+                        maxRows={6}
+                        autoComplete="off"
+                        sx={{
+                            flex: 1,
+                            '& .MuiOutlinedInput-root': {
+                                padding: '8px 12px',
+                                borderRadius: '20px',
+                                backgroundColor: 'white',
+                                boxShadow: '0 2px 6px rgba(0,0,0,0.1)',
+                                '& fieldset': {
+                                    border: 'none',
+                                },
+                                '&:hover fieldset': {
+                                    border: 'none',
+                                },
+                                '&.Mui-focused fieldset': {
+                                    border: 'none',
+                                },
+                            },
+                            '& .MuiInputBase-input': {
+                                fontSize: '1rem',
+                            },
+                        }}
+                    />
+                    <SendIcon id="SendIcon" />
+                </div>
+
             </div>
         </div>
     );

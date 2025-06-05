@@ -328,3 +328,51 @@ margin-left: auto;
     cursor: pointer;
     color: white;
 }
+
+#ChatFooter {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 1vw;
+    padding: 1vh 2vw;
+    border-radius: 1vw;
+    background-color: #f5f5f5; /* светлый фон, как у мессенджеров */
+    /*border-top: 1px solid #ddd;*/
+    position: sticky;
+    bottom: 0;
+    width: 40vw;
+    margin-left: auto;
+    margin-right: auto;
+    margin-bottom: 3vh;
+}
+
+#MessageContainer {
+    width: 30vw;
+    /*max-width: 40vw;*/
+}
+
+#EmojiIcon {
+    color: #555;
+    /*color: white;*/
+    border-radius: 50%;
+    font-size: 2.5rem;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+#EmojiIcon:hover {
+    background: rgba(0, 0, 0, 0.05);
+}
+
+#SendIcon {
+    font-size: 2.5rem;
+    color: #1976d2; /* MUI primary color */
+    /*color: white;*/
+    cursor: pointer;
+    transition: transform 0.2s ease;
+}
+
+#SendIcon:hover {
+    transform: scale(1.15);
+}
