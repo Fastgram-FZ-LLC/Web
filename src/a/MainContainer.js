@@ -16,7 +16,7 @@ import {
     SearchNotFound,
     SearchResults,
 } from "./components/Search";
-import { useNavigate } from "react-router-dom";
+import {useNavigate} from "react-router-dom";
 import Divider from '@mui/material/Divider';
 import dbmgr from "../utils/IDB";
 import ChatMenuIcon from '@mui/icons-material/MoreVert';
@@ -24,6 +24,9 @@ import CallIcon from '@mui/icons-material/Call';
 import NotificationIcon from '@mui/icons-material/NotificationsNone';
 import EmojiIcon from '@mui/icons-material/InsertEmoticon';
 import SendIcon from '@mui/icons-material/Send';
+import MicIcon from '@mui/icons-material/Mic';
+import {Fade} from '@mui/material';
+
 
 export default function MainContainer({socket, KEYS}) {
     const [openUserMenu, setOpenUserMenu] = useState(false);
@@ -35,14 +38,16 @@ export default function MainContainer({socket, KEYS}) {
     const [showSidebar, setShowSidebar] = useState(true);
     const navigate = useNavigate();
     const [currChatProfile, setCurrChatProfile] = useState(null);
-
-
+    const [message, setMessage] = useState("");
+    const [isMessageSent, setIsMessageSent] = useState(false);
+    const [currChatMessages, setCurrChatMessages] = useState([]);
+    const [userChats, setUserChats] = useState([]);
     const [size, setSize] = useState({
         width: window.innerWidth * 0.3,
         height: window.innerHeight,
     });
 
-
+    console.warn(JSON.parse(localStorage.getItem("DC1-USR-ACC")));
 
     useEffect(() => {
         const onResize = () => {
@@ -82,20 +87,104 @@ export default function MainContainer({socket, KEYS}) {
         }
     }, 700);
 
-if (window.location.hash && !selectedChat) {
-    setSelectedChat(window.location.hash.split("#")[1]);
-}
+    if (window.location.hash && !selectedChat) {
+        setSelectedChat(window.location.hash.split("#")[1]);
+    }
 
     useEffect(() => {
         async function fetchProfile() {
             if (selectedChat && !currChatProfile) {
-                const profile = await dbmgr("acc1", "users", "get", { key: selectedChat });
+                const profile = await dbmgr("acc1", "users", "get", {key: selectedChat});
                 setCurrChatProfile(profile);
             }
         }
+
         fetchProfile();
     }, [selectedChat, currChatProfile]);
 
+    function sendMessage(event, socket) {
+        if (message.trim().length > 0) {
+alert(parseInt(JSON.parse(localStorage.getItem("DC1-USR-ACC"))['id']))
+            loadKey()
+                .then(key => encrypt(JSON.stringify({
+                    type: "send-message",
+                    message: {
+                        text: message,
+                        from_user: {
+                            id: parseInt(JSON.parse(localStorage.getItem("DC1-USR-ACC"))['id'])
+                        },
+                        chat: {
+                            id: parseInt(selectedChat)
+                        },
+                        is_deleted: false,
+                        datetime: Math.floor(new Date().getTime() / 1000)
+                    },
+                    token: localStorage.getItem("DC1-DEVICE-TOKEN")
+                }), key))
+                .then(encryptedData => {
+                    socket.send(encryptedData);
+                });
+
+        }
+    }
+    socket.onmessage = async (event) => {
+        const arrayBuffer = await event.data.arrayBuffer();
+        const encryptedData = new Uint8Array(arrayBuffer);
+        let decrypted = await decrypt(encryptedData, KEYS['key']);
+        try {
+
+            decrypted = JSON.parse(decrypted);
+            if (decrypted['is_ok']) {
+                if (decrypted['is_message_sent']) {
+                    setIsMessageSent(true);
+                    setCurrChatMessages([currChatMessages, decrypted['message']]);
+                }
+            } else {
+
+            }
+
+        } catch (e) {
+            console.error(e);
+            socket.close();
+
+        }
+
+
+    };
+
+
+    useEffect(() => {
+        loadKey()
+            .then(key => encrypt(JSON.stringify({
+                type: "get-chats",
+                token: localStorage.getItem("DC1-DEVICE-TOKEN")
+            }), key))
+            .then(encryptedData => {
+                socket.send(encryptedData);
+            });
+
+        socket.onmessage = async (event) => {
+            const arrayBuffer = await event.data.arrayBuffer();
+            const encryptedData = new Uint8Array(arrayBuffer);
+            let decrypted = await decrypt(encryptedData, KEYS['key']);
+            try {
+
+                decrypted = JSON.parse(decrypted);
+                if (decrypted['is_ok']) {
+                    alert(JSON.stringify(decrypted));
+                } else {
+
+                }
+
+            } catch (e) {
+                console.error(e);
+                socket.close();
+
+            }
+
+
+        };
+    }, []);
     return (
         <div id="main-container">
             {(showSidebar || window.innerWidth > 768) && (
@@ -176,13 +265,15 @@ if (window.location.hash && !selectedChat) {
                             {search ? (
                                 <>
                                     {search.trim().length < 3 ? (
-                                        <SearchHint />
+                                        <SearchHint/>
                                     ) : searchIsLoading ? (
-                                        <SearchLoading />
+                                        <SearchLoading/>
                                     ) : searchData?.is_ok && Object.keys(searchData.data).length > 0 ? (
-                                        <SearchResults data={searchData.data} setSelectedChat={setSelectedChat} selectedChat={selectedChat} navigate={navigate} setCurrChatProfile={setCurrChatProfile} />
+                                        <SearchResults data={searchData.data} setSelectedChat={setSelectedChat}
+                                                       selectedChat={selectedChat} navigate={navigate}
+                                                       setCurrChatProfile={setCurrChatProfile}/>
                                     ) : (
-                                        <SearchNotFound />
+                                        <SearchNotFound/>
                                     )}
                                 </>
                             ) : (
@@ -216,52 +307,59 @@ if (window.location.hash && !selectedChat) {
                 }}
             >
                 {selectedChat && window.location.hash && window.location.hash === "#" + selectedChat ? (
-               <> <div id="ChatHead">
-                    {window.innerWidth <= 768 && !showSidebar && (
-                        <IconButton onClick={handleShowSidebar} aria-label="Back to chat list">
-                            ← Back
-                        </IconButton>
-                    )}
-                   <div id='AvatarContainer'>
-                       <img
-                           src="https://192.168.0.111:3000/DefaultUser.png"
-                           alt="DefaultUserPhoto"
-                           className="user-avatar"
-                       />
-                   </div>
-                   <div id="ChatInfoContainer">
-                       <h1 id="ChatTitle">
-                           {currChatProfile
-                               ? `${currChatProfile.first_name}${currChatProfile.last_name ? ' ' + currChatProfile.last_name : ''}`
-                               : 'Unknown User'}
-                       </h1>
-                       <span id="ChatStatus">
+                    <>
+                        <div id="ChatHead">
+                            {window.innerWidth <= 768 && !showSidebar && (
+                                <IconButton onClick={handleShowSidebar} aria-label="Back to chat list">
+                                    ← Back
+                                </IconButton>
+                            )}
+                            <div id='AvatarContainer'>
+                                <img
+                                    src="https://192.168.0.111:3000/DefaultUser.png"
+                                    alt="DefaultUserPhoto"
+                                    className="user-avatar"
+                                />
+                            </div>
+                            <div id="ChatInfoContainer">
+                                <h1 id="ChatTitle">
+                                    {currChatProfile
+                                        ? `${currChatProfile.first_name}${currChatProfile.last_name ? ' ' + currChatProfile.last_name : ''}`
+                                        : 'Unknown User'}
+                                </h1>
+                                <span id="ChatStatus">
     {currChatProfile?.status ?? 'Offline'}
   </span>
-                   </div>
+                            </div>
 
-<div id='RightChatMenu'>
-    <NotificationIcon id='ChatHeadIcon' fontSize="large" />
-    <CallIcon id='ChatHeadIcon' fontSize="large" />
-    <SearchIcon id='ChatHeadIcon' fontSize="large" />
-    <ChatMenuIcon id='ChatHeadIcon' fontSize="large"  />
-</div>
-                </div> <Divider component="div" sx={{
-                backgroundColor: "white",
-            }} /> </>) : null}
+                            <div id='RightChatMenu'>
+                                <NotificationIcon id='ChatHeadIcon' fontSize="large"/>
+                                <CallIcon id='ChatHeadIcon' fontSize="large"/>
+                                <SearchIcon id='ChatHeadIcon' fontSize="large"/>
+                                <ChatMenuIcon id='ChatHeadIcon' fontSize="large"/>
+                            </div>
+                        </div>
+                        <Divider component="div" sx={{
+                            backgroundColor: "white",
+                        }}/> </>) : null}
                 <div id="ChatContent">
                     {selectedChat && window.location.hash && window.location.hash === "#" + selectedChat ? (
                         <div>
-                            {/* Здесь рендерим содержимое выбранного чата */}
-                            <h2>{selectedChat}</h2>
-                            <p>Здесь будет содержимое чата...</p>
+                            {currChatMessages.length > 0 ? currChatMessages.map((item) => {
+                                return (
+                                    <>
+                                        {JSON.stringify(item, null, 2)}
+                                    </>
+                                );
+                            }) : null}
                         </div>
                     ) : (
-                        <StartNewChatSign/>
+                        <StartNewChatSign />
                     )}
                 </div>
-                <div id="ChatFooter">
-                    <EmojiIcon id="EmojiIcon" />
+
+                <div id="ChatFooter" style={!selectedChat ? {display: "none"} : {}}>
+                    <EmojiIcon id="EmojiIcon"/>
                     <TextField
                         id="MessageContainer"
                         variant="outlined"
@@ -269,6 +367,10 @@ if (window.location.hash && !selectedChat) {
                         multiline
                         maxRows={6}
                         autoComplete="off"
+                        value={message}
+                        onChange={(event) => {
+                            setMessage(event.target.value)
+                        }}
                         sx={{
                             flex: 1,
                             '& .MuiOutlinedInput-root': {
@@ -291,7 +393,20 @@ if (window.location.hash && !selectedChat) {
                             },
                         }}
                     />
-                    <SendIcon id="SendIcon" />
+                    <div style={{position: 'relative', width: '2.5rem', height: '2.5rem'}}>
+                        <Fade in={message.trim().length > 0} timeout={200} unmountOnExit>
+                            <div style={{position: 'absolute', top: 0, left: 0}}>
+                                <SendIcon id="SendIcon" onClick={(event) => sendMessage(event, socket)}/>
+                            </div>
+                        </Fade>
+
+                        <Fade in={message.trim().length === 0} timeout={200} unmountOnExit>
+                            <div style={{position: 'absolute', top: 0, left: 0}}>
+                                <MicIcon id="SendIcon"/>
+                            </div>
+                        </Fade>
+                    </div>
+
                 </div>
 
             </div>

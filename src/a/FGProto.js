@@ -73,7 +73,7 @@ async function importPemPublicKey(pem) {
 
 
 // === Основная функция хендшейка ===
-export async function handshake(websocket) {
+export async function handshake(websocket, inMessages, send) {
     const clientKeys = await generateECDHKeyPair();
     const KEYS = {
         "ecdh": {
@@ -86,15 +86,15 @@ export async function handshake(websocket) {
     };
 
     return new Promise((resolve, reject) => {
-        websocket.onmessage = async (event) => {
-
-            try {
+        // websocket.onmessage = async (event) => {
+while ("handshake_msg" in Object.keys(inMessages))     {
+    try {
                 let pem;
-
-                if (typeof event.data === 'string') {
+                const event = inMessages.findIndex(item => item.type === "handshake_msg");
+                if (typeof inMessages === 'string') {
                     pem = event.data;
                 } else if (event.data instanceof Blob) {
-                    pem = await event.data.text();
+                    pem = event.data.text();
                 } else if (event.data instanceof ArrayBuffer) {
                     pem = new TextDecoder().decode(event.data);
                 } else {
@@ -104,13 +104,13 @@ export async function handshake(websocket) {
                 KEYS['ecdh']['server'] = {};
                 KEYS['ecdh']['server']['pub_key_pem'] = pem;
 
-                const serverPublicKey = await importPemPublicKey(pem);
+                const serverPublicKey = importPemPublicKey(pem);
                 KEYS['ecdh']['server']['pub_key'] = serverPublicKey;
 
-                const sharedSecret = await deriveSharedSecret(clientKeys.privateKey, serverPublicKey);
+                const sharedSecret = deriveSharedSecret(clientKeys.privateKey, serverPublicKey);
 
                 // Преобразуем raw shared secret в CryptoKey
-                const aesKey = await crypto.subtle.importKey(
+                const aesKey = crypto.subtle.importKey(
                     "raw",
                     sharedSecret,
                     { name: "AES-GCM" },
@@ -128,10 +128,14 @@ export async function handshake(websocket) {
         };
 
         if (websocket.readyState === WebSocket.OPEN) {
-            websocket.send(JSON.stringify({
-                "type": "handshake_request",
-                "client_public_key": KEYS['ecdh']['client']['public_key_pem'],
-            }));
+            // websocket.send(JSON.stringify({
+            //     "type": "handshake_request",
+            //     "client_public_key": KEYS['ecdh']['client']['public_key_pem'],
+            // }));
+            send({
+                    "type": "handshake_request",
+                    "client_public_key": KEYS['ecdh']['client']['public_key_pem'],
+                });
         } else {
             reject(new Error("WebSocket is not open."));
         }
