@@ -245,6 +245,15 @@ export async function sendWS(data) {
     }
 }
 
+// Снимок состояния соединения — для «Developer options».
+export function getWSInfo() {
+    const states = ["connecting", "open", "closing", "closed"];
+    return {
+        socketState: socket ? states[socket.readyState] : "none",
+        ready: Boolean(socket && isConnected && key !== null),
+    };
+}
+
 // Есть ли сейчас кто-то, кто ждёт сообщение этого типа.
 export function hasWSListener(type) {
     return Boolean(listeners[type] && listeners[type].length > 0);

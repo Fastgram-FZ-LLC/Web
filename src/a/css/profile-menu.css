@@ -1,17 +1,482 @@
-#ProfileMenuModal {
-    margin-left: auto;
-    margin-right: auto;
+/* Настройки (☰ → Settings): панель выезжает слева и закрывает весь сайдбар. */
+.settings-panel {
+    position: absolute;
+    inset: 0;
+    z-index: 10000; /* выше списка чатов и кнопки ☰ (у неё 9999), ниже полосы ресайза */
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    border-right: 2px solid #ffffff;
+    background-color: #08211c;
+    background-image: linear-gradient(180deg, #0b2a24 0%, #08211c 55%, #051713 100%);
+    color: #ffffff;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.28s;
 }
 
-/* Адаптивность для заголовка */
-#ProfileMenuTitle {
-    font-weight: bold !important;
-    font-family: Tahoma, serif !important;
+.settings-panel.is-open {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s;
 }
 
-/* Медиа-запрос для мобильных устройств */
-@media (max-width: 600px) {
-    #ProfileMenuTitle {
-        font-size: 18px !important;
+.settings-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 56px;
+    padding: 4px 12px 4px 8px;
+    border-bottom: 2px solid #ffffff;
+    flex: 0 0 auto;
+    box-sizing: border-box;
+}
+
+.settings-title {
+    font-size: 1.15rem;
+    font-weight: 700;
+}
+
+.settings-scroll {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overflow-x: hidden; /* сдвиг экранов при переходе не даёт горизонтального скролла */
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
+.settings-scroll::-webkit-scrollbar {
+    width: 6px;
+}
+
+.settings-scroll::-webkit-scrollbar-thumb {
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.25);
+}
+
+/* Переходы между экранами: вглубь — справа, назад — слева. */
+.settings-view.is-forward {
+    animation: fg-settings-in-right 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.settings-view.is-back {
+    animation: fg-settings-in-left 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.settings-title.is-forward,
+.settings-title.is-back {
+    animation: fg-settings-title-in 0.28s ease;
+}
+
+@keyframes fg-settings-in-right {
+    from { opacity: 0; transform: translateX(40px); }
+    to   { opacity: 1; transform: none; }
+}
+
+@keyframes fg-settings-in-left {
+    from { opacity: 0; transform: translateX(-40px); }
+    to   { opacity: 1; transform: none; }
+}
+
+@keyframes fg-settings-title-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to   { opacity: 1; transform: none; }
+}
+
+.settings-profile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 28px 16px 18px;
+    background: radial-gradient(90% 100% at 50% 0%, rgba(47, 211, 181, 0.2) 0%, rgba(47, 211, 181, 0) 70%);
+}
+
+.settings-profile .profile-menu-avatar-wrap {
+    width: 88px;
+    height: 88px;
+    flex: 0 0 auto;
+    margin-bottom: 14px;
+}
+
+.settings-profile .profile-menu-online {
+    width: 16px;
+    height: 16px;
+    right: 3px;
+    bottom: 3px;
+}
+
+.settings-profile .profile-menu-name {
+    max-width: 100%;
+    font-size: 1.35rem;
+}
+
+.settings-profile .profile-menu-username {
+    max-width: 100%;
+}
+
+.profile-menu-avatar-wrap {
+    position: relative;
+    flex: 0 0 56px;
+    width: 56px;
+    height: 56px;
+}
+
+.profile-menu-avatar {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    box-shadow: 0 0 0 2px #0b2a24, 0 0 0 4px rgba(47, 211, 181, 0.85);
+}
+
+.profile-menu-online {
+    position: absolute;
+    right: 1px;
+    bottom: 1px;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: #2fd3b5;
+    border: 2.5px solid #0b2a24;
+}
+
+.profile-menu-who {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.profile-menu-greeting {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #2fd3b5;
+}
+
+.profile-menu-name {
+    margin-top: 2px;
+    font-size: 1.2rem;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.profile-menu-username {
+    margin-top: 2px;
+    font-size: 0.85rem;
+    color: rgba(255, 255, 255, 0.55);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+
+
+
+
+.profile-menu-icon-btn.MuiIconButton-root {
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.profile-menu-icon-btn.MuiIconButton-root:hover {
+    color: #ffffff;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+/* --- Пункты --- */
+.profile-menu-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    overflow-y: auto;
+}
+
+.profile-menu-group {
+    display: flex;
+    flex-direction: column;
+    padding: 4px;
+    border-radius: 14px;
+    /* общий стеклянный стиль (переменные в main-container.css) */
+    background: var(--fg-glass-bg);
+    border: var(--fg-glass-border);
+    -webkit-backdrop-filter: var(--fg-glass-blur);
+    backdrop-filter: var(--fg-glass-blur);
+    box-shadow: var(--fg-glass-shadow);
+}
+
+.profile-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    padding: 9px 10px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: #ffffff;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.profile-menu-item:hover,
+.profile-menu-item:focus-visible {
+    background-color: rgba(47, 211, 181, 0.1);
+    outline: none;
+}
+
+.profile-menu-item-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
+    border-radius: 11px;
+    background: linear-gradient(135deg, rgba(47, 211, 181, 0.22), rgba(47, 211, 181, 0.08));
+    color: #5fe6cc;
+    transition: transform 0.15s ease;
+}
+
+.profile-menu-item:hover .profile-menu-item-icon {
+    transform: scale(1.06);
+}
+
+.profile-menu-item-icon .MuiSvgIcon-root {
+    font-size: 1.3rem;
+}
+
+.profile-menu-item-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.profile-menu-item-label {
+    font-size: 0.96rem;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+.profile-menu-item-sub {
+    margin-top: 1px;
+    font-size: 0.78rem;
+    color: rgba(255, 255, 255, 0.5);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.profile-menu-item-chevron.MuiSvgIcon-root {
+    color: rgba(255, 255, 255, 0.35);
+    transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.profile-menu-item:hover .profile-menu-item-chevron.MuiSvgIcon-root {
+    color: rgba(255, 255, 255, 0.7);
+    transform: translateX(2px);
+}
+
+.profile-menu-item.is-danger {
+    color: #ff8a80;
+}
+
+.profile-menu-item.is-danger .profile-menu-item-icon {
+    background: rgba(255, 138, 128, 0.12);
+    color: #ff8a80;
+}
+
+.profile-menu-item.is-danger:hover,
+.profile-menu-item.is-danger:focus-visible {
+    background-color: rgba(255, 138, 128, 0.1);
+}
+
+.profile-menu-footer {
+    display: flex;
+    justify-content: center;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.35em;
+    align-self: center;
+    padding: 6px 12px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    text-align: center;
+    color: #ffffff;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    /* тройной тап открывает Developer options; выделение текста при этом не нужно */
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.15s ease;
+}
+
+.profile-menu-footer:hover,
+.profile-menu-footer:focus-visible {
+    background-color: rgba(255, 255, 255, 0.08);
+    outline: none;
+}
+
+.profile-menu-footer:active {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+/* --- Developer options --- */
+.dev-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: #ffffff;
+}
+
+.dev-section-title {
+    margin: 8px 4px 0;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #2fd3b5;
+}
+
+.dev-group {
+    padding: 4px 12px;
+}
+
+.dev-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 0;
+    font-size: 0.85rem;
+}
+
+.dev-row + .dev-row {
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.dev-row-label {
+    flex: 0 0 auto;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+.dev-row-value {
+    min-width: 0;
+    text-align: right;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 600;
+}
+
+.dev-row-value.is-mono {
+    font-family: Consolas, "SFMono-Regular", Menlo, monospace;
+    font-size: 0.78rem;
+    font-weight: 400;
+}
+
+.dev-status {
+    font-weight: 700;
+    color: #ff8a80;
+}
+
+.dev-status.is-ok {
+    color: #2fd3b5;
+}
+
+.dev-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 8px;
+}
+
+.dev-btn {
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    background: rgba(255, 255, 255, 0.06);
+    color: #ffffff;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.dev-btn:hover,
+.dev-btn:focus-visible {
+    background: rgba(47, 211, 181, 0.16);
+    border-color: rgba(143, 233, 207, 0.7);
+    outline: none;
+}
+
+/* --- Подраздел (Devices) в тёмной теме --- */
+.profile-menu-panel {
+    padding: 8px 12px 12px;
+    overflow-y: auto;
+    min-height: 200px;
+}
+
+.profile-menu-panel .MuiListItemButton-root {
+    border-radius: 10px;
+}
+
+.profile-menu-panel .MuiListItemButton-root:hover {
+    background-color: rgba(47, 211, 181, 0.1);
+}
+
+.profile-menu-panel .MuiTypography-h6 {
+    color: #ffffff !important;
+}
+
+.profile-menu-panel .MuiTypography-body2,
+.profile-menu-panel .MuiFormHelperText-root {
+    color: rgba(255, 255, 255, 0.55) !important;
+}
+
+.profile-menu-panel .MuiDivider-root {
+    border-color: rgba(255, 255, 255, 0.1);
+}
+
+.profile-menu-panel .MuiFormControl-root {
+    width: calc(100% - 16px);
+}
+
+.profile-menu-panel .MuiInputBase-root {
+    background: rgba(255, 255, 255, 0.05) !important;
+    border-radius: 10px;
+}
+
+.profile-menu-panel .MuiOutlinedInput-notchedOutline {
+    border-color: rgba(255, 255, 255, 0.18);
+}
+
+.profile-menu-panel .MuiInputBase-root:hover .MuiOutlinedInput-notchedOutline {
+    border-color: rgba(47, 211, 181, 0.6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .settings-panel {
+        transition: none;
+    }
+
+    .settings-view.is-forward,
+    .settings-view.is-back,
+    .settings-title.is-forward,
+    .settings-title.is-back {
+        animation: none;
     }
 }

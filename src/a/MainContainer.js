@@ -6,6 +6,8 @@ import SearchIcon from "@mui/icons-material/Search";
 import TextField from "@mui/material/TextField";
 import InputAdornment from "@mui/material/InputAdornment";
 import ProfileMenu from "./ProfileMenu";
+import QuickMenu from "./QuickMenu";
+import useGlassSpotlight from "./useGlassSpotlight";
 import {getTimeOfDay} from "../utils/TimeMgr";
 import {debounce} from "lodash";
 import {
@@ -23,6 +25,7 @@ import NotificationIcon from '@mui/icons-material/NotificationsNone';
 import EmojiIcon from '@mui/icons-material/InsertEmoticon';
 import SendIcon from '@mui/icons-material/Send';
 import MicIcon from '@mui/icons-material/Mic';
+import ChatBubbleIcon from '@mui/icons-material/ChatBubbleOutlineRounded';
 import {Fade} from '@mui/material';
 import {sendWS, subscribeWS, resetWSChannel} from "../utils/Websocket";
 import {avatarSrc} from "../utils/Avatars";
@@ -50,6 +53,7 @@ const SIDEBAR_WIDTH_KEY = "fg-sidebar-width";
 // до колонки аватарок (без имён и сообщений), как в Telegram.
 const SIDEBAR_COMPACT_WIDTH = 84;
 const SIDEBAR_COMPACT_THRESHOLD = 200;
+const COMPACT_SEARCH_HINT = "Widen the sidebar to use search";
 
 function getSidebarMinWidth() {
     return Math.min(Math.max(260, window.innerWidth * 0.2), window.innerWidth * 0.5);
@@ -69,6 +73,11 @@ function clampSidebarWidth(width) {
     return Math.min(Math.max(width, getSidebarMinWidth()), getSidebarMaxWidth());
 }
 
+// Ширина по умолчанию (её же восстанавливает двойной клик по полосе ресайза).
+function getDefaultSidebarWidth() {
+    return clampSidebarWidth(window.innerWidth * 0.25);
+}
+
 function getInitialSidebarWidth() {
     let saved = NaN;
     try {
@@ -76,7 +85,7 @@ function getInitialSidebarWidth() {
     } catch (e) {
         // нет доступа к localStorage — берём ширину по умолчанию
     }
-    return clampSidebarWidth(Number.isFinite(saved) ? saved : window.innerWidth * 0.3);
+    return Number.isFinite(saved) ? clampSidebarWidth(saved) : getDefaultSidebarWidth();
 }
 
 export default function MainContainer({setPage}) {
@@ -88,7 +97,6 @@ export default function MainContainer({setPage}) {
             return {};
         }
     }, []);
-    const usr_name = myAccount.first_name || "User";
     const [search, setSearch] = useState("");
     const [searchData, setSearchData] = useState(null);
     const [searchIsLoading, setSearchIsLoading] = useState(false);
@@ -114,7 +122,8 @@ export default function MainContainer({setPage}) {
     }));
     const [isSidebarResizing, setIsSidebarResizing] = useState(false);
     const [isSidebarSnapping, setIsSidebarSnapping] = useState(false);
-    const [compactSearchHintOpen, setCompactSearchHintOpen] = useState(false);
+    // Подсказка сверху по центру (сжатый сайдбар, «ссылка скопирована» и т.п.).
+    const [topHint, setTopHint] = useState({text: "", visible: false});
     const snapTimerRef = useRef(null);
     const hintTimerRef = useRef(null);
     const isSidebarCompact = window.innerWidth > 768 && isCompactSidebarWidth(size.width);
@@ -174,16 +183,72 @@ export default function MainContainer({setPage}) {
         handle.addEventListener("pointercancel", onUp);
     };
 
+    // Двойной клик по полосе — вернуть ширину по умолчанию и забыть сохранённую.
+    // Стеклянные блоки подсвечиваются вокруг курсора.
+    useGlassSpotlight();
+
+    // Быстрое меню (☰): новый чат, приглашение, настройки.
+    const [quickMenuOpen, setQuickMenuOpen] = useState(false);
+    const menuButtonRef = useRef(null);
+
+    // Чат начинается с поиска собеседника — ставим курсор в поиск
+    // (из компактного режима сначала разворачиваем сайдбар).
+    const handleCreateChat = () => {
+        const focusSearch = () => document.getElementById("ChatSearch")?.focus();
+        if (isSidebarCompact) {
+            snapSidebarTo(getDefaultSidebarWidth());
+            setTimeout(focusSearch, 250);
+        } else {
+            focusSearch();
+        }
+    };
+
+    const handleInviteFriend = async () => {
+        const link = window.location.origin;
+        try {
+            await navigator.clipboard.writeText(link);
+            showTopHint("Invite link copied");
+        } catch (e) {
+            showTopHint(`Invite link: ${link}`, 5000);
+        }
+    };
+
+    // Настройки занимают весь сайдбар — из компактного режима сначала разворачиваем его.
+    const handleOpenSettings = () => {
+        if (isSidebarCompact) snapSidebarTo(getDefaultSidebarWidth());
+        setOpenUserMenu(true);
+    };
+
+    const handleSidebarResizeReset = () => {
+        snapSidebarTo(getDefaultSidebarWidth());
+        try {
+            localStorage.removeItem(SIDEBAR_WIDTH_KEY);
+        } catch (err) {
+            // без localStorage просто нечего забывать
+        }
+    };
+
     // В компактном режиме поиска нет совсем (даже лупы). При переходе в него
-    // по центру экрана на пару секунд всплывает подсказка, как вернуть поиск.
+    // сверху по центру экрана на пару секунд всплывает подсказка, как вернуть поиск.
+    const showTopHint = (text, ms = 2500) => {
+        setTopHint({text, visible: true});
+        clearTimeout(hintTimerRef.current);
+        hintTimerRef.current = setTimeout(() => setTopHint((h) => ({...h, visible: false})), ms);
+    };
+
+    const hideTopHint = () => {
+        clearTimeout(hintTimerRef.current);
+        setTopHint((h) => ({...h, visible: false}));
+    };
+
     const wasCompactRef = useRef(isSidebarCompact);
     useEffect(() => {
         if (isSidebarCompact && !wasCompactRef.current) {
-            setCompactSearchHintOpen(true);
-            clearTimeout(hintTimerRef.current);
-            hintTimerRef.current = setTimeout(() => setCompactSearchHintOpen(false), 3500);
+            showTopHint(COMPACT_SEARCH_HINT, 3500);
         }
-        if (!isSidebarCompact) setCompactSearchHintOpen(false);
+        if (!isSidebarCompact) {
+            setTopHint((h) => (h.text === COMPACT_SEARCH_HINT ? {...h, visible: false} : h));
+        }
         wasCompactRef.current = isSidebarCompact;
     }, [isSidebarCompact]);
 
@@ -623,11 +688,11 @@ export default function MainContainer({setPage}) {
     return (
         <div id="main-container">
             <div
-                className={`compact-search-hint${compactSearchHintOpen ? " is-visible" : ""}`}
+                className={`compact-search-hint${topHint.visible ? " is-visible" : ""}`}
                 role="status"
                 aria-live="polite"
             >
-                Widen the sidebar to use search
+                {topHint.text}
             </div>
             {(showSidebar || window.innerWidth > 768) && (
                 <div
@@ -648,14 +713,23 @@ export default function MainContainer({setPage}) {
                         className={isSidebarCompact ? "is-compact" : undefined}
                     >
                         <div id="LeftSideBarHead">
-                            <ProfileMenu
-                                title={`Good ${getTimeOfDay()}, ${usr_name}!`}
-                                openUserMenu={openUserMenu}
-                                setOpenUserMenu={setOpenUserMenu}
-                            />
-                            <IconButton id="MenuButton" onClick={() => setOpenUserMenu(!openUserMenu)}>
+                            <IconButton
+                                id="MenuButton"
+                                ref={menuButtonRef}
+                                aria-haspopup="menu"
+                                aria-expanded={quickMenuOpen}
+                                onClick={() => setQuickMenuOpen((v) => !v)}
+                            >
                                 <MenuIcon id="MenuIcon"/>
                             </IconButton>
+                            <QuickMenu
+                                anchorEl={menuButtonRef.current}
+                                open={quickMenuOpen}
+                                onClose={() => setQuickMenuOpen(false)}
+                                onCreateChat={handleCreateChat}
+                                onInviteFriend={handleInviteFriend}
+                                onOpenSettings={handleOpenSettings}
+                            />
                             <TextField
                                 placeholder="Search chats or users"
                                 variant="standard"
@@ -718,11 +792,7 @@ export default function MainContainer({setPage}) {
                                 userChats.length > 0 ? (
                                         userChats.map((chat) => (
                                             <div id="parent-chatlist-item-container" key={chat.user_id}>
-                                                <div className={`search-result-item${selectedChat === chat.user_id ? " is-selected" : ""}`} style={selectedChat === chat.user_id ? {
-                                                    backgroundColor: "grey",
-                                                    cursor: "pointer",
-                                                    width: "100%",
-                                                } : {cursor: "pointer", backgroundColor: "#39395a", width: "100%",}}
+                                                <div className={`search-result-item${selectedChat === chat.user_id ? " is-selected" : ""}`} style={{cursor: "pointer", width: "100%"}}
                                                      onClick={
                                                          async (event) => {
                                                              // setSelectedChat(Object.keys(data).find(key => data[key] === item));
@@ -795,10 +865,20 @@ export default function MainContainer({setPage}) {
                             )}
                         </div>
                     </div>
+                    <ProfileMenu
+                        greeting={`Good ${getTimeOfDay()}`}
+                        account={myAccount}
+                        openUserMenu={openUserMenu}
+                        setOpenUserMenu={setOpenUserMenu}
+                        showTopHint={showTopHint}
+                        hideTopHint={hideTopHint}
+                    />
                     {window.innerWidth > 768 && (
                         <div
                             className={`sidebar-resize-handle${isSidebarResizing ? " is-active" : ""}`}
                             onPointerDown={handleSidebarResizeStart}
+                            onDoubleClick={handleSidebarResizeReset}
+                            title="Drag to resize, double-click to reset"
                             role="separator"
                             aria-orientation="vertical"
                             aria-label="Resize sidebar"
@@ -913,8 +993,8 @@ export default function MainContainer({setPage}) {
                             '& .MuiOutlinedInput-root': {
                                 padding: '8px 12px',
                                 borderRadius: '20px',
-                                backgroundColor: 'white',
-                                boxShadow: '0 2px 6px rgba(0,0,0,0.1)',
+                                backgroundColor: 'transparent',
+                                color: 'rgba(255,255,255,0.92)',
                                 '& fieldset': {border: 'none'},
                                 '&:hover fieldset': {border: 'none'},
                                 '&.Mui-focused fieldset': {border: 'none'},
@@ -941,6 +1021,11 @@ export default function MainContainer({setPage}) {
 }
 
 export function StartNewChatSign() {
-    return <span id="StartNewChatSign">Select a chat to start a conversation</span>;
+    return (
+        <span id="StartNewChatSign">
+            <ChatBubbleIcon className="start-chat-icon"/>
+            Select a chat to start a conversation
+        </span>
+    );
 }
 

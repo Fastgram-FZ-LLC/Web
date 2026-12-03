@@ -55,10 +55,7 @@ export function SearchResults({
         <div id="SearchData" style={{width: "95%", margin: "auto", marginTop: "20px !important",}}>
             {Object.values(data).map((item, id) =>
                 !item.is_hidden && !item.is_deleted ? (
-                    <div key={item.id} className="search-result-item" style={selectedChat === item.id ? {
-                        backgroundColor: "grey",
-                        cursor: "pointer"
-                    } : {cursor: "pointer", backgroundColor: "#39395a"}} onClick={
+                    <div key={item.id} className={`search-result-item${selectedChat === item.id ? " is-selected" : ""}`} style={{cursor: "pointer"}} onClick={
                         async (event) => {
                             // setSelectedChat(Object.keys(data).find(key => data[key] === item));
                             // window.history.replaceState(null, "", `/a/#${Object.keys(data).find(key => data[key] === item)}`);

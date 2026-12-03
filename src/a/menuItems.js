@@ -1,13 +1,14 @@
-import AccountCircleIcon from '@mui/icons-material/AccountCircle';
-import NotificationsIcon from '@mui/icons-material/Notifications';
-import DevicesIcon from '@mui/icons-material/Devices';
-import LogoutIcon from '@mui/icons-material/Logout';
+import AccountCircleIcon from '@mui/icons-material/PersonOutlineRounded';
+import NotificationsIcon from '@mui/icons-material/NotificationsNoneRounded';
+import DevicesIcon from '@mui/icons-material/DevicesRounded';
+import LogoutIcon from '@mui/icons-material/LogoutRounded';
 import Swal from 'sweetalert2';
 import DevicesMenu from './DevicesMenu';
 
 export const menuItems = [
     {
         title: "Account",
+        subtitle: "Name, photo and username",
         icon: <AccountCircleIcon fontSize="large" />,
         handler: (event, setOpenUserMenu, openUserMenu) => {
             setOpenUserMenu(false);
@@ -26,6 +27,7 @@ export const menuItems = [
     },
     {
         title: "Notifications",
+        subtitle: "Sounds and alerts",
         icon: <NotificationsIcon fontSize="large" />,
         handler: (event, setOpenUserMenu, openUserMenu) => {
             setOpenUserMenu(false);
@@ -44,6 +46,7 @@ export const menuItems = [
     },
     {
         title: "Devices",
+        subtitle: "Active sessions",
         icon: <DevicesIcon fontSize="large" />,
         component: ({
                         setOpenUserMenu,
@@ -69,6 +72,7 @@ export const menuItems = [
     },
     {
         title: "Log out",
+        danger: true,
         icon: <LogoutIcon fontSize="large" />,
         handler: (event, setOpenUserMenu, openUserMenu) => {
             setOpenUserMenu(false);
