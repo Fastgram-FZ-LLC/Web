@@ -1,5 +1,5 @@
 // Аватарки приходят с сервера как «сырой» base64 (без data:-префикса).
-// Здесь превращаем их в data URL и подставляем заглушку, если аватарки нет.
+// Здесь превращаем их в ссылки на картинку и подставляем заглушку, если аватарки нет.
 
 export const DEFAULT_AVATAR = "/DefaultUser.png";
 
@@ -98,24 +98,66 @@ function initialsAvatar(user) {
     return src;
 }
 
+// Фотографии превращаем в короткие blob:-ссылки, один раз на фотографию.
+// Раньше в каждый <img> (у каждого сообщения с аватаркой, в списке чатов, в
+// шапке) подставлялась data URL длиной до ~3 МБ: браузер разбирал и
+// раскодировал её для каждой картинки отдельно, и открытие чата с длинной
+// перепиской «замирало» на десятки секунд. Одна blob:-ссылка раскодируется
+// один раз, остальные картинки берут готовое изображение.
+const photoCache = new Map(); // исходная строка → blob:-ссылка
+const PHOTO_CACHE_LIMIT = 64;
+
+function photoUrl(raw) {
+    // поиск по той же строке — без копирования и пересчёта её хэша
+    const hit = photoCache.get(raw);
+    if (hit) {
+        // освежаем позицию: давно не нужные ссылки вытесняются первыми
+        photoCache.delete(raw);
+        photoCache.set(raw, hit);
+        return hit;
+    }
+
+    let mime;
+    let base64;
+    const value = raw.trim();
+    if (value.startsWith("data:")) {
+        const comma = value.indexOf(",");
+        const header = value.slice(5, comma);
+        if (comma === -1 || !header.endsWith(";base64")) return value; // не base64 — как есть
+        mime = header.slice(0, -7) || "image/jpeg";
+        base64 = value.slice(comma + 1);
+    } else {
+        mime = detectImageMime(value);
+        base64 = value;
+    }
+
+    let url;
+    try {
+        const binary = atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        url = URL.createObjectURL(new Blob([bytes], {type: mime}));
+    } catch (e) {
+        // битый base64 — пусть браузер сам попробует показать
+        url = value.startsWith("data:") ? value : `data:${mime};base64,${value}`;
+    }
+
+    if (photoCache.size >= PHOTO_CACHE_LIMIT) {
+        const [oldRaw, oldUrl] = photoCache.entries().next().value;
+        photoCache.delete(oldRaw);
+        if (oldUrl.startsWith("blob:")) URL.revokeObjectURL(oldUrl);
+    }
+    photoCache.set(raw, url);
+    return url;
+}
+
 export function avatarSrc(userOrBase64) {
     const raw = typeof userOrBase64 === "string"
         ? userOrBase64
         : userOrBase64?.avatar_base64;
 
     // нет фотографии — инициалы на градиенте (для объекта пользователя/чата)
-    if (!raw || typeof raw !== "string" || !raw.trim()) return initialsAvatar(userOrBase64);
+    if (!raw || typeof raw !== "string" || (raw.length < 64 && !raw.trim())) return initialsAvatar(userOrBase64);
 
-    const value = raw.trim();
-    if (value.startsWith("data:")) return value;
-
-    const cached = cache.get(value);
-    if (cached) return cached;
-
-    const src = `data:${detectImageMime(value)};base64,${value}`;
-
-    if (cache.size >= CACHE_LIMIT) cache.clear();
-    cache.set(value, src);
-
-    return src;
+    return photoUrl(raw);
 }

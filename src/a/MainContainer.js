@@ -40,6 +40,9 @@ let unreadChats = [];
 const NO_MESSAGES = [];
 // после ответа сервера на отправку ждём событие о сообщении столько, потом перезапрашиваем
 const SENT_SYNC_MS = 1500;
+// сколько сообщений рисовать при открытии чата и добавлять при прокрутке вверх
+const RENDER_STEP = 50;
+const GROW_THRESHOLD_PX = 400;
 // Просим сервер отдавать по частям: чаты — без аватарок (они следом пачками),
 // сообщения — по чату и без содержимого фото/голосовых (веб показывает текст).
 const CHATS_REQUEST = {stream: true};
@@ -777,6 +780,40 @@ export default function MainContainer({setPage}) {
         const mine = pendingMessages.filter((m) => m.chat.id === currentChatId);
         return mine.length ? [...server, ...mine] : server;
     }, [messagesByChat, pendingMessages, currentChatId]);
+
+    // В ленте рисуем только последние сообщения, а более ранние добавляем
+    // пачками, когда долистали почти до верха. У каждого пузыря размытие фона
+    // (backdrop-filter): сотни таких слоёв разом видеокарта собирает секундами —
+    // отсюда было подвисание при открытии длинной переписки.
+    const [renderWindow, setRenderWindow] = useState({chatId: null, count: RENDER_STEP});
+    const renderCount = renderWindow.chatId === currentChatId ? renderWindow.count : RENDER_STEP;
+    const visibleMessages = useMemo(
+        () => (currChatMessages.length > renderCount ? currChatMessages.slice(-renderCount) : currChatMessages),
+        [currChatMessages, renderCount]
+    );
+    const hasHiddenMessages = currChatMessages.length > renderCount;
+    const growAnchorRef = useRef(null); // {height, top} — чтобы после добавления остаться на месте
+
+    useEffect(() => {
+        const content = document.getElementById("ChatContent");
+        if (!content || !hasHiddenMessages) return undefined;
+        const onScroll = () => {
+            if (content.scrollTop > GROW_THRESHOLD_PX || growAnchorRef.current) return;
+            growAnchorRef.current = {height: content.scrollHeight, top: content.scrollTop};
+            setRenderWindow({chatId: currentChatId, count: renderCount + RENDER_STEP});
+        };
+        content.addEventListener("scroll", onScroll, {passive: true});
+        return () => content.removeEventListener("scroll", onScroll);
+    }, [hasHiddenMessages, currentChatId, renderCount]);
+
+    // ранние сообщения добавились сверху — сдвигаем прокрутку на их высоту
+    useLayoutEffect(() => {
+        const anchor = growAnchorRef.current;
+        if (!anchor) return;
+        growAnchorRef.current = null;
+        const content = document.getElementById("ChatContent");
+        if (content) content.scrollTop = anchor.top + (content.scrollHeight - anchor.height);
+    }, [renderCount]);
     // Search subscription
     useEffect(() => {
         const unsub = subscribeWS("search", (payload) => {
@@ -1223,7 +1260,7 @@ export default function MainContainer({setPage}) {
                             // Сообщения сгруппированы по дням: дата дня закреплена (sticky) вверху
                             // своей группы и уезжает вместе с ней, когда при прокрутке начинается
                             // другой день, — так наверху всегда дата видимых сообщений.
-                            ? groupMessagesByDay(currChatMessages, formatDate).map(({day, entries}) => (
+                            ? groupMessagesByDay(visibleMessages, formatDate).map(({day, entries}) => (
                                 <section className="chat-day" key={day}>
                                     <span id="DateSpan" className="chat-day-date">{day}</span>
                                     {entries.map(({item, idx}) => {
@@ -1233,7 +1270,7 @@ export default function MainContainer({setPage}) {
                                                 : "MessageFromMe";
                                         // Аватарка — только у последнего сообщения в серии от одного
                                         // отправителя: серия прерывается другим отправителем или новым днём.
-                                        const nextItem = currChatMessages[idx + 1];
+                                        const nextItem = visibleMessages[idx + 1];
                                         const isSeriesEnd = !nextItem
                                             || nextItem['user_data']?.['from_user']?.['id'] !== item['user_data']?.['from_user']?.['id']
                                             || formatDate(nextItem['info']['sent_at']) !== formatDate(item['info']['sent_at']);
