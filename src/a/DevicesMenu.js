@@ -42,6 +42,7 @@ import ListItemText from '@mui/material/ListItemText';
 import InboxIcon from '@mui/icons-material/Inbox';
 import DraftsIcon from '@mui/icons-material/Drafts';
 import "./css/device-menu.css";
+import {sendWS, subscribeWS} from "../utils/Websocket";
 
 const drawerBleeding = 56;
 
@@ -75,8 +76,6 @@ const Puller = styled('div')(({theme}) => ({
 
 
 export default function DevicesMenu({
-                                        socket,
-                                        KEYS,
                                         setOpenUserMenu,
                                         selectedMenu,
                                         setSelectedMenu,
@@ -92,64 +91,37 @@ export default function DevicesMenu({
     const [currentDeviceHash, setCurrentDeviceHash] = useState(undefined);
 
     useEffect(() => {
-        loadKey()
-            .then(key => encrypt(JSON.stringify({
-                type: "s-upd-device-logout-timeout-list",
-                token: localStorage.getItem("DC1-DEVICE-TOKEN")
-            }), key))
-            .then(encryptedData => {
-                socket.send(encryptedData);
-            });
 
-        socket.onmessage = async (event) => {
-            const arrayBuffer = await event.data.arrayBuffer();
-            const encryptedData = new Uint8Array(arrayBuffer);
-            let decrypted = await decrypt(encryptedData, KEYS['key']);
-            try {
+        sendWS({
+            type: "s-upd-device-logout-timeout-list",
+            token: localStorage.getItem("DC1-DEVICE-TOKEN")
+        });
 
-                decrypted = JSON.parse(decrypted);
-                if (decrypted['is_ok']) {
-                    setTimeouts(decrypted['timeouts']);
-                    setCurrentTimeout(decrypted['current_timeout']);
-                    console.log(decrypted['current_timeout']);
-                }
+        subscribeWS("s-upd-device-logout-timeout-list", async (payload) => {
+            if (payload['is_ok']) {
+                setTimeouts(payload['timeouts']);
+                setCurrentTimeout(payload['current_timeout']);
+                console.log(payload['current_timeout']);
 
-            } catch (e) {
-                console.error(e);
-                socket.close();
-
-            }
-
-
-            loadKey()
-                .then(key => encrypt(JSON.stringify({
+                sendWS({
                     type: "s-get-active-devices",
                     token: localStorage.getItem("DC1-DEVICE-TOKEN")
-                }), key))
-                .then(encryptedData => {
-                    socket.send(encryptedData);
                 });
 
-            socket.onmessage = async (event) => {
-                const arrayBuffer = await event.data.arrayBuffer();
-                const encryptedData = new Uint8Array(arrayBuffer);
-                let decrypted = await decrypt(encryptedData, KEYS['key']);
-                try {
+                subscribeWS("s-get-active-devices", async (payload) => {
+                    console.log(payload)
+                    if (payload['is_ok']) {
+                        setDevices(payload['devices']);
 
-                    decrypted = JSON.parse(decrypted);
-                    if (decrypted['is_ok']) {
-                        setDevices(decrypted['devices']);
+                    } else {
+                        console.error(payload);
                     }
+                });
 
-                } catch (e) {
-                    console.error(e);
-                    socket.close();
-
-                }
-
-            };
-        };
-
+            } else {
+                console.error(payload)
+            }
+        });
 
     }, []);
 
@@ -170,7 +142,6 @@ export default function DevicesMenu({
                 devices={devices}
                 currentDeviceHash={currentDeviceHash}
                 setCurrentDeviceHash={setCurrentDeviceHash}
-                socket={socket}
                 setDevices={setDevices}
                 setOpenUserMenu={setOpenUserMenu}
                 selectedMenu={selectedMenu}
@@ -183,8 +154,6 @@ export default function DevicesMenu({
                 timeouts={timeouts}
                 currentTimeout={currentTimeout}
                 setCurrentTimeout={setCurrentTimeout}
-                socket={socket}
-                KEYS={KEYS}
             />
         </Box>
         </>
@@ -195,7 +164,6 @@ function DevicesList({
                          devices,
                          currentDeviceHash,
                          setCurrentDeviceHash,
-                         socket,
                          setDevices,
                          setOpenUserMenu,
                          selectedMenu,
@@ -207,7 +175,7 @@ function DevicesList({
 
     console.warn(devices)
     const listItems = [];
-
+    const deviceCount = devices ? Object.keys(devices).length : 0;
     const sortedDevices = Object.entries(devices).sort(([_, a], [__, b]) => {
         return b.device_is_current - a.device_is_current;
     });
@@ -234,12 +202,12 @@ function DevicesList({
                                           primaryTypographyProps={{style: {textAlign: "right", fontStyle: "italic"}}}/>
                         </ListItemButton>
                     </ListItem>
-                    <ListItem key={"terminate"} disablePadding style={{marginLeft: 0}}>
-                        <ListItemButton onClick={(event) => {
-                            killAllDevices(event, currentDeviceHash, devices, socket, setDevices, setOpenUserMenu, selectedMenu, setSelectedMenu);
-                        }}>
-                            {<StopIcon style={{color: "red"}}/>}
-                            <ListItemText primary={"Terminate all sessions except the current one"} style={{
+                    {deviceCount > 1 && <ListItem key={"terminate"} disablePadding style={{marginLeft: 0}}>
+                        <ListItemButton onClick={deviceCount > 1 ? (event) => {
+                            killAllDevices(event, currentDeviceHash, devices, setDevices, setOpenUserMenu, selectedMenu, setSelectedMenu);
+                        } : undefined}>
+                            <StopIcon style={{color: "red"}}/>
+                             <ListItemText primary={"Terminate all sessions except the current one"} style={{
                                 marginLeft: 15,
                                 color: "red",
                                 fontWeight: "bold",
@@ -248,36 +216,39 @@ function DevicesList({
                             }}/>
 
                         </ListItemButton>
-                    </ListItem>
+                    </ListItem> }
                     <Divider component="hr"/>
                     <br/>
                 </>
             );
         } else {
-            listItems.push(
-                <ListItem key={key} disablePadding>
-                    <ListItemButton onClick={() => {
-                        setOpenCurrDeviceDrawer(true);
-                        setOpenUserMenu(false)
-                        setCurrDeviceData(devices[key]);
-                        setCurrDeviceHash(key);
-                    }}>
-                        {platformToIcon(item.device_platform)}
-                        <ListItemText
-                            primary={item.device_desc + " " + item.device_model}
-                            primaryTypographyProps={{style: {fontWeight: 'bold', marginLeft: 15}}}
-                        />
+                listItems.push(
+                    <ListItem key={key} disablePadding>
+                        <ListItemButton onClick={() => {
+                            setOpenCurrDeviceDrawer(true);
+                            setOpenUserMenu(false)
+                            setCurrDeviceData(devices[key]);
+                            setCurrDeviceHash(key);
+                        }}>
+                            {platformToIcon(item.device_platform)}
+                            <ListItemText
+                                primary={item.device_desc + " " + item.device_model}
+                                primaryTypographyProps={{style: {fontWeight: 'bold', marginLeft: 15}}}
+                            />
 
-                        <ListItemText primary={item.device_is_online ? 'ONLINE' : 'OFFLINE'}
-                                      style={item.device_is_online ? {color: "green"} : {color: "red"}}
-                                      primaryTypographyProps={{style: {textAlign: "right", fontStyle: "italic"}}}/>
+                            <ListItemText primary={item.device_is_online ? 'ONLINE' : 'OFFLINE'}
+                                          style={item.device_is_online ? {color: "green"} : {color: "red"}}
+                                          primaryTypographyProps={{style: {textAlign: "right", fontStyle: "italic"}}}/>
 
-                    </ListItemButton>
-                </ListItem>
-            );
+                        </ListItemButton>
+                    </ListItem>
+                );
+
+
         }
         it += 1;
     }
+
 
     return (
         <>
@@ -298,7 +269,51 @@ function DevicesList({
                 {/*    )*/}
                 {/*    })}*/}
                 {listItems}
+                {deviceCount < 2 && (
+                    <Box
+                        sx={{
+                            width: "100%",
+                            display: "flex",
+                            flexDirection: "column",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            padding: "40px 20px",
+                            opacity: 0.85,
+                            marginTop: "-30px",
+                            marginBottom: "-30px",
+                        }}
+                    >
+                        <UnkDeviceIcon
+                            sx={{
+                                fontSize: 60,
+                                color: "grey.400",
+                                marginBottom: 1.5
+                            }}
+                        />
 
+                        <Typography
+                            variant="h6"
+                            sx={{
+                                fontWeight: 600,
+                                color: "grey.700",
+                                marginBottom: 0.5
+                            }}
+                        >
+                            No other devices
+                        </Typography>
+
+                        <Typography
+                            variant="body2"
+                            sx={{
+                                color: "grey.500",
+                                textAlign: "center",
+                                maxWidth: 260,
+                            }}
+                        >
+                            Your account is currently active only on this device.
+                        </Typography>
+                    </Box>
+                )}
             </List>
         </>
     );
@@ -309,11 +324,9 @@ function ChangeDeviceTimeout({
                                  timeouts,
                                  currentTimeout,
                                  setCurrentTimeout,
-                                 socket,
                                  timeoutErr,
-                                 setTimeoutErr,
-                                 KEYS
-                             }) {
+                                 setTimeoutErr
+}) {
     return (
         <>
             <Box sx={{
@@ -330,7 +343,7 @@ function ChangeDeviceTimeout({
                 <Select
                     value={currentTimeout || ""}
                     onChange={(event) => {
-                        timeoutChange(event, setCurrentTimeout, currentTimeout, socket, setTimeoutErr, KEYS)
+                        timeoutChange(event, setCurrentTimeout, currentTimeout, setTimeoutErr)
                     }}
                     displayEmpty
                     inputProps={{'aria-label': 'device-timeouts'}}
@@ -354,47 +367,29 @@ function timeoutChange(
     event,
     setCurrentTimeout,
     currentTimeout,
-    socket,
     setTimeoutErr,
-    KEYS
 ) {
     if (event.target.value !== currentTimeout) {
         const prevTimeout = currentTimeout;
         setCurrentTimeout(event.target.value);
 
 
-        loadKey()
-            .then(key => encrypt(JSON.stringify({
-                type: "s-change-token-exp-time",
-                token: localStorage.getItem("DC1-DEVICE-TOKEN"),
-                exp_time: event.target.value
-            }), key))
-            .then(encryptedData => {
-                socket.send(encryptedData);
-            });
 
-        socket.onmessage = async (event) => {
-            const arrayBuffer = await event.data.arrayBuffer();
-            const encryptedData = new Uint8Array(arrayBuffer);
-            let decrypted = await decrypt(encryptedData, KEYS['key']);
-            try {
+        sendWS({
+            type: "s-change-token-exp-time",
+            token: localStorage.getItem("DC1-DEVICE-TOKEN"),
+            exp_time: event.target.value
+        });
 
-                decrypted = JSON.parse(decrypted);
-                if (!decrypted['is_ok']) {
-                    setTimeoutErr("Cannot change this now. Try again later.");
-                    setCurrentTimeout(prevTimeout);
-                }
-
-            } catch (e) {
-                console.error(e);
-                socket.close();
-
+        subscribeWS("s-change-token-exp-time", async (payload) => {
+            if (!payload['is_ok']) {
+                setTimeoutErr("Cannot change this now. Try again later.");
+                setCurrentTimeout(prevTimeout);
+            } else {
+                console.error(payload);
             }
-
-        };
-
-
-    }
+        });
+            }
 }
 
 function platformToIcon(platform) {
@@ -441,63 +436,54 @@ function secondsToLabel(seconds) {
 }
 
 
-function killAllDevices(event, currentDeviceHash, devices, socket, setDevices, setOpenUserMenu, selectedMenu, setSelectedMenu) {
+function killAllDevices(event, currentDeviceHash, devices, setDevices, setOpenUserMenu, selectedMenu, setSelectedMenu) {
     if (currentDeviceHash) {
         const {[currentDeviceHash]: _, ...devicesToDel} = devices;
+        let stopped = false;
+
         for (const i in devicesToDel) {
-            loadKey()
-                .then(key => encrypt(JSON.stringify({
-                    type: "s-kill-device",
-                    device_hash: i,
-                    token: localStorage.getItem("DC1-DEVICE-TOKEN")
-                }), key))
-                .then(encryptedData => {
-                    socket.send(encryptedData);
-                });
+            if (stopped) break;
 
-            socket.onmessage = async (event) => {
-                const arrayBuffer = await event.data.arrayBuffer();
-                const encryptedData = new Uint8Array(arrayBuffer);
-                let decrypted = await decrypt(encryptedData, await loadKey(localStorage.getItem("DC1-DEVICE-TOKEN")));
-                try {
+            sendWS({
+                type: "s-kill-device",
+                device_hash: i,
+                token: localStorage.getItem("DC1-DEVICE-TOKEN")
+            });
 
-                    decrypted = JSON.parse(decrypted);
-                    if (decrypted['is_ok']) {
-                        let all_devices = JSON.parse(JSON.stringify(devices));
-                        delete all_devices[i];
-                        setDevices(all_devices);
-                    } else {
-                        const prev_entry = selectedMenu;
+            subscribeWS("s-kill-device", async (payload) => {
+                if (stopped) return;
 
-                        setOpenUserMenu(false);
+                console.log(payload)
+                if (payload['is_ok']) {
+                    let all_devices = JSON.parse(JSON.stringify(devices));
+                    delete all_devices[i];
+                    setDevices(all_devices);
+                } else {
+                    stopped = true;
+                    const prev_entry = selectedMenu;
 
-                        Swal.fire({
-                            title: 'Fastgram',
-                            text: decrypted['error'],
-                            icon: 'error',
-                            showCancelButton: false,
-                            confirmButtonText: 'OK',
-                            allowOutsideClick: false,
-                            allowEscapeKey: false,
-                            allowEnterKey: true,
-                            backdrop: true,
-                        }).then((result) => {
-                            if (result.isConfirmed) {
-                                setSelectedMenu(prev_entry);
-                                setOpenUserMenu(true);
-                            }
-                        });
-                    }
+                    setOpenUserMenu(false);
 
-                } catch (e) {
-                    console.error(e);
-                    socket.close();
+                    Swal.fire({
+                        title: 'Fastgram',
+                        text: payload['error'],
+                        icon: 'error',
+                        showCancelButton: false,
+                        confirmButtonText: 'OK',
+                        allowOutsideClick: false,
+                        allowEscapeKey: false,
+                        allowEnterKey: true,
+                        backdrop: true,
+                    }).then((result) => {
+                        if (result.isConfirmed) {
+                            setSelectedMenu(prev_entry);
+                            setOpenUserMenu(true);
+                        }
+                    });
 
                 }
-            };
+            });
         }
-
-
     }
 }
 
@@ -509,7 +495,6 @@ export function CurrentDeviceDrawer({
                                         setOpenUserMenu,
                                         setSelectedMenu,
                                         currDeviceData,
-                                        socket,
                                         currDeviceHash,
                                         devices,
                                         setDevices,
@@ -745,7 +730,6 @@ export function CurrentDeviceDrawer({
                             killDevice(
                                 event,
                                 currDeviceHash,
-                                socket,
                                 setOpenCurrDeviceDrawer,
                                 devices,
                                 setDevices,
@@ -814,52 +798,34 @@ function createData(entryName, data) {
 }
 
 
-function killDevice(event, device_hash, socket, setOpenCurrDeviceDrawer, devices, setDevices, prevEntry, setSelectedMenu, setOpenUserMenu) {
+function killDevice(event, device_hash, setOpenCurrDeviceDrawer, devices, setDevices, prevEntry, setSelectedMenu, setOpenUserMenu) {
     if (device_hash) {
-        loadKey()
-            .then(key => encrypt(JSON.stringify({
-                type: "s-kill-device",
-                device_hash: device_hash,
-                token: localStorage.getItem("DC1-DEVICE-TOKEN")
-            }), key))
-            .then(encryptedData => {
-                socket.send(encryptedData);
-            });
 
-        socket.onmessage = async (event) => {
-            const arrayBuffer = await event.data.arrayBuffer();
-            const encryptedData = new Uint8Array(arrayBuffer);
-            let decrypted = await decrypt(encryptedData, await loadKey(localStorage.getItem("DC1-DEVICE-TOKEN")));
-            try {
-
-                decrypted = JSON.parse(decrypted);
-                if (decrypted['is_ok']) {
-                    const x = device_hash;
-                    const {[device_hash]: _, ...otherDevices} = devices;
-                    setSelectedMenu(prevEntry);
-                    setDevices(otherDevices);
-                    setOpenCurrDeviceDrawer(false);
-                    setOpenUserMenu(true);
-                } else {
-                    setOpenCurrDeviceDrawer(false);
-                    Swal.fire({
-                        title: 'Fastgram',
-                        text: decrypted['error'],
-                        icon: 'error',
-                        showCancelButton: false,
-                        confirmButtonText: 'OK',
-                    }).then((result) => {
-                        setOpenCurrDeviceDrawer(true);
-                    });
-                }
-
-            } catch (e) {
-                console.error(e);
-                socket.close();
-
+        sendWS({
+            type: "s-kill-device",
+            device_hash: device_hash,
+            token: localStorage.getItem("DC1-DEVICE-TOKEN")
+        });
+        subscribeWS("s-kill-device", async (payload) => {
+            if (payload['is_ok']) {
+                const x = device_hash;
+                const {[device_hash]: _, ...otherDevices} = devices;
+                setSelectedMenu(prevEntry);
+                setDevices(otherDevices);
+                setOpenCurrDeviceDrawer(false);
+                setOpenUserMenu(true);
+            } else {
+                setOpenCurrDeviceDrawer(false);
+                Swal.fire({
+                    title: 'Fastgram',
+                    text: payload['error'],
+                    icon: 'error',
+                    showCancelButton: false,
+                    confirmButtonText: 'OK',
+                }).then((result) => {
+                    setOpenCurrDeviceDrawer(true);
+                });
             }
-        };
+        });
     }
-
-
 }

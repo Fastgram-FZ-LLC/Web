@@ -10,7 +10,6 @@ import {consoleWarn} from "./utils/DevToolsMgr";
 
 
 // localStorage.clear();
-document.body.style.background = "#002743";
 localStorage.setItem("DEVICE_DESC", "Fastgram Official Web client");
 localStorage.setItem("DEVICE_VERSION", "1.0");
 

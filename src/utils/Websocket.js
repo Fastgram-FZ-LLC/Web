@@ -1,0 +1,287 @@
+import {decrypt, encrypt} from "../a/FGProto";
+import {handshake} from "../a/FGProto"
+
+export let socket = null
+let isConnected = false
+
+// очередь отправки
+const sendQueue = []
+
+// очередь получения
+const listeners = {};
+const queues = {};
+
+let keyPair = null;
+const DEFAULT_WS_URL = "wss://gtx.fastgram.pp.ua/apiws"
+const url = (typeof window !== "undefined" && window.__FG_WS_URL) || DEFAULT_WS_URL;
+export let key = null;
+
+// Состояние переподключения.
+let statusSink = null
+let reconnectTimer = null
+let reconnectAttempt = 0
+let handshakeTimer = null
+let isClosedByPage = false
+
+if (typeof window !== "undefined") {
+    window.addEventListener("pagehide", () => { isClosedByPage = true })
+    window.addEventListener("pageshow", () => { isClosedByPage = false })
+}
+
+export function pushMessage(msg) {
+    const { type } = msg;
+
+    if (!queues[type]) {
+        queues[type] = [];
+    }
+
+    if (!listeners[type] || listeners[type].length === 0) {
+        queues[type].push(msg);
+        return;
+    }
+
+    const listener = listeners[type].shift();
+    listener(msg);
+}
+
+function setStatus(status) {
+    if (statusSink) {
+        try {
+            statusSink(status)
+        } catch (e) {
+            console.error(e)
+        }
+    }
+}
+
+async function flushSendQueue() {
+    if (!socket || !isConnected || key === null) return
+
+    while (sendQueue.length > 0) {
+        const msg = sendQueue[0]
+        if (!msg) {
+            sendQueue.shift()
+            continue
+        }
+
+        try {
+            await socket.send(await encrypt(JSON.stringify(msg), key))
+            sendQueue.shift()
+        } catch (e) {
+            // соединение оборвалось — оставляем сообщение в очереди,
+            // оно уйдёт после переподключения
+            console.error("Не удалось отправить сообщение из очереди:", e)
+            break
+        }
+    }
+}
+
+// Полностью сбрасывает канал перед новым запросом:
+// старые ожидающие ответы и «зависшие» обработчики не должны
+// перехватывать ответ на текущий запрос.
+export function resetWSChannel(type) {
+    if (queues[type]) {
+        queues[type].length = 0
+    }
+    if (listeners[type]) {
+        listeners[type].length = 0
+    }
+}
+
+async function handleOpen(ws) {
+    if (socket !== ws) return
+
+    isConnected = true
+    // ключ ECDH живёт только в рамках одного соединения,
+    // поэтому всегда делаем свежий handshake
+    key = null
+    localStorage.removeItem("DC1_SRV_KEY")
+    reconnectAttempt = 0
+
+    // Если сервер не ответил на handshake, не висим вечно на «Just a moment».
+    clearTimeout(handshakeTimer)
+    handshakeTimer = setTimeout(() => {
+        if (socket === ws && key === null) {
+            console.warn("WebSocket handshake timed out, reconnecting...")
+            try { ws.close() } catch (e) {}
+        }
+    }, 10000)
+
+    try {
+        keyPair = await handshake(socket)
+    } catch (e) {
+        console.error("Handshake error:", e)
+        try { ws.close() } catch (err) {}
+    }
+}
+
+async function handleMessage(ws, event) {
+    if (socket !== ws) return
+
+    // если ключ ещё не получен
+    if (!key) {
+        if (!keyPair) return
+
+        let text;
+        if (event.data instanceof Blob) {
+            text = await event.data.text();
+        } else if (event.data instanceof ArrayBuffer) {
+            text = new TextDecoder().decode(event.data);
+        } else {
+            text = event.data;
+        }
+        const serverKeyBuffer = pemToArrayBuffer(text);
+        const serverPublicKey = await crypto.subtle.importKey(
+            "spki",
+            serverKeyBuffer,
+            { name: "ECDH", namedCurve: "P-256" },
+            true,
+            []
+        );
+
+        const sharedSecret = await crypto.subtle.deriveBits(
+            { name: "ECDH", public: serverPublicKey },
+            keyPair.privateKey,
+            256
+        );
+
+        key = new Uint8Array(sharedSecret);
+        socket.binaryType = "arraybuffer";
+        clearTimeout(handshakeTimer)
+        setStatus("connected");
+        // отправляем то, что накопилось до завершения handshake
+        await flushSendQueue();
+        return;
+    }
+
+    // дешифруем все остальные сообщения
+    let data = event.data;
+    if (data instanceof Blob) data = await data.arrayBuffer();
+    try {
+        let msg = await decrypt(data, key.buffer);
+        const parsed = JSON.parse(msg);
+        pushMessage(parsed);
+    } catch (e) {
+        console.error("Ошибка при расшифровке/парсинге сообщения:", e, data);
+    }
+}
+
+function scheduleReconnect() {
+    if (isClosedByPage) return
+    if (reconnectTimer) return
+
+    const delay = Math.min(500 * Math.pow(2, reconnectAttempt), 5000)
+    reconnectAttempt += 1
+
+    setStatus("connecting")
+    reconnectTimer = setTimeout(() => {
+        reconnectTimer = null
+        connectWebSocket(statusSink)
+    }, delay)
+}
+
+export async function connectWebSocket(setStatusFn) {
+    if (setStatusFn) statusSink = setStatusFn
+
+    if (socket && (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN)) {
+        return
+    }
+
+    clearTimeout(reconnectTimer)
+    reconnectTimer = null
+
+    // Сокет мог быть открыт ещё в index.html — до загрузки React-бандла.
+    // Это экономит 1–3 секунды на установку TCP/TLS/WebSocket.
+    let ws = null
+    if (typeof window !== "undefined" && window.__fgEarlySocket) {
+        const early = window.__fgEarlySocket
+        window.__fgEarlySocket = null
+        if (early && (early.readyState === WebSocket.CONNECTING || early.readyState === WebSocket.OPEN)) {
+            ws = early
+        }
+    }
+    if (!ws) {
+        ws = new WebSocket(url)
+    }
+
+    socket = ws
+    ws.binaryType = "arraybuffer"
+
+    ws.onopen = () => { handleOpen(ws) }
+    ws.onmessage = (event) => { handleMessage(ws, event) }
+
+    ws.onclose = () => {
+        if (socket !== ws) return
+        isConnected = false
+        socket = null
+        key = null
+        clearTimeout(handshakeTimer)
+        scheduleReconnect()
+    }
+
+    ws.onerror = () => {
+        if (socket !== ws) return
+        // onclose придёт следом и запустит переподключение
+        isConnected = false
+    }
+
+    // Если ранний сокет успел открыться до того, как мы повесили onopen.
+    if (ws.readyState === WebSocket.OPEN) {
+        handleOpen(ws)
+    }
+}
+
+export async function sendWS(data) {
+    if (!socket || !isConnected || key === null) {
+        sendQueue.push(data)
+        return
+    }
+
+    try {
+        await socket.send(await encrypt(JSON.stringify(data), key))
+    } catch (e) {
+        console.error("WebSocket send failed, queued for retry:", e)
+        sendQueue.push(data)
+    }
+}
+
+export function subscribeWS(type, callback) {
+    if (!listeners[type]) {
+        listeners[type] = [];
+    }
+
+    if (!queues[type]) {
+        queues[type] = [];
+    }
+
+    // если сообщение уже есть — отдаём сразу
+    if (queues[type].length > 0) {
+        const msg = queues[type].shift();
+        callback(msg);
+        return () => {};
+    }
+
+    listeners[type].push(callback);
+
+    return () => {
+        listeners[type] = listeners[type].filter(cb => cb !== callback);
+    };
+}
+
+function pemToArrayBuffer(pem) {
+
+    const base64 = pem
+        .replace("-----BEGIN PUBLIC KEY-----", "")
+        .replace("-----END PUBLIC KEY-----", "")
+        .replace(/\n/g, "")
+        .trim();
+
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+
+    for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+    }
+
+    return bytes.buffer;
+}

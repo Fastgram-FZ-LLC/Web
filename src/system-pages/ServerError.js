@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 
 export default function ServerError(props) {
     const [lightOn, setLightOn] = useState(false);
-
     useEffect(() => {
         const prevBodyStyle = document.body.style.cssText;
         document.body.style.margin = '0';
@@ -20,8 +19,11 @@ export default function ServerError(props) {
             document.body.style.cssText = prevBodyStyle;
             document.removeEventListener('contextmenu', disableContextMenu);
         };
-    }, []);
 
+    }, []);
+    useEffect(() => {
+
+    }, []);
     return (
         <>
             <style>{`
@@ -196,7 +198,7 @@ export default function ServerError(props) {
                 <h1>🚧 Fastgram is out of range</h1>
                 <h3>The signal faded somewhere beyond the stars.</h3>
                 <div className="reconnecting">Trying to reconnect...</div>
-                <button className="retry-button" onClick={() => props.c()}>
+                <button className="retry-button" onClick={() => window.location.reload()}>
                     Try again
                 </button>
             </div>

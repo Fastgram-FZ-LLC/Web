@@ -1,0 +1,122 @@
+/* Фон экранов входа и загрузки: глубокий сине-зелёный градиент,
+   мягкие светящиеся пятна и тонкая сетка точек.
+   Рисунок задаётся компонентом AuthBackground. */
+
+.fg-auth-bg {
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    overflow: hidden;
+    pointer-events: none;
+    background-color: #071019;
+    background-image:
+        radial-gradient(130% 100% at 50% 0%, #102a3a 0%, #0a1a26 48%, #050c14 100%),
+        linear-gradient(200deg, #0b2030 0%, #071119 100%);
+
+    /* Фон не монтируется/размонтируется при смене экрана, а плавно
+       перетекает в фон чата и обратно — без вспышки при перезагрузке. */
+    opacity: 0;
+    /* Неактивный фон гаснет мгновенно, но только после того, как новый
+       полностью проявился поверх него, — так между ними не просвечивает
+       тёмный фон страницы. */
+    transition: opacity 0s linear 0.7s;
+}
+
+.fg-auth-bg.fg-bg-active {
+    z-index: -1;
+    opacity: 1;
+    /* Анимация, а не transition: она срабатывает и при первом монтировании
+       (после перезагрузки), а не только при смене класса. */
+    animation: fg-bg-appear 0.7s ease both;
+}
+
+@keyframes fg-bg-appear {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+/* Светящиеся пятна. */
+.fg-auth-orb {
+    position: absolute;
+    display: block;
+    border-radius: 50%;
+    filter: blur(72px);
+    will-change: transform;
+}
+
+.fg-auth-orb-a {
+    top: -18%;
+    left: -12%;
+    width: 62vw;
+    height: 62vw;
+    background: radial-gradient(circle, rgba(20, 184, 166, 0.55) 0%, rgba(20, 184, 166, 0) 68%);
+    animation: fg-auth-drift-a 22s ease-in-out infinite;
+}
+
+.fg-auth-orb-b {
+    top: -22%;
+    right: -16%;
+    width: 56vw;
+    height: 56vw;
+    background: radial-gradient(circle, rgba(56, 116, 255, 0.45) 0%, rgba(56, 116, 255, 0) 68%);
+    animation: fg-auth-drift-b 28s ease-in-out infinite;
+}
+
+.fg-auth-orb-c {
+    bottom: -34%;
+    left: 18%;
+    width: 74vw;
+    height: 66vw;
+    background: radial-gradient(circle, rgba(16, 185, 129, 0.38) 0%, rgba(16, 185, 129, 0) 70%);
+    animation: fg-auth-drift-c 34s ease-in-out infinite;
+}
+
+/* Затемнение по краям, чтобы форма оставалась центром внимания. */
+.fg-auth-vignette {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(120% 95% at 50% 38%, rgba(0, 0, 0, 0) 38%, rgba(0, 0, 0, 0.5) 100%);
+}
+
+@keyframes fg-auth-drift-a {
+    0%, 100% {
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+    50% {
+        transform: translate3d(6vw, 5vh, 0) scale(1.12);
+    }
+}
+
+@keyframes fg-auth-drift-b {
+    0%, 100% {
+        transform: translate3d(0, 0, 0) scale(1.05);
+    }
+    50% {
+        transform: translate3d(-5vw, 7vh, 0) scale(0.94);
+    }
+}
+
+@keyframes fg-auth-drift-c {
+    0%, 100% {
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+    50% {
+        transform: translate3d(4vw, -6vh, 0) scale(1.08);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .fg-auth-orb {
+        animation: none;
+    }
+}
+
+@media (max-width: 768px) {
+    .fg-auth-orb {
+        filter: blur(56px);
+    }
+}

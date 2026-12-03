@@ -3,7 +3,7 @@ import {Button, MenuItem, Paper, Select, TextField} from '@mui/material';
 import SimCardIcon from '@mui/icons-material/SimCard';
 import {countryCodes} from "../../utils/CountryCodes";
 import * as Flags from 'country-flag-icons/string/3x2';
-import {forwardRef, useRef, useState} from "react";
+import {useRef, useState, useEffect, useLayoutEffect} from "react";
 import {formatPhoneNumber, checkNumberValidity} from "../../utils/PhoneNumber";
 import {
     handlePhoneChange,
@@ -16,18 +16,20 @@ import {
     handleSubmitVerifyEmailCode
 } from "./workers";
 import {encrypt, loadKey, decrypt} from '../FGProto';
+import {subscribeWS} from "../../utils/Websocket";
+import Swal from 'sweetalert2';
 
 export const BANNED_EMOJIS = [
-    "💣", "🧨", "🔪", "🪓", "⚔️", "🔫", "🩸", "☠️", "🕱", "⚰️", "🪦",
-    "🖕", "👊", "🫵",
-    "🍆", "🍑", "💦", "👅", "👉", "👌", "🔞", "👙", "👠",
-    "🐒", "🦍", "🐗",
-    "🤡", "😈", "👿", "👹", "👺", "🤬",
-    "🏴", "🏴‍☠️"
+    "ðŸ’£", "ðŸ§¨", "ðŸ”ª", "ðŸª“", "âš”ï¸", "ðŸ”«", "ðŸ©¸", "â˜ ï¸", "ðŸ•±", "âš°ï¸", "ðŸª¦",
+    "ðŸ–•", "ðŸ‘Š", "ðŸ«µ",
+    "ðŸ†", "ðŸ‘", "ðŸ’¦", "ðŸ‘…", "ðŸ‘‰", "ðŸ‘Œ", "ðŸ”ž", "ðŸ‘™", "ðŸ‘ ",
+    "ðŸ’", "ðŸ¦", "ðŸ—",
+    "ðŸ¤¡", "ðŸ˜ˆ", "ðŸ‘¿", "ðŸ‘¹", "ðŸ‘º", "ðŸ¤¬",
+    "ðŸ´", "ðŸ´â€â˜ ï¸"
 ];
 
 
-export default function AuthContainer(props, ref) {
+export default function AuthContainer(props) {
     const FastgramLogo = useRef(null);
     const [loginSubmitValue, setLoginSubmitValue] = useState("SUBMIT");
     const [countryCode, setCountryCode] = useState("Select Country");
@@ -50,16 +52,55 @@ export default function AuthContainer(props, ref) {
     const [RegVerifyEmailCodeLength, setRegVerifyEmailCodeLength] = useState(0);
     const [RegEmailCode, setRegEmailCode] = useState("");
     const [RegEmailCodeErr, setRegEmailCodeErr] = useState(undefined);
-    const KEYS = props.KEYS;
+
+    // Ð¿Ñ€Ð¸ Ð¿ÐµÑ€ÐµÑ…Ð¾Ð´Ðµ Ð½Ð° ÑÐ»ÐµÐ´ÑƒÑŽÑ‰Ð¸Ð¹ ÑˆÐ°Ð³ ÑÐ±Ñ€Ð°ÑÑ‹Ð²Ð°ÐµÐ¼ Ñ‚ÐµÐºÑÑ‚ ÐºÐ½Ð¾Ð¿ÐºÐ¸,
+    // Ñ‡Ñ‚Ð¾Ð±Ñ‹ ÑÑ‚Ð°Ñ€Ð¾Ðµ ÑÐ¾Ð¾Ð±Ñ‰ÐµÐ½Ð¸Ðµ Ð¾Ð± Ð¾ÑˆÐ¸Ð±ÐºÐµ Ð½Ðµ Ð¾ÑÑ‚Ð°Ð²Ð°Ð»Ð¾ÑÑŒ Ð½Ð° ÑÐºÑ€Ð°Ð½Ðµ
+    useEffect(() => {
+        setLoginSubmitValue("SUBMIT");
+    }, [EnterVerifyCode, EnterProfileData, isRegVerifyEmail]);
+
+    useEffect(() => {
+        const unsubUnkErrors = subscribeWS("null", (payload) => {
+            if (!payload.is_ok) {
+
+                Swal.fire({
+                    title: 'Fastgram',
+                    text: payload['error'],
+                    icon: 'error',
+                    showCancelButton: false,
+                    confirmButtonText: 'OK',
+                    allowOutsideClick: false,
+                    allowEscapeKey: false,
+                    allowEnterKey: true,
+                    backdrop: true,
+                }).then((result) => {
+                });
+
+
+            }
+        });
+        return unsubUnkErrors;
+    }, []);
+
+    const submitBtnRef = useRef(null);
+
+    // Enter в любом поле шага = нажатие кнопки SUBMIT.
+    // Выпадающий список стран не трогаем: там Enter выбирает пункт.
+    const handleEnterKey = (e) => {
+        if (e.key !== "Enter" || e.nativeEvent?.isComposing) return;
+        if (e.target?.tagName !== "INPUT") return;
+        e.preventDefault();
+        submitBtnRef.current?.click();
+    };
 
     return (
         <>
-            <div id="auth-container">
+            <div id="auth-container" onKeyDown={handleEnterKey}>
                 <AuthHat/>
                 {
                     !isRegVerifyEmail ? (
                         !EnterProfileData ? (
-                            <ForwardedAuthForm
+                            <AuthForm
                                 EnterVerifyCode={EnterVerifyCode}
                                 countryCode={countryCode}
                                 setCountryCode={setCountryCode}
@@ -74,12 +115,10 @@ export default function AuthContainer(props, ref) {
                                 VerificationCodeMaxLen={VerificationCodeMaxLen}
                                 setVerificationCode={setVerificationCode}
                                 phoneInputRef={phoneInputRef}
-                                KEYS={KEYS}
                                 setLoginSubmitValue={setLoginSubmitValue}
                                 setEnterVerifyCode={setEnterVerifyCode}
                                 setVerificationEmailAddr={setVerificationEmailAddr}
                                 setVerificationCodeMaxLen={setVerificationCodeMaxLen}
-                                ref={ref}
                             />
                         ) : (
                             <FinishReg
@@ -110,8 +149,8 @@ export default function AuthContainer(props, ref) {
                 }
 
 
-                <ForwardedSubmitBtn
-                    ref={ref}
+                <SubmitBtn
+                    buttonRef={submitBtnRef}
                     EnterVerifyCode={EnterVerifyCode}
                     loginSubmitValue={loginSubmitValue}
                     countryData={countryData}
@@ -120,7 +159,6 @@ export default function AuthContainer(props, ref) {
                     encrypt={encrypt}
                     loadKey={loadKey}
                     decrypt={decrypt}
-                    KEYS={KEYS}
                     setEnterVerifyCode={setEnterVerifyCode}
                     setVerificationEmailAddr={setVerificationEmailAddr}
                     setVerificationCodeMaxLen={setVerificationCodeMaxLen}
@@ -156,13 +194,12 @@ export function AuthHat() {
     return (
         <>
             <Img
-                src={
-                    document.location.protocol + "//" + document.location.hostname + ":" + document.location.port + "/logo.ico"}
+                src={`${document.location.origin}/logo.ico?v=1`}
                 alt='FastgramLogo' id='fastgram-logo'
                 style={{width: "200px", height: "200px"}}/>
             <span id='auth-title'>Fastgram</span>
             <br/>
-            <span id='auth-action-hint'>Please, authorize to continue</span>
+            <span id='auth-action-hint'>Please authorize to continue</span>
             <br/>
         </>
     );
@@ -185,18 +222,20 @@ export function AuthForm(
         formatPhoneNumber,
         setVerificationCode,
         phoneInputRef,
-        KEYS,
         setLoginSubmitValue,
         setEnterVerifyCode,
         setVerificationEmailAddr,
         setVerificationCodeMaxLen
-    }, ref
+    }
 ) {
     return (
         <>
 
             <Paper
                 component="form"
+                elevation={0}
+                // Не даём браузеру отправить форму и перезагрузить страницу по Enter.
+                onSubmit={(e) => e.preventDefault()}
                 sx={!EnterVerifyCode ? {
                     p: '2px 4px',
                     display: 'flex',
@@ -219,7 +258,7 @@ export function AuthForm(
                             setCountryCode={setCountryCode}
                             phoneInputRef={phoneInputRef}
                         />
-                        <ForwardedPhoneInput
+                        <PhoneInput
                             phoneNumber={phoneNumber}
                             countryCode={countryCode}
                             setPhoneNumber={setPhoneNumber}
@@ -231,12 +270,10 @@ export function AuthForm(
                             phoneInputRef={phoneInputRef}
                             VerificationCode={VerificationCode}
                             VerificationCodeMaxLen={VerificationCodeMaxLen}
-                            KEYS={KEYS}
                             setLoginSubmitValue={setLoginSubmitValue}
                             setEnterVerifyCode={setEnterVerifyCode}
                             setVerificationEmailAddr={setVerificationEmailAddr}
                             setVerificationCodeMaxLen={setVerificationCodeMaxLen}
-                            ref={ref}
                         />
                     </> :
                     <VerificationCodeInput
@@ -257,6 +294,7 @@ export function AuthForm(
 
 export function SubmitBtn(
     {
+        buttonRef,
         EnterVerifyCode,
         loginSubmitValue,
         countryData,
@@ -265,7 +303,6 @@ export function SubmitBtn(
         encrypt,
         loadKey,
         decrypt,
-        KEYS,
         setEnterVerifyCode,
         setVerificationEmailAddr,
         setVerificationCodeMaxLen,
@@ -288,13 +325,14 @@ export function SubmitBtn(
         RegEmailCode,
         RegVerifyEmailCodeLength,
         setRegEmailCodeErr
-    },
-    ref
+    }
 ) {
     return (
         <>
             <br/>
             <Button
+                ref={buttonRef}
+                type="button"
                 size="large"
                 loadingPosition="start"
                 variant="contained"
@@ -309,7 +347,6 @@ export function SubmitBtn(
                             encrypt,
                             loadKey,
                             decrypt,
-                            KEYS,
                             setLoginSubmitValue,
                             countryData,
                             phoneNumber,
@@ -320,7 +357,7 @@ export function SubmitBtn(
                             countryCode,
                             setCountryData,
                             countryCodes
-                        }, ref)
+                        })
                     }
                     : (event) => {
                         handleSubmitVerifyCode({
@@ -330,11 +367,10 @@ export function SubmitBtn(
                             encrypt,
                             loadKey,
                             decrypt,
-                            KEYS,
                             setLoginSubmitValue,
                             setEnterProfileData,
                             setIsEmailRequiredByCfg
-                        }, ref)
+                        })
                     } : (event) => {
                     handleSubmitProfileData({
                         event,
@@ -348,19 +384,16 @@ export function SubmitBtn(
                         encrypt,
                         loadKey,
                         decrypt,
-                        KEYS,
-                    }, ref)
+                    })
                 } : (event) => {
                     handleSubmitVerifyEmailCode(
                         {
+                            event,
                             RegEmailCode,
                             RegVerifyEmailCodeLength,
-                            setRegEmailCodeErr, encrypt,
-                            loadKey,
-                            decrypt,
-                            KEYS,
+                            setRegEmailCodeErr,
                             setLoginSubmitValue
-                        }, ref
+                        }
                     )
                 }
                 }
@@ -387,6 +420,64 @@ export function SubmitBtn(
 }
 
 
+// Отступ между концом названия и его копией в бегущей строке.
+const MARQUEE_GAP = 32;
+
+/**
+ * Текст в одну строку. Если он не помещается — бежит по кругу в одну
+ * сторону (как классическая бегущая строка): за текстом идёт его копия,
+ * поэтому возврат в начало бесшовный. Если помещается — стоит на месте.
+ */
+function MarqueeText({text, className = ""}) {
+    const outerRef = useRef(null);
+    const textRef = useRef(null);
+    const [shift, setShift] = useState(0);
+
+    useLayoutEffect(() => {
+        const outer = outerRef.current;
+        const textEl = textRef.current;
+        if (!outer || !textEl) return;
+
+        const measure = () => {
+            const textWidth = textEl.offsetWidth;
+            const overflows = textWidth - outer.clientWidth > 1;
+            // Сдвиг на ширину текста + отступ: копия встаёт ровно на место оригинала.
+            setShift(overflows ? Math.ceil(textWidth) + MARQUEE_GAP : 0);
+        };
+        measure();
+
+        if (typeof ResizeObserver === "undefined") return;
+        const ro = new ResizeObserver(measure);
+        ro.observe(outer);
+        return () => ro.disconnect();
+    }, [text]);
+
+    const scrolling = shift > 0;
+    // Сам проезд занимает 85% цикла (см. @keyframes fg-marquee), скорость ~30px/с;
+    // оставшиеся 15% — пауза в начале, чтобы название успели прочитать.
+    const duration = Math.max(4, shift / 30 / 0.85);
+
+    return (
+        <span
+            ref={outerRef}
+            className={`fg-marquee ${scrolling ? "is-scrolling" : ""} ${className}`.trim()}
+        >
+            <span
+                className="fg-marquee-inner"
+                style={scrolling ? {
+                    "--fg-marquee-shift": `-${shift}px`,
+                    "--fg-marquee-gap": `${MARQUEE_GAP}px`,
+                    animationDuration: `${duration}s`,
+                } : undefined}
+            >
+                <span ref={textRef} className="fg-marquee-text">{text}</span>
+                {scrolling && <span className="fg-marquee-text fg-marquee-copy" aria-hidden="true">{text}</span>}
+            </span>
+        </span>
+    );
+}
+
+
 export function CountryList(
     {
         countryCode,
@@ -397,6 +488,9 @@ export function CountryList(
     return (
         <>
             <Select
+                // Пока страна не выбрана, «Select country» — заглушка:
+                // красим её как подпись поля, а не как введённое значение.
+                className={`auth-plain-field${countryCode === "Select Country" ? " is-placeholder" : ""}`}
                 labelId="country-code"
                 id="country-code"
                 value={countryCode}
@@ -406,13 +500,31 @@ export function CountryList(
                         phoneInputRef?.current?.focus();
                     }, 0);
                 }}
-                label="Country code"
+                // label не задаём: без InputLabel он оставлял пустой вырез
+                // («дырку») в рамке поля.
+                // Флаг, название и код. Длинное название обрезается
+                // многоточием, код виден всегда; полное — в подсказке.
+                renderValue={(value) => {
+                    if (value === "Select Country") return "Select country";
+                    const country = countryCodes.find((c) => c['code'] === value);
+                    if (!country) return value;
+                    return (
+                        <span className="fg-country-value" title={`${country['country']} (${country['code']})`}>
+                            {country['iso'] !== "FV" ? <span
+                                style={{width: 24, height: 16, display: 'inline-block', flexShrink: 0}}
+                                dangerouslySetInnerHTML={{__html: Flags[country['iso']]}}
+                            /> : <SimCardIcon/>}
+                            <MarqueeText className="fg-country-name" text={country['country']}/>
+                            <span className="fg-country-code">{country['code']}</span>
+                        </span>
+                    );
+                }}
 
                 style={{
                     minWidth: 'fit-width',
                     display: 'inline-block',
                     width: 'fit-width',
-                    background: "#4b4b4b",
+                    background: "transparent",
                     color: "#B0CFFF",
                     borderRadius: 15,
                 }}
@@ -448,7 +560,9 @@ export function VerificationCodeInput({
     return (
         <>
             <TextField
+                className="auth-plain-field"
                 id="verify-code"
+                autoFocus
                 label={EnterVerifyCode === "sms" ? `Code from SMS (${VerificationCodeMaxLen} digits)` : `Code from [${verificationEmailAddr}] (${VerificationCodeMaxLen} digits)`}
                 variant="outlined"
                 autoComplete="off"
@@ -457,26 +571,26 @@ export function VerificationCodeInput({
 
                 onKeyDown={(e) => {
                     const allowedKeys = [
-                        'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Tab', 'Ctrl&V'
+                        'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Tab', 'Ctrl&V', 'Enter'
                     ];
                     if (
-                        !/[0-9]/.test(e.key) &&      // не цифра
+                        !/[0-9]/.test(e.key) &&      // Ð½Ðµ Ñ†Ð¸Ñ„Ñ€Ð°
                         !allowedKeys.includes(e.key)
                     ) {
                         e.preventDefault();
                     }
                 }}
                 InputLabelProps={{
-                    style: {color: '#B0CFFF'}, // Цвет лейбла
+                    style: {color: '#B0CFFF'}, // Ð¦Ð²ÐµÑ‚ Ð»ÐµÐ¹Ð±Ð»Ð°
                 }}
                 inputProps={{
-                    inputMode: 'numeric',     // Мобильные клавиатуры показывают только цифры
+                    inputMode: 'numeric',     // ÐœÐ¾Ð±Ð¸Ð»ÑŒÐ½Ñ‹Ðµ ÐºÐ»Ð°Ð²Ð¸Ð°Ñ‚ÑƒÑ€Ñ‹ Ð¿Ð¾ÐºÐ°Ð·Ñ‹Ð²Ð°ÑŽÑ‚ Ñ‚Ð¾Ð»ÑŒÐºÐ¾ Ñ†Ð¸Ñ„Ñ€Ñ‹
                     pattern: '[0-9]*',        // HTML pattern
                 }}
                 InputProps={{
                     style: {
-                        color: '#FFFFFF',         // Цвет текста
-                        borderColor: '#66B2FF',   // Это для кастомных бордеров, см. ниже
+                        color: '#FFFFFF',         // Ð¦Ð²ÐµÑ‚ Ñ‚ÐµÐºÑÑ‚Ð°
+                        borderColor: '#66B2FF',   // Ð­Ñ‚Ð¾ Ð´Ð»Ñ ÐºÐ°ÑÑ‚Ð¾Ð¼Ð½Ñ‹Ñ… Ð±Ð¾Ñ€Ð´ÐµÑ€Ð¾Ð², ÑÐ¼. Ð½Ð¸Ð¶Ðµ
                         borderRadius: 15
 
                     },
@@ -499,8 +613,7 @@ export function VerificationCodeInput({
                 }}
                 style={{
                     width: "120%",
-                    // background: "#d8d9d8",
-                    background: "#4b4b4b",
+                    background: "transparent",
                     borderRadius: 15,
                     // marginLeft: "20%",
                     marginRight: "0"
@@ -521,18 +634,17 @@ export function PhoneInput({
                                setCountryCode,
                                setCountryData,
                                phoneInputRef,
-
                                VerificationCode,
                                VerificationCodeMaxLen,
-                               KEYS,
                                setLoginSubmitValue,
                                setEnterVerifyCode,
                                setVerificationEmailAddr,
                                setVerificationCodeMaxLen
-                           }, ref) {
+                           }) {
     return (
         <>
             <TextField
+                className="auth-plain-field"
                 id="phone-number"
                 label='Phone number'
                 variant="outlined"
@@ -556,44 +668,37 @@ export function PhoneInput({
                         'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Tab', 'Ctrl&V', 'Enter'
                     ];
                     if (
-                        !/[0-9]/.test(e.key) &&      // не цифра
+                        !/[0-9]/.test(e.key) &&      // Ð½Ðµ Ñ†Ð¸Ñ„Ñ€Ð°
                         !allowedKeys.includes(e.key)
                     ) {
                         e.preventDefault();
                     }
-                    if (e.key === 'Enter') {
-                        handleSubmitLogin({
-                            VerificationCode,
-                            VerificationCodeMaxLen,
-                            encrypt,
-                            loadKey,
-                            decrypt,
-                            KEYS,
-                            setLoginSubmitValue,
-                            countryData,
-                            phoneNumber,
-                            checkNumberValidity,
-                            setEnterVerifyCode,
-                            setVerificationEmailAddr,
-                            setVerificationCodeMaxLen,
-                            countryCode,
-                            setCountryData,
-                            countryCodes
-                        }, ref)
-
+                    // Страна выбрана, а номер ещё пуст: Backspace в пустом поле
+                    // не вызывает onChange, поэтому ловим его здесь — сбрасываем
+                    // страну и возвращаем «+ », как при стирании номера.
+                    if (
+                        e.key === 'Backspace' &&
+                        e.target.value === "" &&
+                        countryCode !== "Select Country"
+                    ) {
+                        e.preventDefault();
+                        setCountryCode("Select Country");
+                        setCountryData(undefined);
+                        setPhoneNumber("+ ");
                     }
+                    // Enter обрабатывает общий обработчик в AuthContainer.
                 }}
                 InputLabelProps={{
-                    style: {color: '#B0CFFF'}, // Цвет лейбла
+                    style: {color: '#B0CFFF'}, // Ð¦Ð²ÐµÑ‚ Ð»ÐµÐ¹Ð±Ð»Ð°
                 }}
                 inputProps={{
-                    inputMode: 'numeric',     // Мобильные клавиатуры показывают только цифры
+                    inputMode: 'numeric',     // ÐœÐ¾Ð±Ð¸Ð»ÑŒÐ½Ñ‹Ðµ ÐºÐ»Ð°Ð²Ð¸Ð°Ñ‚ÑƒÑ€Ñ‹ Ð¿Ð¾ÐºÐ°Ð·Ñ‹Ð²Ð°ÑŽÑ‚ Ñ‚Ð¾Ð»ÑŒÐºÐ¾ Ñ†Ð¸Ñ„Ñ€Ñ‹
                     pattern: '[0-9]*',        // HTML pattern
                 }}
                 InputProps={{
                     style: {
-                        color: '#FFFFFF',         // Цвет текста
-                        borderColor: '#66B2FF',   // Это для кастомных бордеров, см. ниже
+                        color: '#FFFFFF',         // Ð¦Ð²ÐµÑ‚ Ñ‚ÐµÐºÑÑ‚Ð°
+                        borderColor: '#66B2FF',   // Ð­Ñ‚Ð¾ Ð´Ð»Ñ ÐºÐ°ÑÑ‚Ð¾Ð¼Ð½Ñ‹Ñ… Ð±Ð¾Ñ€Ð´ÐµÑ€Ð¾Ð², ÑÐ¼. Ð½Ð¸Ð¶Ðµ
                         borderRadius: 15
 
                     },
@@ -616,8 +721,7 @@ export function PhoneInput({
                 }}
                 style={{
                     width: "100%",
-                    // background: "#d8d9d8",
-                    background: "#4b4b4b",
+                    background: "transparent",
                     borderRadius: 15,
                     marginLeft: "2%",
                     marginRight: "0"
@@ -646,7 +750,10 @@ export function FinishReg({
     return (
         <>
             <TextField
+                className="auth-plain-field"
                 id="first-name"
+                error={Boolean(firstnameErr)}
+                autoFocus
                 label={!firstnameErr ? 'First name (required)' : firstnameErr}
                 variant="outlined"
                 autoComplete="off"
@@ -687,18 +794,18 @@ export function FinishReg({
                 }}
 
                 InputLabelProps={firstnameErr ? {
-                    style: {color: 'yellow', fontWeight: "bold"}, // Цвет лейбла
+                    style: {color: 'yellow', fontWeight: "bold"}, // Ð¦Ð²ÐµÑ‚ Ð»ÐµÐ¹Ð±Ð»Ð°
                 } : {
-                    style: {color: '#B0CFFF'}, // Цвет лейбла
+                    style: {color: '#B0CFFF'}, // Ð¦Ð²ÐµÑ‚ Ð»ÐµÐ¹Ð±Ð»Ð°
                 }}
                 inputProps={{
-                    inputMode: 'numeric',     // Мобильные клавиатуры показывают только цифры
+                    inputMode: 'numeric',     // ÐœÐ¾Ð±Ð¸Ð»ÑŒÐ½Ñ‹Ðµ ÐºÐ»Ð°Ð²Ð¸Ð°Ñ‚ÑƒÑ€Ñ‹ Ð¿Ð¾ÐºÐ°Ð·Ñ‹Ð²Ð°ÑŽÑ‚ Ñ‚Ð¾Ð»ÑŒÐºÐ¾ Ñ†Ð¸Ñ„Ñ€Ñ‹
                     pattern: '[0-9]*',        // HTML pattern
                 }}
                 InputProps={{
                     style: {
-                        color: '#FFFFFF',         // Цвет текста
-                        borderColor: '#66B2FF',   // Это для кастомных бордеров, см. ниже
+                        color: '#FFFFFF',         // Ð¦Ð²ÐµÑ‚ Ñ‚ÐµÐºÑÑ‚Ð°
+                        borderColor: '#66B2FF',   // Ð­Ñ‚Ð¾ Ð´Ð»Ñ ÐºÐ°ÑÑ‚Ð¾Ð¼Ð½Ñ‹Ñ… Ð±Ð¾Ñ€Ð´ÐµÑ€Ð¾Ð², ÑÐ¼. Ð½Ð¸Ð¶Ðµ
                         borderRadius: 15
 
                     },
@@ -736,8 +843,7 @@ export function FinishReg({
                 }}
                 style={{
                     width: "100%",
-                    // background: "#d8d9d8",
-                    background: "#4b4b4b",
+                    background: "transparent",
                     borderRadius: 15,
                     marginLeft: "2%",
                     marginRight: "0"
@@ -745,7 +851,9 @@ export function FinishReg({
             ></TextField>
             <br/>
             <TextField
+                className="auth-plain-field"
                 id="last-name"
+                error={Boolean(lastnameErr)}
                 label={!lastnameErr ? 'Last name' : lastnameErr}
                 variant="outlined"
                 autoComplete="off"
@@ -788,16 +896,16 @@ export function FinishReg({
 
 
                 InputLabelProps={{
-                    style: {color: '#B0CFFF'}, // Цвет лейбла
+                    style: {color: '#B0CFFF'}, // Ð¦Ð²ÐµÑ‚ Ð»ÐµÐ¹Ð±Ð»Ð°
                 }}
                 inputProps={{
-                    inputMode: 'numeric',     // Мобильные клавиатуры показывают только цифры
+                    inputMode: 'numeric',     // ÐœÐ¾Ð±Ð¸Ð»ÑŒÐ½Ñ‹Ðµ ÐºÐ»Ð°Ð²Ð¸Ð°Ñ‚ÑƒÑ€Ñ‹ Ð¿Ð¾ÐºÐ°Ð·Ñ‹Ð²Ð°ÑŽÑ‚ Ñ‚Ð¾Ð»ÑŒÐºÐ¾ Ñ†Ð¸Ñ„Ñ€Ñ‹
                     pattern: '[0-9]*',        // HTML pattern
                 }}
                 InputProps={{
                     style: {
-                        color: '#FFFFFF',         // Цвет текста
-                        borderColor: '#66B2FF',   // Это для кастомных бордеров, см. ниже
+                        color: '#FFFFFF',         // Ð¦Ð²ÐµÑ‚ Ñ‚ÐµÐºÑÑ‚Ð°
+                        borderColor: '#66B2FF',   // Ð­Ñ‚Ð¾ Ð´Ð»Ñ ÐºÐ°ÑÑ‚Ð¾Ð¼Ð½Ñ‹Ñ… Ð±Ð¾Ñ€Ð´ÐµÑ€Ð¾Ð², ÑÐ¼. Ð½Ð¸Ð¶Ðµ
                         borderRadius: 15
 
                     },
@@ -820,8 +928,7 @@ export function FinishReg({
                 }}
                 style={{
                     width: "100%",
-                    // background: "#d8d9d8",
-                    background: "#4b4b4b",
+                    background: "transparent",
                     borderRadius: 15,
                     marginLeft: "2%",
                     marginRight: "0"
@@ -831,7 +938,9 @@ export function FinishReg({
 
             <br/>
             <TextField
+                className="auth-plain-field"
                 id="email"
+                error={Boolean(emailErr)}
                 label={!emailErr ? isEmailRequiredByCfg ? 'Valid email (required)' : 'Valid email' : emailErr}
                 variant="outlined"
                 autoComplete="off"
@@ -853,18 +962,18 @@ export function FinishReg({
 
 
                 InputLabelProps={emailErr ? {
-                    style: {color: 'yellow', fontWeight: "bold"}, // Цвет лейбла
+                    style: {color: 'yellow', fontWeight: "bold"}, // Ð¦Ð²ÐµÑ‚ Ð»ÐµÐ¹Ð±Ð»Ð°
                 } : {
-                    style: {color: '#B0CFFF'}, // Цвет лейбла
+                    style: {color: '#B0CFFF'}, // Ð¦Ð²ÐµÑ‚ Ð»ÐµÐ¹Ð±Ð»Ð°
                 }}
                 inputProps={{
-                    inputMode: 'numeric',     // Мобильные клавиатуры показывают только цифры
+                    inputMode: 'numeric',     // ÐœÐ¾Ð±Ð¸Ð»ÑŒÐ½Ñ‹Ðµ ÐºÐ»Ð°Ð²Ð¸Ð°Ñ‚ÑƒÑ€Ñ‹ Ð¿Ð¾ÐºÐ°Ð·Ñ‹Ð²Ð°ÑŽÑ‚ Ñ‚Ð¾Ð»ÑŒÐºÐ¾ Ñ†Ð¸Ñ„Ñ€Ñ‹
                     pattern: '[0-9]*',        // HTML pattern
                 }}
                 InputProps={{
                     style: {
-                        color: '#FFFFFF',         // Цвет текста
-                        borderColor: '#66B2FF',   // Это для кастомных бордеров, см. ниже
+                        color: '#FFFFFF',         // Ð¦Ð²ÐµÑ‚ Ñ‚ÐµÐºÑÑ‚Ð°
+                        borderColor: '#66B2FF',   // Ð­Ñ‚Ð¾ Ð´Ð»Ñ ÐºÐ°ÑÑ‚Ð¾Ð¼Ð½Ñ‹Ñ… Ð±Ð¾Ñ€Ð´ÐµÑ€Ð¾Ð², ÑÐ¼. Ð½Ð¸Ð¶Ðµ
                         borderRadius: 15
 
                     },
@@ -902,8 +1011,7 @@ export function FinishReg({
                 }}
                 style={{
                     width: "100%",
-                    // background: "#d8d9d8",
-                    background: "#4b4b4b",
+                    background: "transparent",
                     borderRadius: 15,
                     marginLeft: "2%",
                     marginRight: "0"
@@ -924,7 +1032,10 @@ export function FinishRegVerifyEmail(
     return (
         <>
             <TextField
+                className="auth-plain-field"
                 id="email-code"
+                error={Boolean(RegEmailCodeErr)}
+                autoFocus
                 label={RegEmailCodeErr ? RegEmailCodeErr : 'Code from email'}
                 variant="outlined"
                 autoComplete="off"
@@ -940,10 +1051,10 @@ export function FinishRegVerifyEmail(
                 }}
                 onKeyDown={(e) => {
                     const allowedKeys = [
-                        'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Tab', 'Ctrl&V'
+                        'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Tab', 'Ctrl&V', 'Enter'
                     ];
                     if (
-                        !/[0-9]/.test(e.key) &&      // не цифра
+                        !/[0-9]/.test(e.key) &&      // Ð½Ðµ Ñ†Ð¸Ñ„Ñ€Ð°
                         !allowedKeys.includes(e.key)
                     ) {
                         e.preventDefault();
@@ -963,18 +1074,18 @@ export function FinishRegVerifyEmail(
                 }}
 
                 InputLabelProps={RegEmailCodeErr ? {
-                    style: {color: 'yellow', fontWeight: "bold"}, // Цвет лейбла
+                    style: {color: 'yellow', fontWeight: "bold"}, // Ð¦Ð²ÐµÑ‚ Ð»ÐµÐ¹Ð±Ð»Ð°
                 } : {
-                    style: {color: '#B0CFFF'}, // Цвет лейбла
+                    style: {color: '#B0CFFF'}, // Ð¦Ð²ÐµÑ‚ Ð»ÐµÐ¹Ð±Ð»Ð°
                 }}
                 inputProps={{
-                    inputMode: 'numeric',     // Мобильные клавиатуры показывают только цифры
+                    inputMode: 'numeric',     // ÐœÐ¾Ð±Ð¸Ð»ÑŒÐ½Ñ‹Ðµ ÐºÐ»Ð°Ð²Ð¸Ð°Ñ‚ÑƒÑ€Ñ‹ Ð¿Ð¾ÐºÐ°Ð·Ñ‹Ð²Ð°ÑŽÑ‚ Ñ‚Ð¾Ð»ÑŒÐºÐ¾ Ñ†Ð¸Ñ„Ñ€Ñ‹
                     pattern: '[0-9]*',        // HTML pattern
                 }}
                 InputProps={{
                     style: {
-                        color: '#FFFFFF',         // Цвет текста
-                        borderColor: '#66B2FF',   // Это для кастомных бордеров, см. ниже
+                        color: '#FFFFFF',         // Ð¦Ð²ÐµÑ‚ Ñ‚ÐµÐºÑÑ‚Ð°
+                        borderColor: '#66B2FF',   // Ð­Ñ‚Ð¾ Ð´Ð»Ñ ÐºÐ°ÑÑ‚Ð¾Ð¼Ð½Ñ‹Ñ… Ð±Ð¾Ñ€Ð´ÐµÑ€Ð¾Ð², ÑÐ¼. Ð½Ð¸Ð¶Ðµ
                         borderRadius: 15
 
                     },
@@ -1012,8 +1123,7 @@ export function FinishRegVerifyEmail(
                 }}
                 style={{
                     width: "100%",
-                    // background: "#d8d9d8",
-                    background: "#4b4b4b",
+                    background: "transparent",
                     borderRadius: 15,
                     marginLeft: "2%",
                     marginRight: "0"
@@ -1022,9 +1132,3 @@ export function FinishRegVerifyEmail(
         </>
     )
 }
-
-
-export const ForwardedAuthContainer = forwardRef(AuthContainer);
-export const ForwardedSubmitBtn = forwardRef(SubmitBtn);
-export const ForwardedPhoneInput = forwardRef(PhoneInput);
-export const ForwardedAuthForm = forwardRef(AuthForm);

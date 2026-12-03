@@ -5,6 +5,15 @@
     font-style: normal;
 }
 
+/* Playpen Sans Thai — рукописный шрифт, им же набран интерфейс чата. */
+@font-face {
+    font-family: "SansThai";
+    src: url("../../../public/fonts/SansThai.ttf") format("truetype");
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
 * {
     user-select: none;
     font-family: "Segoe UI", serif;
@@ -13,21 +22,8 @@
     padding: 0;
 }
 
-/* Фоновый слой */
-.background-layer {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
-    background-image: url('../../../public/logo.ico');
-    background-repeat: repeat;
-    background-size: 150px auto;
-    filter: grayscale(100%) opacity(0.05);
-    z-index: -1;
-    pointer-events: none;
-    background-color: #001f3f;
-}
+/* Фон экрана входа рисует компонент AuthBackground,
+   фон чата — PatternBackground. */
 
 /* Контейнер авторизации */
 #auth-container {
@@ -65,13 +61,42 @@
 
 /* Подсказка */
 #auth-action-hint {
-    font-weight: bold;
-    color: white;
-    font-size: clamp(0.9rem, 2vw, 1.2rem); /* адаптивный размер */
-    font-style: italic;
-    font-family: Tahoma, sans-serif;
+    font-weight: normal;
+    font-size: clamp(1rem, 1.9vw, 1.25rem);
+    font-family: "SansThai", "Segoe UI", sans-serif;
+    line-height: 1.35;
+    letter-spacing: 0.02em;
     text-align: center;
+    /* Подсказка короткая — держим её в одну строку, без переноса. */
+    white-space: nowrap;
     margin-bottom: 1rem;
+    color: #d9fff1;
+    /* Верхний слой — белый блик, который время от времени пробегает
+       по тексту слева направо; нижний — основной градиент текста. */
+    background-image:
+        linear-gradient(100deg, transparent 0%, transparent 42%, #ffffff 50%, transparent 58%, transparent 100%),
+        linear-gradient(95deg, #8fe9cf 0%, #f2fffb 48%, #a9d6ff 100%);
+    background-size: 250% 100%, 100% 100%;
+    background-repeat: no-repeat;
+    background-position: 100% 0, 0 0;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 2px 10px rgba(30, 200, 170, 0.28));
+    animation:
+        fg-field-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.04s both,
+        fg-hint-shine 5s ease-in-out 1.2s infinite;
+}
+
+/* Блик проходит за ~1.5 с, остальное время цикла текст спокоен.
+   100% → 0% у слоя шириной 250% = движение блика слева направо. */
+@keyframes fg-hint-shine {
+    0% {
+        background-position: 100% 0, 0 0;
+    }
+    30%, 100% {
+        background-position: 0% 0, 0 0;
+    }
 }
 
 /* Форма */
@@ -100,6 +125,240 @@ form.MuiPaper-root {
     width: 100%;
 }
 
+/* Появление полей формы: лёгкий подъём и проявление, с каскадом
+   по порядку полей. */
+@keyframes fg-field-in {
+    from {
+        opacity: 0;
+        transform: translateY(16px) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.auth-plain-field {
+    animation: fg-field-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+#auth-container .auth-plain-field:nth-of-type(2) {
+    animation-delay: 0.08s;
+}
+
+#auth-container .auth-plain-field:nth-of-type(3) {
+    animation-delay: 0.16s;
+}
+
+/* ===== Поля формы входа =====
+   «Стеклянные» поля: полупрозрачная подложка, тонкая рамка,
+   при фокусе — бирюзовая рамка с мягким свечением (в тон подсказке). */
+#auth-container .auth-plain-field {
+    background-color: transparent !important;
+    box-shadow: none !important;
+}
+
+#auth-container .auth-plain-field.MuiOutlinedInput-root,
+#auth-container .auth-plain-field .MuiOutlinedInput-root {
+    background-color: rgba(255, 255, 255, 0.045) !important;
+    border-radius: 14px !important;
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    transition: background-color 0.2s ease, box-shadow 0.25s ease;
+}
+
+#auth-container .auth-plain-field .MuiOutlinedInput-notchedOutline {
+    border: 1px solid rgba(176, 207, 255, 0.2) !important;
+    border-radius: 14px !important;
+    transition: border-color 0.2s ease;
+}
+
+#auth-container .auth-plain-field.MuiOutlinedInput-root:hover,
+#auth-container .auth-plain-field .MuiOutlinedInput-root:hover {
+    background-color: rgba(255, 255, 255, 0.07) !important;
+}
+
+#auth-container .auth-plain-field .MuiOutlinedInput-root:hover .MuiOutlinedInput-notchedOutline,
+#auth-container .auth-plain-field.MuiOutlinedInput-root:hover .MuiOutlinedInput-notchedOutline {
+    border-color: rgba(176, 207, 255, 0.4) !important;
+}
+
+#auth-container .auth-plain-field.Mui-focused,
+#auth-container .auth-plain-field .Mui-focused.MuiOutlinedInput-root {
+    background-color: rgba(255, 255, 255, 0.08) !important;
+    box-shadow: 0 0 0 4px rgba(47, 211, 181, 0.14), 0 6px 20px rgba(0, 0, 0, 0.25) !important;
+}
+
+#auth-container .auth-plain-field.Mui-focused .MuiOutlinedInput-notchedOutline,
+#auth-container .auth-plain-field .Mui-focused .MuiOutlinedInput-notchedOutline {
+    border: 1.5px solid #2fd3b5 !important;
+}
+
+/* Ошибка в поле — красная рамка и красноватое свечение при фокусе. */
+#auth-container .auth-plain-field .Mui-error .MuiOutlinedInput-notchedOutline {
+    border-color: rgba(255, 107, 107, 0.85) !important;
+}
+
+#auth-container .auth-plain-field .Mui-error.Mui-focused {
+    box-shadow: 0 0 0 4px rgba(255, 107, 107, 0.14) !important;
+}
+
+/* Текст и курсор. */
+#auth-container .auth-plain-field input,
+#auth-container .auth-plain-field .MuiSelect-select {
+    color: #f2fffb !important;
+    caret-color: #2fd3b5;
+    font-size: 1rem;
+    letter-spacing: 0.02em;
+}
+
+#auth-container .auth-plain-field input::placeholder {
+    color: rgba(176, 207, 255, 0.45);
+}
+
+#auth-container .auth-plain-field .MuiSelect-select {
+    display: flex !important;
+    align-items: center;
+    gap: 8px;
+}
+
+#auth-container .fg-country-value {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    white-space: nowrap;
+}
+
+/* Название сжимается и обрезается многоточием, код — никогда. */
+#auth-container .fg-country-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Бегущая строка для длинного названия страны. */
+#auth-container .fg-marquee {
+    display: block;
+    overflow: hidden;
+    text-overflow: clip;
+}
+
+#auth-container .fg-marquee-inner {
+    display: inline-block;
+    white-space: nowrap;
+}
+
+/* Мягко гасим края, пока строка едет, чтобы текст не обрывался резко. */
+#auth-container .fg-marquee.is-scrolling {
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
+}
+
+#auth-container .fg-marquee-text {
+    display: inline-block;
+}
+
+#auth-container .fg-marquee-copy {
+    margin-left: var(--fg-marquee-gap, 32px);
+}
+
+#auth-container .fg-marquee.is-scrolling .fg-marquee-inner {
+    animation-name: fg-marquee;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+}
+
+/* Короткая пауза в начале → равномерный проезд в одну сторону.
+   В конце копия стоит ровно там, где был оригинал, поэтому
+   прыжок на 0% незаметен и строка едет бесконечно по кругу. */
+@keyframes fg-marquee {
+    0%, 15% {
+        transform: translateX(0);
+    }
+    100% {
+        transform: translateX(var(--fg-marquee-shift, 0));
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #auth-container .fg-marquee.is-scrolling .fg-marquee-inner {
+        animation: none;
+    }
+}
+
+#auth-container .fg-country-code {
+    flex: 0 0 auto;
+    color: rgba(176, 207, 255, 0.85);
+}
+
+/* В строке «страна + телефон» стране — чуть меньше половины ширины. */
+#auth-container form .auth-plain-field.MuiOutlinedInput-root {
+    flex: 0 0 44%;
+    min-width: 0 !important;
+    width: auto !important;
+}
+
+/* Внутренний блок списка по умолчанию растягивается по содержимому
+   и вылезает за поле — под стрелку. Ограничиваем его шириной поля. */
+#auth-container form .auth-plain-field .MuiSelect-select {
+    flex: 1 1 auto;
+    min-width: 0 !important;
+    width: 100%;
+    /* У MUI здесь content-box: width 100% + отступы под стрелку = вылезает. */
+    box-sizing: border-box !important;
+}
+
+#auth-container form .auth-plain-field.MuiTextField-root {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* Подстраховка: если текст всё же длинный — обрезаем многоточием. */
+#auth-container .auth-plain-field .MuiSelect-select {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* «Select country» до выбора страны — того же цвета, что подписи полей. */
+#auth-container .auth-plain-field.is-placeholder .MuiSelect-select {
+    color: #B0CFFF !important;
+}
+
+#auth-container .auth-plain-field .MuiSelect-icon {
+    color: rgba(176, 207, 255, 0.7);
+    transition: transform 0.2s ease;
+}
+
+#auth-container .auth-plain-field .MuiSelect-iconOpen {
+    transform: rotate(180deg);
+}
+
+/* Подпись поля: в фокусе — бирюзовая (кроме подписей-ошибок). */
+#auth-container .auth-plain-field .MuiInputLabel-root.Mui-focused:not(.Mui-error) {
+    color: #8fe9cf !important;
+}
+
+/* Автозаполнение браузера не должно заливать поле белым/жёлтым. */
+#auth-container .auth-plain-field input:-webkit-autofill {
+    -webkit-text-fill-color: #f2fffb;
+    -webkit-box-shadow: 0 0 0 1000px rgba(12, 30, 42, 1) inset;
+    transition: background-color 9999s ease-out 0s;
+}
+
+/* Поля регистрации идут столбиком — между ними ровный отступ. */
+#auth-container > .auth-plain-field {
+    width: 100% !important;
+    margin: 0 0 14px 0 !important;
+}
+
+#auth-container > .auth-plain-field + br {
+    display: none;
+}
+
 /* Кнопка */
 button.MuiButton-root {
     width: 100%;
@@ -110,11 +369,77 @@ button.MuiButton-root {
     text-transform: none;
     box-shadow: 0px 2px 4px rgba(0, 0, 0, 0.1);
     transition: all 0.3s ease;
+    animation: fg-field-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .auth-plain-field,
+    #auth-action-hint,
+    button.MuiButton-root {
+        animation: none;
+    }
 }
 
 button.MuiButton-root:hover {
     background-color: #B2DFDB !important;
     box-shadow: 0px 4px 8px rgba(0, 0, 0, 0.15);
+}
+
+/* Кнопка на экране входа — в тон полям: бирюзово-синий градиент. */
+#auth-container button.MuiButton-root {
+    min-height: 52px;
+    border-radius: 14px;
+    background-image: linear-gradient(100deg, #14b8a6 0%, #1d8fe0 100%);
+    background-color: transparent !important;
+    box-shadow: 0 8px 24px rgba(20, 184, 166, 0.25);
+    letter-spacing: 0.04em;
+}
+
+/* Блик по кнопке — как у подсказки, но чуть позже, чтобы они шли
+   «волной»: сначала по тексту, потом по кнопке. */
+#auth-container button.MuiButton-root {
+    position: relative;
+    overflow: hidden;
+}
+
+#auth-container button.MuiButton-root::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 40%;
+    background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, 0.45) 50%, transparent 100%);
+    transform: translateX(-150%) skewX(-20deg);
+    pointer-events: none;
+    animation: fg-btn-shine 5s ease-in-out 1.8s infinite;
+}
+
+@keyframes fg-btn-shine {
+    0% {
+        transform: translateX(-150%) skewX(-20deg);
+    }
+    30%, 100% {
+        transform: translateX(300%) skewX(-20deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #auth-container button.MuiButton-root::after {
+        animation: none;
+        display: none;
+    }
+}
+
+#auth-container button.MuiButton-root:hover {
+    background-color: transparent !important;
+    filter: brightness(1.1);
+    box-shadow: 0 10px 28px rgba(20, 184, 166, 0.35);
+}
+
+#auth-container button.MuiButton-root:active {
+    transform: translateY(1px);
+    filter: brightness(0.95);
 }
 
 /* Медиазапросы - плавное масштабирование без резких изменений */

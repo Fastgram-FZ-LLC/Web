@@ -125,7 +125,11 @@ export const countryCodes = [
     { code: '+377', country: 'Monaco', iso: 'MC' },
     { code: '+378', country: 'San Marino', iso: 'SM' },
     { code: '+379', country: 'Vatican City', iso: 'VA' },
-    { code: '+380', country: 'Ukraine', iso: 'UA' },
+    // Украина: код показываем как +38, а номер — национальный, с ведущим 0
+    // (068 111 11 11). Полный номер всё равно +380681111111.
+    // detect — префикс, по которому страна определяется при вводе: +38
+    // сам по себе неоднозначен (+381 Сербия, +385 Хорватия и т.д.).
+    { code: '+38', country: 'Ukraine', iso: 'UA', detect: '+380' },
     { code: '+381', country: 'Serbia', iso: 'RS' },
     { code: '+382', country: 'Montenegro', iso: 'ME' },
     { code: '+383', country: 'Kosovo', iso: 'XK' },

@@ -1,63 +1,40 @@
+import {sendWS, subscribeWS} from "../utils/Websocket"
+
 export function convertSpkiToPem(spkiBuffer) {
-    const base64 = btoa(String.fromCharCode(...new Uint8Array(spkiBuffer)));
-    const formatted = base64.match(/.{1,64}/g).join('\n');
-    return `-----BEGIN PUBLIC KEY-----\n${formatted}\n-----END PUBLIC KEY-----`;
+    const base64 = btoa(String.fromCharCode(...new Uint8Array(spkiBuffer)))
+    const formatted = base64.match(/.{1,64}/g).join('\n')
+    return `-----BEGIN PUBLIC KEY-----\n${formatted}\n-----END PUBLIC KEY-----`
 }
 
 export async function generateECDHKeyPair() {
-    const keyPair = await window.crypto.subtle.generateKey(
+    const keyPair = await crypto.subtle.generateKey(
         {
             name: "ECDH",
-            namedCurve: "P-256",
+            namedCurve: "P-256"
         },
         true,
-        ["deriveBits"]
+        ["deriveKey", "deriveBits"]
     );
-    const publicKeySpki = await window.crypto.subtle.exportKey("spki", keyPair.publicKey);
-    const publicKeyPem = convertSpkiToPem(publicKeySpki);
+
+    const publicKeySpki = await crypto.subtle.exportKey("spki", keyPair.publicKey)
+    const publicKeyPem = convertSpkiToPem(publicKeySpki)
 
     return {
         privateKey: keyPair.privateKey,
         publicKey: keyPair.publicKey,
         publicKeyPem,
-    };
+    }
 }
-
-
-
-export async function deriveSharedSecret(privateKey, serverPublicKey) {
-    const shared = await window.crypto.subtle.deriveBits(
-        {
-            name: "ECDH",
-            public: serverPublicKey,
-        },
-        privateKey,
-        256
-    );
-    return new Uint8Array(shared);
-}
-
-
-
-
-
-
-
-
-
 
 async function importPemPublicKey(pem) {
-    const pemHeader = "-----BEGIN PUBLIC KEY-----";
-    const pemFooter = "-----END PUBLIC KEY-----";
-
     const pemContents = pem
-        .replace(pemHeader, "")
-        .replace(pemFooter, "")
-        .replace(/\s/g, "");
+        .replace("-----BEGIN PUBLIC KEY-----", "")
+        .replace("-----END PUBLIC KEY-----", "")
+        .replace(/\s/g, "")
 
-    const binaryDer = Uint8Array.from(atob(pemContents), c => c.charCodeAt(0));
+    const binaryDer = Uint8Array.from(atob(pemContents), c => c.charCodeAt(0))
 
-    return await window.crypto.subtle.importKey(
+    return crypto.subtle.importKey(
         "spki",
         binaryDer.buffer,
         {
@@ -66,151 +43,165 @@ async function importPemPublicKey(pem) {
         },
         true,
         []
+    )
+}
+
+export async function deriveSharedSecret(privateKey, serverPublicKey) {
+    const shared = await crypto.subtle.deriveBits(
+        {
+            name: "ECDH",
+            public: serverPublicKey,
+        },
+        privateKey,
+        256
+    )
+
+    return new Uint8Array(shared)
+}
+
+export async function handshake(socket) {
+
+    const keyPair = await crypto.subtle.generateKey(
+        {
+            name: "ECDH",
+            namedCurve: "P-256"
+        },
+        true,
+        ["deriveBits"]
     );
+
+    const publicKey = await crypto.subtle.exportKey(
+        "spki",
+        keyPair.publicKey
+    );
+
+    const base64 = arrayBufferToBase64(publicKey);
+    const pem = toPEM(base64);
+
+    socket.send(JSON.stringify({
+        type: "handshake_request",
+        client_public_key: pem
+    }));
+
+    return keyPair;
 }
+export async function encrypt(data, keyBytes) {
+    // Импортируем ключ из Uint8Array(32)
+    const key = await crypto.subtle.importKey(
+        "raw",
+        keyBytes.buffer,
+        { name: "AES-GCM" },
+        false,
+        ["encrypt"]
+    );
 
-
-
-
-// === Основная функция хендшейка ===
-export async function handshake(websocket, inMessages, send) {
-    const clientKeys = await generateECDHKeyPair();
-    const KEYS = {
-        "ecdh": {
-            'client': {
-                'private_key': clientKeys['privateKey'],
-                'public_key': clientKeys['publicKey'],
-                'public_key_pem': clientKeys['publicKeyPem']
-            }
-        }
-    };
-
-    return new Promise((resolve, reject) => {
-        // websocket.onmessage = async (event) => {
-while ("handshake_msg" in Object.keys(inMessages))     {
-    try {
-                let pem;
-                const event = inMessages.findIndex(item => item.type === "handshake_msg");
-                if (typeof inMessages === 'string') {
-                    pem = event.data;
-                } else if (event.data instanceof Blob) {
-                    pem = event.data.text();
-                } else if (event.data instanceof ArrayBuffer) {
-                    pem = new TextDecoder().decode(event.data);
-                } else {
-                    throw new Error("Unknown message data type");
-                }
-
-                KEYS['ecdh']['server'] = {};
-                KEYS['ecdh']['server']['pub_key_pem'] = pem;
-
-                const serverPublicKey = importPemPublicKey(pem);
-                KEYS['ecdh']['server']['pub_key'] = serverPublicKey;
-
-                const sharedSecret = deriveSharedSecret(clientKeys.privateKey, serverPublicKey);
-
-                // Преобразуем raw shared secret в CryptoKey
-                const aesKey = crypto.subtle.importKey(
-                    "raw",
-                    sharedSecret,
-                    { name: "AES-GCM" },
-                    true,
-                    ["encrypt", "decrypt"]
-                );
-
-                KEYS['key'] = aesKey;
-
-                resolve(KEYS); // 🔥 теперь возвращается ПОСЛЕ получения server key
-            } catch (err) {
-                console.error("Handshake error:", err);
-                reject(err);
-            }
-        };
-
-        if (websocket.readyState === WebSocket.OPEN) {
-            // websocket.send(JSON.stringify({
-            //     "type": "handshake_request",
-            //     "client_public_key": KEYS['ecdh']['client']['public_key_pem'],
-            // }));
-            send({
-                    "type": "handshake_request",
-                    "client_public_key": KEYS['ecdh']['client']['public_key_pem'],
-                });
-        } else {
-            reject(new Error("WebSocket is not open."));
-        }
-    });
-}
-
-
-
-
-export async function encrypt(data: string, key: CryptoKey): Promise<Uint8Array> {
     const encodedData = new TextEncoder().encode(data);
-    const nonce = crypto.getRandomValues(new Uint8Array(12));
+    const nonce = crypto.getRandomValues(new Uint8Array(12)); // IV
 
-    const encrypted = await crypto.subtle.encrypt(
+    const encryptedBuffer = await crypto.subtle.encrypt(
         { name: "AES-GCM", iv: nonce },
         key,
         encodedData
     );
 
-    const encryptedBytes = new Uint8Array(encrypted);
-    const tagLength = 16;
+    const encryptedBytes = new Uint8Array(encryptedBuffer);
 
+    const tagLength = 16;
     const tag = encryptedBytes.slice(encryptedBytes.length - tagLength);
     const ciphertext = encryptedBytes.slice(0, encryptedBytes.length - tagLength);
 
+    // Формируем пакет: nonce + tag + ciphertext
     const result = new Uint8Array(nonce.length + tag.length + ciphertext.length);
-    result.set(nonce, 0);
-    result.set(tag, nonce.length);
-    result.set(ciphertext, nonce.length + tag.length);
+    result.set(nonce, 0);                    // первые 12 байт — nonce
+    result.set(tag, nonce.length);           // следующие 16 байт — tag
+    result.set(ciphertext, nonce.length + tag.length); // остальное — ciphertext
 
     return result;
 }
 
-export async function decrypt(encryptedData: ArrayBuffer | Uint8Array, key: CryptoKey): Promise<string> {
-
-    // Если это ArrayBuffer — обернуть в Uint8Array
-    if (!(encryptedData instanceof Uint8Array)) {
+export async function decrypt(encryptedData, keyBytes) {
+    // Преобразуем в Uint8Array если это строка Base64
+    if (typeof encryptedData === "string") {
+        encryptedData = base64ToUint8Array(encryptedData);
+    }
+    // Если это ArrayBuffer, конвертируем в Uint8Array
+    else if (encryptedData instanceof ArrayBuffer) {
         encryptedData = new Uint8Array(encryptedData);
     }
 
-    const nonceLength = 12;
-    const tagLength = 16;
+    if (!(encryptedData instanceof Uint8Array)) {
+        throw new Error("encryptedData должен быть Uint8Array, ArrayBuffer или Base64 строкой");
+    }
 
-    const nonce = encryptedData.subarray(0, nonceLength);
-    const tag = encryptedData.subarray(nonceLength, nonceLength + tagLength);
-    const ciphertext = encryptedData.subarray(nonceLength + tagLength);
+    if (encryptedData.length < 28) {
+        throw new Error("Зашифрованные данные слишком короткие");
+    }
 
-    const ciphertextWithTag = new Uint8Array(ciphertext.length + tag.length);
-    ciphertextWithTag.set(ciphertext, 0);
-    ciphertextWithTag.set(tag, ciphertext.length);
+    const nonce = encryptedData.subarray(0, 12);
+    const tag = encryptedData.subarray(12, 28);
+    const ciphertext = encryptedData.subarray(28);
+
+    const combinedCiphertext = new Uint8Array(ciphertext.length + tag.length);
+    combinedCiphertext.set(ciphertext, 0);
+    combinedCiphertext.set(tag, ciphertext.length);
+
+    const cryptoKey = await crypto.subtle.importKey(
+        "raw",
+        keyBytes,
+        { name: "AES-GCM" },
+        false,
+        ["decrypt"]
+    );
 
     const decryptedBuffer = await crypto.subtle.decrypt(
-        {
-            name: "AES-GCM",
-            iv: nonce,
-        },
-        key,
-        ciphertextWithTag
+        { name: "AES-GCM", iv: nonce, tagLength: 128 },
+        cryptoKey,
+        combinedCiphertext
     );
 
     return new TextDecoder().decode(decryptedBuffer);
 }
 
+// Вспомогательная функция для Base64 → Uint8Array
+export function base64ToUint8Array(base64) {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+}
 
 export async function loadKey() {
-    const base64Key = localStorage.getItem("DC1_SRV_KEY");
-    if (base64Key) {
-        const raw = Uint8Array.from(atob(base64Key), c => c.charCodeAt(0));
-        const key = await crypto.subtle.importKey(
-            "raw",
-            raw,
-            { name: "AES-GCM" },
-            false,
-            ["encrypt", "decrypt"]
-        );
-        return key;  // если ты используешь объект KEYSS['key']
+
+    const base64Key = localStorage.getItem("DC1_SRV_KEY")
+
+    if (!base64Key) return null
+
+    const raw = Uint8Array.from(atob(base64Key), c => c.charCodeAt(0))
+
+    return crypto.subtle.importKey(
+        "raw",
+        raw,
+        {name: "AES-GCM"},
+        false,
+        ["encrypt", "decrypt"]
+    )
+}
+
+function arrayBufferToBase64(buffer) {
+    let binary = "";
+    const bytes = new Uint8Array(buffer);
+
+    for (let i = 0; i < bytes.byteLength; i++) {
+        binary += String.fromCharCode(bytes[i]);
     }
+
+    return btoa(binary);
+}
+
+function toPEM(base64) {
+    const lines = base64.match(/.{1,64}/g).join("\n");
+
+    return `-----BEGIN PUBLIC KEY-----\n${lines}\n-----END PUBLIC KEY-----`;
 }

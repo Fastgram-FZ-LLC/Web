@@ -9,7 +9,7 @@ export const menuItems = [
     {
         title: "Account",
         icon: <AccountCircleIcon fontSize="large" />,
-        handler: (event, setOpenUserMenu, openUserMenu, socket) => {
+        handler: (event, setOpenUserMenu, openUserMenu) => {
             setOpenUserMenu(false);
 
             Swal.fire({
@@ -27,7 +27,7 @@ export const menuItems = [
     {
         title: "Notifications",
         icon: <NotificationsIcon fontSize="large" />,
-        handler: (event, setOpenUserMenu, openUserMenu, socket) => {
+        handler: (event, setOpenUserMenu, openUserMenu) => {
             setOpenUserMenu(false);
 
             Swal.fire({
@@ -46,8 +46,6 @@ export const menuItems = [
         title: "Devices",
         icon: <DevicesIcon fontSize="large" />,
         component: ({
-                        socket,
-                        KEYS,
                         setOpenUserMenu,
                         selectedMenu,
                         setSelectedMenu,
@@ -58,8 +56,6 @@ export const menuItems = [
                         setDevices
                     }) => (
             <DevicesMenu
-                socket={socket}
-                KEYS={KEYS}
                 setOpenUserMenu={setOpenUserMenu}
                 selectedMenu={selectedMenu}
                 setSelectedMenu={setSelectedMenu}
@@ -74,7 +70,7 @@ export const menuItems = [
     {
         title: "Log out",
         icon: <LogoutIcon fontSize="large" />,
-        handler: (event, setOpenUserMenu, openUserMenu, socket) => {
+        handler: (event, setOpenUserMenu, openUserMenu) => {
             setOpenUserMenu(false);
             Swal.fire({
                 title: 'Are you sure you want to log out of your account?',

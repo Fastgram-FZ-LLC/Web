@@ -9,6 +9,24 @@
       name="description"
       content="This is the new super fast and free messenger."
     />
+    <!-- Начинаем соединение с сервером до загрузки JS-бандла,
+         чтобы TCP/TLS/WebSocket устанавливались параллельно с загрузкой приложения. -->
+    <link rel="preconnect" href="https://gtx.fastgram.pp.ua" crossorigin />
+    <link rel="dns-prefetch" href="//gtx.fastgram.pp.ua" />
+    <script>
+      window.__FG_WS_URL = "wss://gtx.fastgram.pp.ua/apiws";
+      (function () {
+        try {
+          var ws = new WebSocket(window.__FG_WS_URL);
+          ws.binaryType = "arraybuffer";
+          // обработчики появятся в Websocket.js; до этого просто не даём ошибке всплыть
+          ws.onerror = function () {};
+          window.__fgEarlySocket = ws;
+        } catch (e) {
+          window.__fgEarlySocket = null;
+        }
+      })();
+    </script>
 <!--    <link rel="apple-touch-icon" href="%PUBLIC_URL%/logo192.png" />-->
     <!--
       manifest.json provides metadata used when your web app is installed on a
@@ -25,6 +43,24 @@
       Learn how to configure a non-root public URL by running `npm run build`.
     -->
     <title>Fastgram Web</title>
+    <!-- Фон задаём прямо в HTML, до загрузки CSS и JS-бандла:
+         иначе при перезагрузке страница сначала белая, потом мигает. -->
+    <style>
+      /* Фон только на html: если задать его и body, body закрасит
+         свою область поверх фоновых слоёв (z-index < 0) тёмной полосой. */
+      /* Тот же градиент, что у AuthBackground, — чтобы до загрузки JS
+         экран выглядел так же, а не был просто чёрным. */
+      html {
+        min-height: 100%;
+        background-color: #071019;
+        background-image:
+          radial-gradient(130% 100% at 50% 0%, #102a3a 0%, #0a1a26 48%, #050c14 100%),
+          linear-gradient(200deg, #0b2030 0%, #071119 100%);
+        background-attachment: fixed;
+        color-scheme: dark;
+      }
+      body { margin: 0; }
+    </style>
   </head>
   <body>
   <noscript><div style="margin-top: 10%; text-align: center; user-select: none; pointer-events: none; font-family: monospace; font-size: 15px;"><img alt="Stop sign" src="%PUBLIC_URL%/stop-sign.gif"><h1>JavaScript must be enabled in your browser to use Fastgram Web.</h1></div></noscript>

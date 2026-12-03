@@ -1,5 +1,71 @@
-import React, {forwardRef} from 'react';
-import MainContainer from "../MainContainer";
+import {sendWS, subscribeWS, resetWSChannel} from "../../utils/Websocket"
+
+// Защита от повторной отправки одного и того же шага (двойной клик по «Продолжить»).
+// Через несколько секунд блокировка сама снимается, чтобы можно было повторить попытку.
+const pendingRequests = new Map();
+const REQUEST_TIMEOUT_MS = 15000;
+
+function tryBeginRequest(type) {
+    const startedAt = pendingRequests.get(type);
+    if (startedAt && Date.now() - startedAt < REQUEST_TIMEOUT_MS) {
+        return false;
+    }
+    pendingRequests.set(type, Date.now());
+    return true;
+}
+
+function endRequest(type) {
+    pendingRequests.delete(type);
+}
+
+// Отправляет запрос и ждёт один ответ нужного типа.
+// Подписка оформляется ДО отправки, поэтому ответ не потеряется.
+function requestWS(type, payload, timeoutMs = 15000) {
+    return new Promise((resolve, reject) => {
+        resetWSChannel(type);
+
+        let settled = false;
+        const timer = setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            resetWSChannel(type);
+            reject(new Error(`WS request "${type}" timed out`));
+        }, timeoutMs);
+
+        subscribeWS(type, (response) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            resolve(response);
+        });
+
+        sendWS(payload).catch((e) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            resetWSChannel(type);
+            reject(e);
+        });
+    });
+}
+
+// Переводит приложение в авторизованное состояние без перезагрузки страницы.
+// Перезагрузка закрывала WebSocket — из-за этого на мгновение показывался
+// экран «связь потеряна», пока шёл новый handshake.
+// Если экран не смог переключиться (нет обработчика) — откатываемся на reload.
+function finishAuthentication(user) {
+    if (user) {
+        localStorage.setItem("DC1-USR-ACC", JSON.stringify(user));
+        localStorage.removeItem("DC1-AUTH-MODE");
+
+        window.__fgAuthHandled = false;
+        window.dispatchEvent(new Event("fg:authenticated"));
+        if (window.__fgAuthHandled) return;
+    }
+
+    localStorage.removeItem("DC1-AUTH-MODE");
+    document.location.reload();
+}
 
 export function isValidName(name) {
     const NAME_REGEX = /^[\p{L}\p{M}]['\-.\s\p{L}\p{M}]{1,29}$/u;
@@ -18,6 +84,16 @@ export function validateEmail(email) {
     return re.test(email);
 }
 
+// 0681111111 → «068 111 11 11», по мере ввода. Если ведущий 0 не набрали
+// (сразу 68...), подставляем его сами.
+function formatUkrainianNational(input) {
+    let digits = input.replace(/\D/g, "");
+    if (digits.length > 0 && digits[0] !== "0") digits = "0" + digits;
+    digits = digits.slice(0, 10);
+    const parts = [digits.slice(0, 3), digits.slice(3, 6), digits.slice(6, 8), digits.slice(8, 10)];
+    return parts.filter(Boolean).join(" ");
+}
+
 export const handlePhoneChange = (
     event,
     countryCode,
@@ -31,15 +107,20 @@ export const handlePhoneChange = (
     const rawValue = event.target.value.replace(/\s+/g, '');
     let value = rawValue;
     let foundCountry = null;
-    if (rawValue.length === 0) {
+    // Поле стёрто полностью — сбрасываем страну и сразу ставим «+ ».
+    // Выходим сразу: иначе ниже срабатывало форматирование по ещё старой
+    // стране (countryCode из замыкания), затирало «+ » пустой строкой,
+    // и «+» появлялся только со второй попытки.
+    if (rawValue.length === 0 || rawValue === "+") {
         setCountryCode("Select Country");
         setCountryData(undefined);
         setPhoneNumber("+ ");
+        return;
     }
 
     // Если страна не выбрана — ищем по коду
     if (countryCode === "Select Country") {
-        foundCountry = countryCodes.find(({code}) => value.startsWith(code));
+        foundCountry = countryCodes.find(({code, detect}) => value.startsWith(detect || code));
         if (foundCountry) {
             setCountryCode(foundCountry.code);
             setCountryData(foundCountry);
@@ -68,6 +149,12 @@ export const handlePhoneChange = (
     // Форматирование номера
     try {
         const targetCountry = foundCountry;
+
+        // Украина: национальный формат 0XX XXX XX XX.
+        if (targetCountry && targetCountry.iso === "UA") {
+            setPhoneNumber(formatUkrainianNational(value));
+            return;
+        }
 
         if (targetCountry) {
             const fullNumber = targetCountry.code + value;
@@ -120,106 +207,101 @@ export async function handleSubmitLogin({
                                             setLoginSubmitValue,
                                             phoneNumber,
                                             checkNumberValidity,
-                                            encrypt,
-                                            loadKey,
-                                            decrypt,
-                                            KEYS,
                                             setEnterVerifyCode,
                                             setVerificationEmailAddr,
                                             setVerificationCodeMaxLen,
                                             countryCode,
                                             setCountryData,
                                             countryCodes
-                                        }, socketRef) {
-    event.target.loading = true;
-    event.preventDefault();
+                                        }) {
+    if (event && event.preventDefault) event.preventDefault();
+
     let C_DATA = undefined;
     if (!countryData) {
         if (countryCode !== "Select Country") {
-            console.log(countryCode)
-            let foundCountry = countryCodes.find(({code}) => countryCode.startsWith(code));
-            console.warn(foundCountry)
+            // Сначала точное совпадение: иначе «+381» (Сербия) нашлось бы как «+38» (Украина).
+            let foundCountry = countryCodes.find(({code}) => code === countryCode)
+                || countryCodes.find(({code}) => countryCode.startsWith(code));
             setCountryData(foundCountry);
             C_DATA = foundCountry;
         } else {
             setLoginSubmitValue("UNKNOWN_COUNTRY");
             return;
         }
-
     }
+
     if (phoneNumber.length < 5) {
         setLoginSubmitValue("PHONE_NUM_TOO_SHORT");
         return;
     }
-    if (C_DATA) {
-        if (C_DATA['iso'] !== 'FV' && !checkNumberValidity(C_DATA['code'] + phoneNumber, C_DATA['country'])) {
 
-            setLoginSubmitValue("INVALID_PHONE");
-            return;
-        }
-        socketRef.current.send(await encrypt(
-            JSON.stringify({type: "server_auth", phone_number: C_DATA['code'] + phoneNumber.replace(" ", ""), device_platform: "web", device_desc: localStorage.getItem("DEVICE_DESC"), device_model: localStorage.getItem("DEVICE_VERSION")}),
-            await loadKey()
-        ));
-    } else {
-        if (countryData['iso'] !== 'FV' && !checkNumberValidity(countryData['code'] + phoneNumber, countryData['country'])) {
-            setLoginSubmitValue("INVALID_PHONE");
-            return;
-        }
-        socketRef.current.send(await encrypt(
-            JSON.stringify({type: "server_auth", phone_number: countryData['code'] + phoneNumber.replace(" ", ""), device_platform: "web", device_desc: localStorage.getItem("DEVICE_DESC"), device_model: localStorage.getItem("DEVICE_VERSION")}),
-            await loadKey()
-        ));
+    const targetCountry = C_DATA || countryData;
+    if (!targetCountry) {
+        setLoginSubmitValue("UNKNOWN_COUNTRY");
+        return;
+    }
+    if (targetCountry['iso'] !== 'FV' && !checkNumberValidity(targetCountry['code'] + phoneNumber, targetCountry['country'])) {
+        setLoginSubmitValue("INVALID_PHONE");
+        return;
     }
 
+    if (!tryBeginRequest("server_auth")) return;
 
-    socketRef.current.onmessage = async (event) => {
-        const arrayBuffer = await event.data.arrayBuffer();
-        const encryptedData = new Uint8Array(arrayBuffer);
-        let decrypted = await decrypt(encryptedData, KEYS['key']);
+    // ответы на предыдущие попытки не должны попасть в текущую
+    resetWSChannel("server_auth");
+    resetWSChannel("auth");
+    setLoginSubmitValue("PLEASE WAIT...");
+
+    try {
+        await sendWS({
+            type: "server_auth",
+            // Убираем все пробелы, а не только первый.
+            phone_number: targetCountry['code'] + phoneNumber.replace(/\s+/g, ""),
+            device_platform: "web",
+            device_desc: localStorage.getItem("DEVICE_DESC"),
+            device_model: localStorage.getItem("DEVICE_VERSION")
+        });
+    } catch (e) {
+        console.error(e);
+        endRequest("server_auth");
+        setLoginSubmitValue("CONNECTION_ERROR");
+        return;
+    }
+
+    subscribeWS("server_auth", async (payload) => {
+        endRequest("server_auth");
+        if (!payload['is_ok']) {
+            console.error(payload);
+            setLoginSubmitValue(payload['error'] || "UNKNOWN_ERROR");
+            return;
+        }
+
+        localStorage.setItem("DC1-DEVICE-TOKEN", payload['token']);
+        localStorage.setItem("DC1-AUTH-MODE", payload['auth_mode']);
+
         try {
-            decrypted = JSON.parse(decrypted);
-            if (decrypted['is_ok']) {
-                console.log(decrypted);
-                localStorage.setItem("DC1-DEVICE-TOKEN", decrypted['token']);
-                localStorage.setItem("DC1-AUTH-MODE", decrypted['auth_mode'])
-                socketRef.current.send(await encrypt(
-                    JSON.stringify({type: "auth", token: localStorage.getItem("DC1-DEVICE-TOKEN")}),
-                    await loadKey()
-                ));
-
-
-                socketRef.current.onmessage = async (event) => {
-                    const arrayBuffer = await event.data.arrayBuffer();
-                    const encryptedData = new Uint8Array(arrayBuffer);
-                    let decrypted = await decrypt(encryptedData, KEYS['key']);
-                    console.warn(decrypted)
-                    try {
-                        decrypted = JSON.parse(decrypted);
-                        if (decrypted['is_ok']) {
-                            if (decrypted['code_type'] === "sms") {
-                                setEnterVerifyCode("sms");
-                            } else if (decrypted['code_type'] === "email") {
-                                setEnterVerifyCode("email");
-                                setVerificationEmailAddr(decrypted['email_addr']);
-                            }
-                            setVerificationCodeMaxLen(decrypted['digits_length']);
-                        }
-
-                    } catch (e) {
-                        console.error(e);
-                        socketRef.current.close();
-                    }
-
-
-                };
-            }
-
+            await sendWS({type: "auth", token: localStorage.getItem("DC1-DEVICE-TOKEN")});
         } catch (e) {
             console.error(e);
-            socketRef.current.close();
+            setLoginSubmitValue("CONNECTION_ERROR");
         }
-    };
+    });
+
+    subscribeWS("auth", async (payload) => {
+        if (!payload['is_ok']) {
+            console.error(payload);
+            setLoginSubmitValue(payload['error'] || "UNKNOWN_ERROR");
+            return;
+        }
+
+        if (payload['code_type'] === "sms") {
+            setEnterVerifyCode("sms");
+        } else if (payload['code_type'] === "email") {
+            setEnterVerifyCode("email");
+            setVerificationEmailAddr(payload['email_addr']);
+        }
+        setVerificationCodeMaxLen(payload['digits_length']);
+    });
 }
 
 
@@ -227,64 +309,66 @@ export async function handleSubmitVerifyCode({
                                                  event,
                                                  VerificationCode,
                                                  VerificationCodeMaxLen,
-                                                 encrypt,
-                                                 loadKey,
-                                                 decrypt,
-                                                 KEYS,
                                                  setLoginSubmitValue,
                                                  setEnterProfileData,
                                                  setIsEmailRequiredByCfg
-                                             }, socketRef) {
-    event.preventDefault();
-    if (VerificationCode.length === VerificationCodeMaxLen) {
+                                             }) {
+    if (event && event.preventDefault) event.preventDefault();
 
-
-        socketRef.current.send(await encrypt(
-            JSON.stringify({
-                type: "auth2",
-                code: VerificationCode,
-                token: localStorage.getItem("DC1-DEVICE-TOKEN")
-            }),
-            await loadKey()
-        ));
-
-
-        socketRef.current.onmessage = async (event) => {
-            const arrayBuffer = await event.data.arrayBuffer();
-            const encryptedData = new Uint8Array(arrayBuffer);
-            let decrypted = await decrypt(encryptedData, KEYS['key']);
-            console.error(decrypted)
-            try {
-                decrypted = JSON.parse(decrypted);
-                if (decrypted['is_ok']) {
-                    if (localStorage.getItem("DC1-AUTH-MODE") === "login") {
-                        localStorage.setItem("DC1-USR-ACC", JSON.stringify(decrypted['user']));
-                        localStorage.removeItem("DC1-AUTH-MODE");
-                        document.location.reload();
-                    } else if (localStorage.getItem("DC1-AUTH-MODE") === "registration") {
-                        if (decrypted['data_needed']) {
-                            setEnterProfileData(true);
-                            setIsEmailRequiredByCfg(decrypted['email_required']);
-                        }
-                    } else {
-                        alert("Error. Config mismatch");
-                    }
-                } else {
-                    setLoginSubmitValue("CODE_IS_INVALID");
-                }
-
-            } catch (e) {
-                console.error(e);
-                socketRef.current.close();
-            }
-
-
-        };
-
-    } else {
+    if (VerificationCode.length !== VerificationCodeMaxLen) {
         setLoginSubmitValue("CODE_TOO_SHORT");
-
+        return;
     }
+
+    // защита от второго клика: код одноразовый, повторная отправка сделает его «неверным»
+    if (!tryBeginRequest("auth2")) return;
+
+    resetWSChannel("auth2");
+    setLoginSubmitValue("PLEASE WAIT...");
+
+    try {
+        await sendWS({
+            type: "auth2",
+            code: VerificationCode,
+            token: localStorage.getItem("DC1-DEVICE-TOKEN")
+        });
+    } catch (e) {
+        console.error(e);
+        endRequest("auth2");
+        setLoginSubmitValue("CONNECTION_ERROR");
+        return;
+    }
+
+    subscribeWS("auth2", async (payload) => {
+        endRequest("auth2");
+
+        if (!payload['is_ok']) {
+            console.error(payload);
+            setLoginSubmitValue(payload['error'] || "CODE_IS_INVALID");
+            return;
+        }
+
+        const authMode = localStorage.getItem("DC1-AUTH-MODE");
+        if (authMode === "login") {
+            finishAuthentication(payload['user']);
+            return;
+        }
+
+        if (authMode !== "registration") {
+            setLoginSubmitValue("CONFIG_MISMATCH");
+            return;
+        }
+
+        if (payload['data_needed']) {
+            setLoginSubmitValue("SUBMIT");
+            setEnterProfileData(true);
+            setIsEmailRequiredByCfg(!!payload['email_required']);
+            return;
+        }
+
+        // данные уже есть — регистрация завершена, сразу входим
+        finishAuthentication(payload['user']);
+    });
 }
 
 
@@ -296,13 +380,10 @@ export async function handleSubmitProfileData({
                                                   setLoginSubmitValue,
                                                   isEmailRequiredByCfg,
                                                   setRegVerifyEmailCodeLength,
-                                                  setIsRegVerifyEmail,
+                                                  setIsRegVerifyEmail
+                                              }) {
+    if (event && event.preventDefault) event.preventDefault();
 
-                                                  encrypt,
-                                                  loadKey,
-                                                  decrypt,
-                                                  KEYS
-                                              }, ref) {
     if (isEmailRequiredByCfg && email === "") {
         setLoginSubmitValue("EMAIL_REQUIRED");
         return;
@@ -313,90 +394,109 @@ export async function handleSubmitProfileData({
         return;
     }
 
-    ref.current.send(await encrypt(
-        JSON.stringify({
+    if (!tryBeginRequest("reg_complete")) return;
+
+    const token = localStorage.getItem("DC1-DEVICE-TOKEN");
+
+    try {
+        // Шаг 1: имя/фамилия. Сервер сохраняет профиль и отвечает action: request_email.
+        setLoginSubmitValue("PLEASE WAIT...");
+        const profileResponse = await requestWS("reg_complete", {
             type: "reg_complete",
             first_name: firstName,
             last_name: lastName,
-            email: email,
-            token: localStorage.getItem("DC1-DEVICE-TOKEN")
-        }),
-        await loadKey()
-    ));
+            token
+        });
 
-
-    ref.current.onmessage = async (event) => {
-        const arrayBuffer = await event.data.arrayBuffer();
-        const encryptedData = new Uint8Array(arrayBuffer);
-        let decrypted = await decrypt(encryptedData, KEYS['key']);
-        console.error(decrypted)
-        try {
-            decrypted = JSON.parse(decrypted);
-            if (decrypted['is_ok']) {
-                if (decrypted['action'] === "verify_email") {
-                    setRegVerifyEmailCodeLength(decrypted['digits_length']);
-                    setIsRegVerifyEmail(true);
-                }
-            } else {
-                setLoginSubmitValue("UNKNOWN_ERROR");
-            }
-
-        } catch (e) {
-            console.error(e);
-            ref.current.close();
+        if (!profileResponse['is_ok']) {
+            console.error(profileResponse);
+            setLoginSubmitValue(profileResponse['error'] || "UNKNOWN_ERROR");
+            return;
         }
 
+        if (profileResponse['action'] !== "request_email") {
+            // Сервер не просит email — регистрация уже завершена.
+            finishAuthentication(profileResponse['user']);
+            return;
+        }
 
-    };
+        // Шаг 2: email. Сервер отправляет письмо с кодом и отвечает action: verify_email.
+        setLoginSubmitValue("SENDING_EMAIL...");
+        const emailResponse = await requestWS("reg_complete", {
+            type: "reg_complete",
+            first_name: firstName,
+            last_name: lastName,
+            email,
+            token
+        });
 
+        if (!emailResponse['is_ok']) {
+            console.error(emailResponse);
+            setLoginSubmitValue(emailResponse['error'] || "UNKNOWN_ERROR");
+            return;
+        }
+
+        if (emailResponse['action'] === "verify_email") {
+            setRegVerifyEmailCodeLength(emailResponse['digits_length']);
+            setIsRegVerifyEmail(true);
+            setLoginSubmitValue("SUBMIT");
+            return;
+        }
+
+        setLoginSubmitValue("UNKNOWN_ERROR");
+    } catch (e) {
+        console.error(e);
+        setLoginSubmitValue("CONNECTION_ERROR");
+    } finally {
+        endRequest("reg_complete");
+    }
 }
 
 
 export async function handleSubmitVerifyEmailCode({
+                                                      event,
                                                       RegEmailCode,
                                                       RegVerifyEmailCodeLength,
                                                       setRegEmailCodeErr,
-                                                      encrypt,
-                                                      loadKey,
-                                                      decrypt,
-                                                      KEYS,
                                                       setLoginSubmitValue
-                                                  }, ref) {
+                                                  }) {
+    if (event && event.preventDefault) event.preventDefault();
+
     if (RegEmailCode.length !== RegVerifyEmailCodeLength) {
         setRegEmailCodeErr("INVALID_CODE_LENGTH");
         return;
     }
-    ref.current.send(await encrypt(
-        JSON.stringify({
+
+    // защита от второго клика: после успешной проверки код уже израсходован
+    if (!tryBeginRequest("reg_verify_email")) return;
+
+    setRegEmailCodeErr(undefined);
+    setLoginSubmitValue("PLEASE WAIT...");
+
+    try {
+        const response = await requestWS("reg_verify_email", {
             type: "reg_verify_email",
-            code: parseInt(RegEmailCode),
+            // сервер сравнивает код как строку — не превращаем в число,
+            // иначе код с ведущими нулями перестанет совпадать
+            code: String(RegEmailCode),
             token: localStorage.getItem("DC1-DEVICE-TOKEN")
-        }),
-        await loadKey()
-    ));
+        });
 
-    ref.current.onmessage = async (event) => {
-        const arrayBuffer = await event.data.arrayBuffer();
-        const encryptedData = new Uint8Array(arrayBuffer);
-        let decrypted = await decrypt(encryptedData, KEYS['key']);
-        console.error(decrypted)
-        try {
-            decrypted = JSON.parse(decrypted);
-            if (decrypted['is_ok']) {
-                localStorage.setItem("DC1-USR-ACC", JSON.stringify(decrypted['user']));
-                localStorage.removeItem("DC1-AUTH-MODE");
-                return <MainContainer/>;
-
-            } else {
-                setLoginSubmitValue("CODE_IS_INVALID");
-            }
-
-        } catch (e) {
-            console.error(e);
-            ref.current.close();
+        if (!response['is_ok']) {
+            console.error(response);
+            setLoginSubmitValue(response['error'] || "CODE_IS_INVALID");
+            setRegEmailCodeErr(response['error'] || "CODE_IS_INVALID");
+            return;
         }
 
-
-    };
-
+        // успех: переходим в приложение на этом же соединении
+        setLoginSubmitValue("SUBMIT");
+        setRegEmailCodeErr(undefined);
+        finishAuthentication(response['user']);
+    } catch (e) {
+        console.error(e);
+        setLoginSubmitValue("CONNECTION_ERROR");
+    } finally {
+        endRequest("reg_verify_email");
+    }
 }

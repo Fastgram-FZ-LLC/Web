@@ -1,6 +1,6 @@
-import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
+import {Routes, Route, useNavigate, useLocation} from 'react-router-dom';
 import App_a from './a/App';
-import { useEffect } from 'react';
+import {useEffect} from 'react';
 import NotFound from './system-pages/NotFound';
 
 export default function App() {
@@ -19,11 +19,11 @@ export default function App() {
         }
     }, []);
 
-  return (
-      <Routes>
-          <Route path="/a" element={<App_a/>} />
-          <Route path="*" element={<NotFound />} />
-      </Routes>
-  );
+    return (
+                <Routes>
+                    <Route path="/a" element={<App_a/>}/>
+                    <Route path="*" element={<NotFound/>}/>
+                </Routes>
+    );
 }
 

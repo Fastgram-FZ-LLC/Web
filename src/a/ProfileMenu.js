@@ -9,7 +9,7 @@ import MenuItemButton from './MenuItemButton';
 import { menuItems } from './menuItems';
 import { CurrentDeviceDrawer } from './DevicesMenu';
 
-export default function ProfileMenu({ title, openUserMenu, setOpenUserMenu, socket, KEYS }) {
+export default function ProfileMenu({ title, openUserMenu, setOpenUserMenu }) {
     const [selectedMenu, setSelectedMenu] = useState(null);
     const [openCurrDeviceDrawer, setOpenCurrDeviceDrawer] = useState(false);
     const [currDeviceHash, setCurrDeviceHash] = useState(undefined);
@@ -97,8 +97,6 @@ export default function ProfileMenu({ title, openUserMenu, setOpenUserMenu, sock
 
                 {selectedMenu ? (
                         selectedMenu.component({
-                            socket,
-                            KEYS,
                             setOpenUserMenu,
                             selectedMenu,
                             setSelectedMenu,
@@ -117,7 +115,7 @@ export default function ProfileMenu({ title, openUserMenu, setOpenUserMenu, sock
                                     if (menuItem.component) {
                                         setSelectedMenu(menuItem);
                                     } else {
-                                        menuItem.handler(event, setOpenUserMenu, openUserMenu, socket);
+                                        menuItem.handler(event, setOpenUserMenu, openUserMenu);
                                     }
                                 }}
                             />
@@ -133,7 +131,6 @@ export default function ProfileMenu({ title, openUserMenu, setOpenUserMenu, sock
                 setOpenUserMenu={setOpenUserMenu}
                 setSelectedMenu={setSelectedMenu}
                 currDeviceData={currDeviceData}
-                socket={socket}
                 currDeviceHash={currDeviceHash}
                 devices={devices}
                 setDevices={setDevices}

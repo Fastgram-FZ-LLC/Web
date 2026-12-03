@@ -1,5 +1,5 @@
 import "./css/main-container.css";
-import {useState, useEffect} from "react";
+import {useState, useEffect, useRef, useMemo} from "react";
 import {Rnd} from "react-rnd";
 import MenuIcon from "@mui/icons-material/Menu";
 import IconButton from "@mui/material/IconButton";
@@ -9,7 +9,6 @@ import InputAdornment from "@mui/material/InputAdornment";
 import ProfileMenu from "./ProfileMenu";
 import {getTimeOfDay} from "../utils/TimeMgr";
 import {debounce} from "lodash";
-import {decrypt, encrypt, loadKey} from "./FGProto";
 import {
     SearchHint,
     SearchLoading,
@@ -26,12 +25,36 @@ import EmojiIcon from '@mui/icons-material/InsertEmoticon';
 import SendIcon from '@mui/icons-material/Send';
 import MicIcon from '@mui/icons-material/Mic';
 import {Fade} from '@mui/material';
+import {sendWS, subscribeWS, resetWSChannel} from "../utils/Websocket";
+import {avatarSrc} from "../utils/Avatars";
+import Swal from 'sweetalert2';
 
+export const current_chat_super_id  = { id: null };
+let unreadChats = [];
 
-export default function MainContainer({socket, KEYS}) {
+export function ChatsNotFound() {
+    return (
+        <div className="search-info-block" style={{marginTop: "20px"}}>
+            <div style={{fontSize: "40px", marginBottom: "10px"}}>✍️</div>
+            <h2 style={{color: "#ffffff"}}>No chats</h2>
+            <p style={{color: "#aaaaaa"}}>
+                Try finding the first chat in the search and send a message.
+            </p>
+        </div>
+    );
+}
+
+export default function MainContainer({setPage}) {
     const [openUserMenu, setOpenUserMenu] = useState(false);
-    const usr_name = JSON.parse(localStorage.getItem("DC1-USR-ACC"))["first_name"];
-    const [search, setSearch] = useState(undefined);
+    const myAccount = useMemo(() => {
+        try {
+            return JSON.parse(localStorage.getItem("DC1-USR-ACC")) || {};
+        } catch (e) {
+            return {};
+        }
+    }, []);
+    const usr_name = myAccount.first_name || "User";
+    const [search, setSearch] = useState("");
     const [searchData, setSearchData] = useState(null);
     const [searchIsLoading, setSearchIsLoading] = useState(false);
     const [selectedChat, setSelectedChat] = useState(null);
@@ -42,13 +65,17 @@ export default function MainContainer({socket, KEYS}) {
     const [isMessageSent, setIsMessageSent] = useState(false);
     const [currChatMessages, setCurrChatMessages] = useState([]);
     const [userChats, setUserChats] = useState([]);
+    const [GeneralChatId, setGeneralChatId] = useState(null);
     const [size, setSize] = useState({
         width: window.innerWidth * 0.3,
         height: window.innerHeight,
     });
+    const [userMessages, setUserMessages] = useState([]);
+    const searchRequestId = useRef(0);
+    let lastMessageDate = null;
 
-    console.warn(JSON.parse(localStorage.getItem("DC1-USR-ACC")));
 
+    // Resize sidebar
     useEffect(() => {
         const onResize = () => {
             setSize({
@@ -63,34 +90,54 @@ export default function MainContainer({socket, KEYS}) {
         return () => window.removeEventListener("resize", onResize);
     }, []);
 
-    // Функция выбора чата
+    // Select chat
     function handleChatSelect(chat) {
         setSelectedChat(chat);
         if (window.innerWidth <= 768) {
-            setShowSidebar(false); // скрываем сайдбар на мобилках при выборе чата
+            setShowSidebar(false);
         }
     }
 
-    // Кнопка для показа сайдбара на мобилках
+    // Show sidebar on mobile
     function handleShowSidebar() {
         setShowSidebar(true);
         setSelectedChat(null);
     }
 
-    const debouncedSearch = debounce((value, socket, setSearchData, setSearchIsLoading) => {
-        if (value.trimEnd().length >= 3) {
-            // <--- ДОЖИДАЕМСЯ LOADING
-            sendSearchQuery(value, socket, setSearchData, setSearchIsLoading);
-        }
-        if (value.trimEnd().length === 0) {
-            setSearchData(null); // очищаем
-        }
-    }, 700);
+    // Debounced search
+    const debouncedSearch = useMemo(
+        () =>
+            debounce((value) => {
+                const trimmed = value.trim();
 
-    if (window.location.hash && !selectedChat) {
-        setSelectedChat(window.location.hash.split("#")[1]);
-    }
+                if (trimmed.length < 3) {
+                    setSearchData(null);
+                    setSearchIsLoading(false);
+                    return;
+                }
 
+                setSearchIsLoading(true);
+                searchRequestId.current += 1;
+                const currentRequestId = searchRequestId.current;
+
+                sendWS({
+                    type: "search",
+                    query: trimmed,
+                    request_id: currentRequestId,
+                    token: localStorage.getItem("DC1-DEVICE-TOKEN")
+                });
+            }, 700),
+        []
+    );
+
+    // Cancel debounce on unmount
+    useEffect(() => {
+        return () => {
+            debouncedSearch.cancel();
+        };
+    }, [debouncedSearch]);
+
+    // Fetch chat profile
     useEffect(() => {
         async function fetchProfile() {
             if (selectedChat && !currChatProfile) {
@@ -102,89 +149,355 @@ export default function MainContainer({socket, KEYS}) {
         fetchProfile();
     }, [selectedChat, currChatProfile]);
 
-    function sendMessage(event, socket) {
-        if (message.trim().length > 0) {
-alert(parseInt(JSON.parse(localStorage.getItem("DC1-USR-ACC"))['id']))
-            loadKey()
-                .then(key => encrypt(JSON.stringify({
-                    type: "send-message",
-                    message: {
-                        text: message,
-                        from_user: {
-                            id: parseInt(JSON.parse(localStorage.getItem("DC1-USR-ACC"))['id'])
-                        },
-                        chat: {
-                            id: parseInt(selectedChat)
-                        },
-                        is_deleted: false,
-                        datetime: Math.floor(new Date().getTime() / 1000)
-                    },
-                    token: localStorage.getItem("DC1-DEVICE-TOKEN")
-                }), key))
-                .then(encryptedData => {
-                    socket.send(encryptedData);
-                });
 
+    // Send message
+    function sendMessage() {
+        if (message.trim().length > 0 && selectedChat) {
+            sendWS({
+                type: "send-message",
+                message: {
+                    text: message,
+                    from_user: {id: parseInt(JSON.parse(localStorage.getItem("DC1-USR-ACC"))?.id || 0)},
+                    chat: {id: parseInt(selectedChat)},
+                    is_deleted: false,
+                    datetime: Math.floor(Date.now() / 1000)
+                },
+                token: localStorage.getItem("DC1-DEVICE-TOKEN")
+            });
+
+            setMessage("");
         }
     }
-    socket.onmessage = async (event) => {
-        const arrayBuffer = await event.data.arrayBuffer();
-        const encryptedData = new Uint8Array(arrayBuffer);
-        let decrypted = await decrypt(encryptedData, KEYS['key']);
-        try {
 
-            decrypted = JSON.parse(decrypted);
-            if (decrypted['is_ok']) {
-                if (decrypted['is_message_sent']) {
-                    setIsMessageSent(true);
-                    setCurrChatMessages([currChatMessages, decrypted['message']]);
+    // WebSocket subscriptions
+    useEffect(() => {
+        // const unsubSend = subscribeWS("send-message", (payload) => {
+        //     if (payload.is_ok && payload.is_message_sent) {
+        //         setIsMessageSent(true);
+        //         setCurrChatMessages(prev => [...prev, payload.message]);
+        //         sendWS({"type": "get_messages", "token": localStorage.getItem("DC1-DEVICE-TOKEN")})
+        //
+        //     }
+        // });
+
+        let unsubChats = null;
+
+        const requestChats = () => {
+            if (unsubChats) unsubChats();
+            // ответ на предыдущий (возможно, потерянный при обрыве) запрос не нужен
+            resetWSChannel("get_chats");
+            unsubChats = subscribeWS("get_chats", (payload) => {
+                if (payload.is_ok) {
+                    setUserChats(payload['chats']);
                 }
-            } else {
+            });
 
-            }
+            sendWS({
+                type: "get_chats",
+                token: localStorage.getItem("DC1-DEVICE-TOKEN")
+            });
+        };
 
-        } catch (e) {
-            console.error(e);
-            socket.close();
+        requestChats();
+        // после автопереподключения WebSocket список чатов нужно запросить заново
+        window.addEventListener("fg:session-resumed", requestChats);
+
+        return () => {
+            // unsubSend();
+            window.removeEventListener("fg:session-resumed", requestChats);
+            if (unsubChats) unsubChats();
+        };
+    }, []);
+
+    subscribeWS("send-message", (payload) => {
+        if (payload.is_ok && payload.is_message_sent) {
+            const msg = payload.message;
+
+
+            // setCurrChatMessages(prev => [...prev, msg]);
+
+            // Можно также обновить userMessages глобально
+            // setUserMessages(prev => [...prev, msg]);
+            setTimeout(() => {
+                const chatContent = document.getElementById("ChatContent");
+                chatContent.scrollTop = chatContent.scrollHeight;
+            }, 100);
 
         }
+    })
+
+    useEffect(() => {
+        subscribeWS("get_messages", (payload) => {
+            if (payload.is_ok) {
+                setUserMessages(payload['messages']);
+            } else {
+            }
+        });
+    })
+    // Search subscription
+    useEffect(() => {
+        const unsub = subscribeWS("search", (payload) => {
+            // Игнорируем старые запросы
+
+            setSearchIsLoading(false);
+
+            if (payload.is_ok) {
+                const dataArray = Object.values(payload.items || {}); // превращаем объект в массив
+                setSearchData({is_ok: true, data: dataArray});
+            } else {
+                setSearchData({is_ok: false, data: payload.error});
+            }
+        });
+
+        return () => unsub();
+    }, [search]);
+
+    function sendSearchQuery(query) {
+        searchRequestId.current++;
+        sendWS({
+            type: "search",
+            query: query.trim(),
+            request_id: searchRequestId.current,
+            token: localStorage.getItem("DC1-DEVICE-TOKEN")
+        });
+    }
+
+    //
+    // function getLastMessage(messages, chatId) {
+    //     const filtered = messages.filter(msg => msg.chat?.id === chatId);
+    //
+    //     if (filtered.length === 0) return null;
+    //
+    //     return filtered.reduce((latest, msg) => {
+    //         const ts = msg.info?.send_timestamp ?? msg.info?.sent_at ?? 0;
+    //         const latestTs = latest.info?.send_timestamp ?? latest.info?.sent_at ?? 0;
+    //         return ts > latestTs ? msg : latest;
+    //     });
+    // }
+
+    function getLastMessage(chatId) {
+        if (!userMessages || userMessages === []) {
+        return null
+        }
+        const filtered = userMessages.filter(msg => msg.chat?.id === chatId);
+        if (filtered.length === 0) return null;
+
+        return filtered.reduce((latest, msg) => {
+            const ts = msg.info?.sent_at ?? 0;
+            const latestTs = latest.info?.sent_at ?? 0;
+            return ts > latestTs ? msg : latest;
+        });
+    }
+
+    useEffect(() => {
+        sendWS({
+            "type": "get_messages",
+            "token": localStorage.getItem("DC1-DEVICE-TOKEN")
+        })
 
 
-    };
+    }, []);
 
 
     useEffect(() => {
-        loadKey()
-            .then(key => encrypt(JSON.stringify({
-                type: "get-chats",
-                token: localStorage.getItem("DC1-DEVICE-TOKEN")
-            }), key))
-            .then(encryptedData => {
-                socket.send(encryptedData);
-            });
+        const unsubUnkErrors = subscribeWS("null", (payload) => {
+            if (!payload.is_ok) {
 
-        socket.onmessage = async (event) => {
-            const arrayBuffer = await event.data.arrayBuffer();
-            const encryptedData = new Uint8Array(arrayBuffer);
-            let decrypted = await decrypt(encryptedData, KEYS['key']);
-            try {
+                Swal.fire({
+                    title: 'Fastgram',
+                    text: payload['error'],
+                    icon: 'error',
+                    showCancelButton: false,
+                    confirmButtonText: 'OK',
+                    allowOutsideClick: false,
+                    allowEscapeKey: false,
+                    allowEnterKey: true,
+                    backdrop: true,
+                }).then((result) => {
+                });
 
-                decrypted = JSON.parse(decrypted);
-                if (decrypted['is_ok']) {
-                    alert(JSON.stringify(decrypted));
-                } else {
-
-                }
-
-            } catch (e) {
-                console.error(e);
-                socket.close();
 
             }
-
-
-        };
+        });
+        return unsubUnkErrors;
     }, []);
+
+    function processMessageToChatList(message, other_name) {
+        if (!message) return "No messages";
+
+        let sender = "You";
+        let msg = "Message";
+
+        if (message.user_data?.from_user) {
+            const fromId = message.user_data.from_user.id;
+            if (parseInt(fromId) === parseInt(JSON.parse(localStorage.getItem("DC1-USR-ACC"))?.id) || 0) {
+                sender = "You";
+            } else if (other_name) {
+                sender = "";
+            } else {
+                sender = "Unknown";
+            }
+
+            // Определяем текст
+            if (message.contents?.text) {
+                msg = message.contents.text;
+            } else if (message.contents?.photo) {
+                msg = "Photo";
+            } else if (message.contents?.video) {
+                msg = "Video";
+            } else if (message.contents?.audio) {
+                msg = "Audio";
+            } else if (message.contents?.document) {
+                msg = "Document";
+            }
+        } else {
+            return "Unknown message";
+        }
+        if (sender === "") {
+            return `${msg}`;
+        }
+        return `${sender}: ${msg}`;
+    }
+
+    function getChatMessages(chatId) {
+        let messages = [];
+        if (!userMessages || userMessages === []) {
+            return messages;
+        }
+        if (!chatId) {
+            return messages;
+        }
+        for (let i = 0; i < userMessages.length; i++) {
+            if (userMessages[i]['chat']['id'] === chatId) {
+                messages.push(userMessages[i]);
+            }
+        }
+        return messages;
+    }
+
+    function formatDate(timestamp) {
+        const now = new Date();
+        const currentYear = new Date().getFullYear();
+        const currentDay = now.getDate();        // день (1–31)
+        const currentMonth = now.getMonth() + 1; // месяц (0–11 → +1)
+
+
+        const date = new Date(timestamp * 1000); // UTC → локальное время
+        const day = String(date.getDate()).padStart(2, '0');
+        let month = String(date.getMonth() + 1).padStart(2, '0');
+        let year = date.getFullYear();
+
+        if (parseInt(currentDay) === parseInt(day) && parseInt(currentMonth) === parseInt(month) && parseInt(year) === parseInt(currentYear)) {
+            return "Today";
+        }
+        switch (month) {
+            case '01':
+                month = 'January';
+                break;
+            case '02':
+                month = 'February';
+                break;
+            case '03':
+                month = 'March';
+                break;
+            case '04':
+                month = 'April';
+                break;
+            case '05':
+                month = 'May';
+                break;
+            case '06':
+                month = 'June';
+                break;
+            case '07':
+                month = 'July';
+                break;
+            case '08':
+                month = 'August';
+                break;
+            case '09':
+                month = 'September';
+                break;
+            case '10':
+                month = 'October';
+                break;
+            case '11':
+                month = 'November';
+                break;
+            case '12':
+                month = 'December';
+                break;
+            default:
+                break;
+        }
+
+
+        if (parseInt(year) !== parseInt(currentYear)) {
+            year = `, ${year}`;
+        } else {
+            year = '';
+        }
+
+
+        return `${month} ${day}${year}`;
+
+    }
+
+    useEffect(() => {
+        setTimeout(() => {
+            sendWS({
+                type: "events_pool",
+                token: localStorage.getItem("DC1-DEVICE-TOKEN"),
+                recent_count: 5
+            })
+
+        }, 1000)
+
+
+    }, [])
+
+    subscribeWS("event", (payload) => {
+        if (payload['event_data']) {
+            if (payload['event_data']['type']) {
+                if (payload['event_data']['type'] === 'send_message') {
+                    setCurrChatMessages(prev => [...prev, payload['event_data']['message']]);
+                    setUserMessages(prev => [...prev, payload['event_data']['message']]);
+                    setTimeout(() => {
+                        const chatContent = document.getElementById("ChatContent");
+                        chatContent.scrollTop = chatContent.scrollHeight;
+                    }, 100);
+
+                } else if (payload['event_data']['type'] === 'receive_message') {
+                    if (current_chat_super_id.id === payload['event_data']['message']['chat']['id']) {
+                        setCurrChatMessages(prev => [...prev, payload['event_data']['message']]);
+                    } else {
+                        unreadChats.push(payload['event_data']['message']['chat']['id']);
+                    }
+                    setUserMessages(prev => [...prev, payload['event_data']['message']]);
+                    setTimeout(() => {
+                        const chatContent = document.getElementById("ChatContent");
+                        chatContent.scrollTop = chatContent.scrollHeight;
+                    }, 100);
+                }
+            }
+        }
+    });
+
+    function removeFromUnread(num) {
+        const index = unreadChats.indexOf(num); // ищем индекс числа
+        if (index !== -1) {
+            unreadChats.splice(index, 1); // удаляем элемент по индексу
+        } else {
+        }
+    }
+
+    function isChatInUnread(num) {
+        if (unreadChats.indexOf(num) === -1) {
+            return false;
+        }
+        return true;
+    }
+
     return (
         <div id="main-container">
             {(showSidebar || window.innerWidth > 768) && (
@@ -193,10 +506,7 @@ alert(parseInt(JSON.parse(localStorage.getItem("DC1-USR-ACC"))['id']))
                     maxWidth={window.innerWidth * 0.4}
                     size={{width: size.width, height: size.height}}
                     onResizeStop={(e, dir, ref) => {
-                        setSize({
-                            width: ref.offsetWidth,
-                            height: ref.offsetHeight,
-                        });
+                        setSize({width: ref.offsetWidth, height: ref.offsetHeight});
                     }}
                     enableResizing={false}
                     disableDragging
@@ -209,48 +519,29 @@ alert(parseInt(JSON.parse(localStorage.getItem("DC1-USR-ACC"))['id']))
                                 title={`Good ${getTimeOfDay()}, ${usr_name}!`}
                                 openUserMenu={openUserMenu}
                                 setOpenUserMenu={setOpenUserMenu}
-                                socket={socket}
-                                KEYS={KEYS}
                             />
-                            <IconButton
-                                id="MenuButton"
-                                onClick={(event) => {
-                                    setOpenUserMenu(!openUserMenu);
-                                }}
-                            >
+                            <IconButton id="MenuButton" onClick={() => setOpenUserMenu(!openUserMenu)}>
                                 <MenuIcon id="MenuIcon"/>
                             </IconButton>
-
                             <TextField
                                 placeholder="Search chats or users"
                                 variant="standard"
                                 id="ChatSearch"
                                 value={search}
+                                autoComplete="off"
                                 sx={{
-                                    input: {
-                                        color: "white",
-                                    },
-                                    "& .MuiInput-underline:before": {
-                                        borderBottomColor: "white",
-                                    },
-                                    "&:hover .MuiInput-underline:before": {
-                                        borderBottomColor: "white !important",
-                                    },
-                                    "& .MuiInput-underline:after": {
-                                        borderBottomColor: "white",
-                                    },
-                                    "& .MuiSvgIcon-root": {
-                                        color: "white",
-                                    },
+                                    input: {color: "white"},
+                                    "& .MuiInput-underline:before": {borderBottomColor: "white"},
+                                    "&:hover .MuiInput-underline:before": {borderBottomColor: "white !important"},
+                                    "& .MuiInput-underline:after": {borderBottomColor: "white"},
+                                    "& .MuiSvgIcon-root": {color: "white"},
                                     alignSelf: "center",
                                 }}
-                                onChange={(event) => {
-                                    if (event.target.value.length > 2) {
-                                        setSearchIsLoading(true);
-                                    }
-                                    setSearch(event.target.value);
-                                    debouncedSearch(event.target.value, socket, setSearchData, setSearchIsLoading);
-                                    console.log(JSON.stringify(searchData));
+                                onChange={(e) => {
+                                    const value = e.target.value;
+                                    setSearch(value);
+                                    debouncedSearch(value);
+                                    if (value.trim().length === 0) setSearchData(null);
                                 }}
                                 InputProps={{
                                     startAdornment: (
@@ -269,27 +560,99 @@ alert(parseInt(JSON.parse(localStorage.getItem("DC1-USR-ACC"))['id']))
                                     ) : searchIsLoading ? (
                                         <SearchLoading/>
                                     ) : searchData?.is_ok && Object.keys(searchData.data).length > 0 ? (
-                                        <SearchResults data={searchData.data} setSelectedChat={setSelectedChat}
-                                                       selectedChat={selectedChat} navigate={navigate}
-                                                       setCurrChatProfile={setCurrChatProfile}/>
+                                        <SearchResults
+                                            data={searchData.data}
+                                            setSelectedChat={setSelectedChat}
+                                            selectedChat={selectedChat}
+                                            navigate={navigate}
+                                            setCurrChatProfile={setCurrChatProfile}
+                                            removeFromArray={removeFromUnread}
+                                            isChatInUnread={isChatInUnread}
+                                            processMessageToChatList={processMessageToChatList}
+                                            getLastMessage={getLastMessage}
+                                            setCurrChatMessages={setCurrChatMessages}
+                                            getChatMessages={getChatMessages}
+                                            setSearch={setSearch}
+                                        />
                                     ) : (
                                         <SearchNotFound/>
                                     )}
                                 </>
                             ) : (
-                                ["Chat 1", "Chat 2", "Chat 3"].map((chatName) => (
-                                    <button
-                                        key={chatName}
-                                        className="chat-list-item"
-                                        onClick={() => handleChatSelect(chatName)}
-                                    >
-                                        {chatName}
-                                    </button>
-                                ))
+                                userChats.length > 0 ? (
+                                        userChats.map((chat) => (
+                                            <div id="parent-chatlist-item-container" key={chat.user_id}>
+                                                <div className="search-result-item" style={selectedChat === chat.user_id ? {
+                                                    backgroundColor: "grey",
+                                                    cursor: "pointer",
+                                                    width: "100%",
+                                                } : {cursor: "pointer", backgroundColor: "#39395a", width: "100%",}}
+                                                     onClick={
+                                                         async (event) => {
+                                                             // setSelectedChat(Object.keys(data).find(key => data[key] === item));
+                                                             // window.history.replaceState(null, "", `/a/#${Object.keys(data).find(key => data[key] === item)}`);
+                                                             const chatId = chat.user_id; // вместо поиска ключа
+                                                             if (chatId !== undefined) {
+                                                                 current_chat_super_id.id = chat.chat_id;
+                                                                 setSelectedChat(chatId);
+                                                                 setCurrChatProfile(chat)
+                                                                 setCurrChatMessages(getChatMessages(chat.chat_id));
+                                                                 removeFromUnread(current_chat_super_id.id);
+                                                                 window.history.replaceState(null, "", `/a/#${chatId}`);
+                                                                 setSearch("");
+                                                                try {
+                                                                    setTimeout(() => {
+                                                                        const chatContent = document.getElementById("ChatContent");
+                                                                        chatContent.scrollTop = chatContent?.scrollHeight;
+                                                                    }, 100);
+                                                                } catch (err) {}
+
+                                                             } else {
+                                                                 return
+                                                             }
+
+                                                             // setCurrChatProfile(item);
+                                                             // await dbmgr('acc1', 'users', 'set', { key: Object.keys(data).find(key => data[key] === item), value: item });
+                                                             await dbmgr('acc1', 'users', 'set', {
+                                                                 key: chat.user_id,
+                                                                 value: chat
+                                                             });
+                                                         }}>
+                                                    <div style={{
+                                                        display: "flex",
+                                                        alignItems: "center",
+                                                        gap: "15px",
+                                                        width: "100%",
+                                                        flexDirection: "row"
+                                                    }}>
+                                                        <img
+                                                            src={avatarSrc(chat)}
+                                                            alt="UserPhoto"
+                                                            className="user-avatar"
+                                                        />
+                                                        <div style={{width: "100%"}}>
+                                                            <h2 style={{margin: 0, fontSize: "1.2rem", color: "#ffffff"}}>
+                                                                {chat.name} {chat['is_verified'] &&
+                                                                <img src="/verified.png" alt="Verified" id="VerifiedIcon"/>}
+
+                                                            </h2>
+
+
+                                                            <p style={{
+                                                                color: "#aaa",
+                                                                width: "100%"
+                                                            }}>{processMessageToChatList(getLastMessage(chat.chat_id), chat.name)}
+                                                                {isChatInUnread(chat.chat_id) && <span className="unread-badge"></span>}</p>
+                                                        </div>
+                                                    </div>
+
+                                                </div>
+                                            </div>
+                                        ))
+                                    ) :
+                                    <ChatsNotFound/>
                             )}
                         </div>
-
-
                     </div>
                 </Rnd>
             )}
@@ -298,40 +661,32 @@ alert(parseInt(JSON.parse(localStorage.getItem("DC1-USR-ACC"))['id']))
                 id="ChatContainer"
                 className={showSidebar ? "chat-hidden-mobile" : ""}
                 style={{
-                    marginLeft:
-                        window.innerWidth > 768 && showSidebar ? size.width : 0,
-                    width:
-                        window.innerWidth > 768
-                            ? `calc(100vw - ${size.width}px)`
-                            : "100vw",
+                    marginLeft: window.innerWidth > 768 && showSidebar ? size.width : 0,
+                    width: window.innerWidth > 768 ? `calc(100vw - ${size.width}px)` : "100vw",
                 }}
             >
-                {selectedChat && window.location.hash && window.location.hash === "#" + selectedChat ? (
+                {selectedChat && window.location.hash === "#" + selectedChat && (
                     <>
                         <div id="ChatHead">
                             {window.innerWidth <= 768 && !showSidebar && (
-                                <IconButton onClick={handleShowSidebar} aria-label="Back to chat list">
-                                    ← Back
-                                </IconButton>
+                                <IconButton onClick={handleShowSidebar}>← Back</IconButton>
                             )}
-                            <div id='AvatarContainer'>
+                            <div id="AvatarContainer">
                                 <img
-                                    src="https://192.168.0.111:3000/DefaultUser.png"
-                                    alt="DefaultUserPhoto"
+                                    src={avatarSrc(currChatProfile)}
+                                    alt="UserPhoto"
                                     className="user-avatar"
                                 />
                             </div>
                             <div id="ChatInfoContainer">
                                 <h1 id="ChatTitle">
                                     {currChatProfile
-                                        ? `${currChatProfile.first_name}${currChatProfile.last_name ? ' ' + currChatProfile.last_name : ''}`
-                                        : 'Unknown User'}
+                                        ? currChatProfile.name ? currChatProfile.name : `${currChatProfile.first_name}${currChatProfile.last_name ? ' ' + currChatProfile.last_name : ''}`
+                                        : 'Unknown User'} {currChatProfile['is_verified'] &&
+                                    <img src="/verified.png" alt="Verified" id="VerifiedIcon"/>}
                                 </h1>
-                                <span id="ChatStatus">
-    {currChatProfile?.status ?? 'Offline'}
-  </span>
+                                <span id="ChatStatus">{currChatProfile?.status ?? 'Offline'}</span>
                             </div>
-
                             <div id='RightChatMenu'>
                                 <NotificationIcon id='ChatHeadIcon' fontSize="large"/>
                                 <CallIcon id='ChatHeadIcon' fontSize="large"/>
@@ -339,25 +694,58 @@ alert(parseInt(JSON.parse(localStorage.getItem("DC1-USR-ACC"))['id']))
                                 <ChatMenuIcon id='ChatHeadIcon' fontSize="large"/>
                             </div>
                         </div>
-                        <Divider component="div" sx={{
-                            backgroundColor: "white",
-                        }}/> </>) : null}
+                        <Divider component="div" sx={{backgroundColor: "white"}}/>
+                    </>
+                )}
                 <div id="ChatContent">
-                    {selectedChat && window.location.hash && window.location.hash === "#" + selectedChat ? (
-                        <div>
-                            {currChatMessages.length > 0 ? currChatMessages.map((item) => {
+                    {selectedChat && window.location.hash === "#" + selectedChat ? (
+                        currChatMessages.length > 0
+                            ? currChatMessages.map((item, idx) => {
+                                let messageAuthor =
+                                    item['user_data']['from_user']['id'] === selectedChat
+                                        ? "MessageFromCompanion"
+                                        : "MessageFromMe";
+                                let DateSpan = <></>;
+                                if (lastMessageDate !== formatDate(item['info']['sent_at'])) {
+                                    DateSpan = <span id="DateSpan">{formatDate(item['info']['sent_at'])}</span>;
+                                    lastMessageDate = formatDate(item['info']['sent_at']);
+                                }
                                 return (
                                     <>
-                                        {JSON.stringify(item, null, 2)}
+                                        {DateSpan}
+                                        <div key={idx} className={`message ${messageAuthor}`}>
+                                            <div id={`${messageAuthor}Nickname`}>
+                                                {currChatProfile.name} {currChatProfile['is_verified'] &&
+                                                <img src="/verified.png" alt="Verified" id="VerifiedIcon"/>}
+                                            </div>
+
+                                            {item['contents']['text']}
+                                            <small id={`Time${messageAuthor}`}>
+                                                {new Date(item['info']['sent_at'] * 1000)
+                                                    .toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}
+                                            </small>
+                                            {messageAuthor === "MessageFromMe" && <div id='AvatarWrapper' style={{
+                                                marginLeft: "15rem",
+                                                marginTop: "0rem",
+                                                cursor: "pointer"
+                                            }}><img id='Avatar' src={avatarSrc(myAccount)} style={{objectFit: "cover"}} alt=""/>
+                                            </div>}
+
+                                            {messageAuthor === "MessageFromCompanion" && <div id='AvatarWrapper' style={{
+                                                marginLeft: "-4rem",
+                                                marginTop: "3rem",
+                                                cursor: "pointer"
+                                            }}><img id='Avatar' src={avatarSrc(currChatProfile)} style={{objectFit: "cover"}} alt=""/>
+                                            </div>}
+                                        </div>
                                     </>
                                 );
-                            }) : null}
-                        </div>
+                            })
+                            : null
                     ) : (
-                        <StartNewChatSign />
+                        <StartNewChatSign/>
                     )}
                 </div>
-
                 <div id="ChatFooter" style={!selectedChat ? {display: "none"} : {}}>
                     <EmojiIcon id="EmojiIcon"/>
                     <TextField
@@ -368,9 +756,7 @@ alert(parseInt(JSON.parse(localStorage.getItem("DC1-USR-ACC"))['id']))
                         maxRows={6}
                         autoComplete="off"
                         value={message}
-                        onChange={(event) => {
-                            setMessage(event.target.value)
-                        }}
+                        onChange={(event) => setMessage(event.target.value)}
                         sx={{
                             flex: 1,
                             '& .MuiOutlinedInput-root': {
@@ -378,85 +764,32 @@ alert(parseInt(JSON.parse(localStorage.getItem("DC1-USR-ACC"))['id']))
                                 borderRadius: '20px',
                                 backgroundColor: 'white',
                                 boxShadow: '0 2px 6px rgba(0,0,0,0.1)',
-                                '& fieldset': {
-                                    border: 'none',
-                                },
-                                '&:hover fieldset': {
-                                    border: 'none',
-                                },
-                                '&.Mui-focused fieldset': {
-                                    border: 'none',
-                                },
+                                '& fieldset': {border: 'none'},
+                                '&:hover fieldset': {border: 'none'},
+                                '&.Mui-focused fieldset': {border: 'none'},
                             },
-                            '& .MuiInputBase-input': {
-                                fontSize: '1rem',
-                            },
+                            '& .MuiInputBase-input': {fontSize: '1rem'},
                         }}
                     />
                     <div style={{position: 'relative', width: '2.5rem', height: '2.5rem'}}>
                         <Fade in={message.trim().length > 0} timeout={200} unmountOnExit>
                             <div style={{position: 'absolute', top: 0, left: 0}}>
-                                <SendIcon id="SendIcon" onClick={(event) => sendMessage(event, socket)}/>
+                                <SendIcon id="SendIcon" onClick={sendMessage}/>
                             </div>
                         </Fade>
-
                         <Fade in={message.trim().length === 0} timeout={200} unmountOnExit>
                             <div style={{position: 'absolute', top: 0, left: 0}}>
                                 <MicIcon id="SendIcon"/>
                             </div>
                         </Fade>
                     </div>
-
                 </div>
-
             </div>
         </div>
     );
 }
 
 export function StartNewChatSign() {
-    return (
-        <span id="StartNewChatSign">Select a chat to start a conversation</span>
-    );
+    return <span id="StartNewChatSign">Select a chat to start a conversation</span>;
 }
 
-export function sendSearchQuery(query, socket, setSearchData, setSearchIsLoading) {
-    if (query.trim().length >= 3) {
-        setSearchIsLoading(true);
-        loadKey()
-            .then(key => encrypt(JSON.stringify({
-                type: "search",
-                query: query.trim(),
-                token: localStorage.getItem("DC1-DEVICE-TOKEN")
-            }), key))
-            .then(encryptedData => {
-                socket.send(encryptedData);
-            });
-
-        socket.onmessage = async (event) => {
-            const arrayBuffer = await event.data.arrayBuffer();
-            const encryptedData = new Uint8Array(arrayBuffer);
-            let decrypted = await decrypt(encryptedData, await loadKey(localStorage.getItem("DC1-DEVICE-TOKEN")));
-            try {
-
-                decrypted = JSON.parse(decrypted);
-                if (decrypted['is_ok']) {
-                    console.warn({is_ok: true, data: decrypted['items']})
-                    setSearchData({is_ok: true, data: decrypted['items']});
-                } else {
-                    console.warn({is_ok: false, data: decrypted['items']})
-
-                    setSearchData({is_ok: false, data: decrypted['error']});
-                }
-
-            } catch (e) {
-                console.error(e);
-                socket.close();
-
-            }
-            setSearchIsLoading(false);
-        };
-    } else {
-        // setSearchData({is_ok: false, data: "Enter at least 3 characters to start search"});
-    }
-}

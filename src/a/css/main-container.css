@@ -17,7 +17,8 @@
     /*min-width: 280px;*/
     /*max-width: 400px;*/
     border-right: 2px solid white;
-    background-color: transparent;
+    /* Сайдбар — сплошной, чтобы «обои» чата не просвечивали сквозь список. */
+    background-color: #0b2b25;
 }
 
 /* Шапка сайдбара */
@@ -54,33 +55,38 @@
 
 /* Контейнер чата */
 #ChatContainer {
-    height: 100vh;
-    width: 70vw;
-    margin-left: 30vw;
-    position: relative;
+    height: 100vh; /* высота окна чата */
     display: flex;
     flex-direction: column;
+    padding: 1rem;
+    box-sizing: border-box;
 }
 
-/* Содержимое */
 #ChatContent {
-    flex: 1;
+    flex: 1; /* занимает всё доступное пространство */
     display: flex;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    z-index: 1;
+    flex-direction: column;
+    padding: 1rem;
+    gap: 0.5rem;
+    overflow-y: auto; /* включаем скролл */
 }
 
 #StartNewChatSign {
+    display: flex;
+    align-items: center;     /* вертикальное выравнивание контента внутри блока */
+    justify-content: center; /* горизонтальное выравнивание контента внутри блока */
+
+    min-height: 50px;
+    min-width: 200px;
+    max-width: 300px;
+    padding: 0.8rem 1rem;
     background-color: gray;
     color: white;
-    padding: 0.8vw;
     border-radius: 1vw;
-    width: 15vw;
     font-family: "SansThai", sans-serif;
     font-size: 1rem;
-    word-wrap: break-word;
+
+    margin: auto; /* ключевой момент: центрирует блок внутри родителя */
 }
 #MenuButton {
     min-width: 48px;
@@ -212,6 +218,8 @@
     /*vertical-align: middle;*/
     /*align-items: center;*/
     gap: 0.5vw;
+    padding-bottom: 0.5%;
+    margin-top: -0.5%;
 }
 
 @media (max-width: 768px) {
@@ -222,7 +230,7 @@
         height: 100vh;
         width: 100vw;
         z-index: 1000;
-        background-color: transparent; /* как было */
+        background-color: #0b2b25;
         border-right: none;
         border-bottom: 2px solid white;
         overflow-y: auto;
@@ -376,3 +384,223 @@ margin-left: auto;
 #SendIcon:hover {
     transform: scale(1.15);
 }
+
+#MessageFromCompanion {
+    /*background: #3cb700;*/
+    background: lightgray;
+    /*margin-left: 17rem;*/
+    margin-right: 50rem;
+    max-width: 15rem !important;
+    position: relative;
+    margin-top: 1rem;
+    margin-left: 17rem;
+    width: 15rem !important;
+    text-align: left;
+}
+
+
+#MessageFromMe {
+    background: white;
+    align-self: flex-end; /* всегда справа */
+    margin-right: 20%;    /* фиксированный отступ справа */
+    max-width: 60%; /* ограничение ширины */
+    padding: 0.5rem;
+    border-radius: 8px;
+    word-wrap: break-word;
+
+}
+
+#MessageFromMe, #MessageFromCompanion {
+    padding: 10px;
+    width: auto;
+    max-width: 25rem;
+    border-radius: 0.5rem;
+    padding-left: 0.5rem !important;
+    color: black;
+    overflow-wrap: break-word;
+    font-size: 1.03rem;
+    font-family: Tahoma, serif;
+
+}
+
+#TimeMessageFromCompanion {
+    color: black;
+}
+
+
+#TimeMessageFromMe {
+    color: gray;
+}
+
+
+#TimeMessageFromCompanion, #TimeMessageFromMe {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    margin-bottom: 1px;
+    margin-left: 2px;
+    padding: 5px;
+    font-weight: bold;
+    font-family: "Monospace", serif;
+    user-select: none;
+    -moz-user-select: none;
+    -webkit-user-select: none;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+#MessageFromMeNickname {
+    /*text-align: right;*/
+    display: none;
+}
+
+#MessageFromCompanionNickname {
+    text-align: left;
+}
+
+#MessageFromCompanionNickname, #MessageFromMeNickname {
+    font-weight: bold;
+    margin-bottom: 0.5rem;
+    font-size: 1rem;
+    font-family: Georgia, serif;
+    color: green;
+}
+
+.MessageFromMe::after {
+    content: "";
+    position: absolute;
+    bottom: 5px;
+    right: -5px;
+    width: 0;
+    height: 0;
+    border: 10px solid transparent;
+    border-right-color: #ffffff;
+    border-left: 0;
+    margin-top: -50px;
+    transform: rotate(180deg);
+
+}
+
+.MessageFromCompanion::before {
+    content: "";
+    position: absolute;
+    bottom: 20px;
+    left: -5px;
+    width: 0;
+    height: 0;
+    border: 10px solid transparent;
+    border-right-color: #ffffff;
+    border-left: 0;
+    margin-top: -50px;
+    transform: rotate(360deg);
+
+}
+
+
+
+/*.MessageFromCompanion::before {*/
+/*    content: "";*/
+/*    position: absolute;*/
+/*    bottom: 2px;*/
+/*    left: -6px;*/
+/*    width: 0;*/
+/*    height: 0;*/
+/*    border: 10px solid transparent;*/
+/*    border-right-color: lightgray;*/
+/*    border-left: 0;*/
+/*    margin-top: -10px;*/
+
+/*}*/
+#AvatarWrapper {
+    background: white;
+    width: 45px;
+    height: 45px;
+    border-radius: 15px;
+    /*padding-top: -50px !important;*/
+    margin-top: -25px !important;
+    /*justify-content: center;*/
+
+}
+
+#Avatar {
+    width: 45px;
+    height: 45px;
+    pointer-events: none;
+    user-select: none;
+    padding-top: -50px;
+
+}
+
+.message {
+    max-width: 25rem;
+    padding: 10px;
+    border-radius: 0.5rem;
+    font-size: 1.03rem;
+    font-family: Tahoma, serif;
+    position: relative;
+}
+
+/* МОИ (справа) */
+.MessageFromMe {
+    background: white;
+    align-self: flex-end;
+    margin-right: 23%;
+    min-width: 10rem !important;
+    height: 45px;
+    max-width: 15rem !important;
+    width: auto;
+
+}
+
+/* ЧУЖИЕ (слева) */
+.MessageFromCompanion {
+    background: white;
+    align-self: flex-start;
+    margin-left: 23%;
+    min-width: 10rem !important;
+    max-width: 15rem !important;
+width: auto;
+}
+
+#DateSpan {
+    color: white;
+    background: gray;
+    width: fit-content;
+    border-radius: 0.5rem;
+    padding: 0.5rem;
+    padding-top: 0.2rem;
+    padding-bottom: 0.2rem;
+    align-self: center;
+    margin-top: 0.5rem;
+    margin-bottom: 0.5rem;
+    /*font-style: italic;*/
+    /*opacity: 0.85;*/
+}
+
+#VerifiedIcon {
+    width: 15px;
+    height: 15px;
+    vertical-align: middle;
+    margin-bottom: 3.5px;
+    pointer-events: none;
+    user-select: none;
+}
+
+
+.unread-badge {
+    width: 10px;
+    height: 10px;
+    background: #EFBF04;
+    border-radius: 50%;
+    display: inline-block;
+    align-self: flex-end;
+padding-top: -50%;
+    margin-left: 10px;
+}
+
+#parent-chatlist-item-container {
+    width: 95%;
+    margin: auto;
+    marginTop: 20px !important;
+}
+
