@@ -9,6 +9,7 @@ const GLASS_SELECTOR = [
     ".message",
     ".profile-menu-group",
     ".quick-menu",
+    ".logout-btn",
 ].join(",");
 
 // Один общий обработчик на документ: находит стеклянный блок под курсором,

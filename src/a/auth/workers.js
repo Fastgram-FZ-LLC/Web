@@ -20,7 +20,7 @@ function endRequest(type) {
 
 // Отправляет запрос и ждёт один ответ нужного типа.
 // Подписка оформляется ДО отправки, поэтому ответ не потеряется.
-function requestWS(type, payload, timeoutMs = 15000) {
+export function requestWS(type, payload, timeoutMs = 15000) {
     return new Promise((resolve, reject) => {
         resetWSChannel(type);
 

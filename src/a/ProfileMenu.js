@@ -96,7 +96,7 @@ export default function ProfileMenu({ greeting, account, openUserMenu, setOpenUs
                 <span className="profile-menu-item-label">{menuItem.title}</span>
                 {menuItem.subtitle && <span className="profile-menu-item-sub">{menuItem.subtitle}</span>}
             </span>
-            {menuItem.component && <ChevronRightIcon className="profile-menu-item-chevron"/>}
+            {menuItem.component && !menuItem.danger && <ChevronRightIcon className="profile-menu-item-chevron"/>}
         </button>
     );
 

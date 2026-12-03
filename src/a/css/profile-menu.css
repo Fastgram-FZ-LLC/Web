@@ -423,6 +423,118 @@
     outline: none;
 }
 
+/* --- Подтверждение выхода: в общем стеклянном стиле темы --- */
+.logout-confirm {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    margin: 12px 4px 4px;
+    padding: 26px 18px 18px;
+    border-radius: 18px;
+    color: var(--fg-glass-text);
+    background: var(--fg-glass-bg);
+    border: var(--fg-glass-border);
+    -webkit-backdrop-filter: var(--fg-glass-blur);
+    backdrop-filter: var(--fg-glass-blur);
+    box-shadow: var(--fg-glass-shadow);
+}
+
+.logout-confirm-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 60px;
+    height: 60px;
+    margin-bottom: 14px;
+    border-radius: 50%;
+    background: var(--fg-glass-bg);
+    border: var(--fg-glass-border);
+    box-shadow: var(--fg-glass-shadow);
+    color: #ff8a80;
+}
+
+.logout-confirm-icon .MuiSvgIcon-root {
+    font-size: 1.8rem;
+}
+
+.logout-confirm-title {
+    margin: 0 0 8px;
+    font-family: "SansThai", sans-serif;
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+}
+
+.logout-confirm-text {
+    margin: 0 0 22px;
+    max-width: 280px;
+    font-size: 0.88rem;
+    line-height: 1.45;
+    color: rgba(255, 255, 255, 0.65);
+}
+
+.logout-confirm-actions {
+    display: flex;
+    flex-direction: row;
+    gap: 10px;
+    width: 100%;
+}
+
+.logout-confirm-actions .logout-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-left: 10px;
+    padding-right: 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.logout-btn {
+    width: 100%;
+    padding: 11px 16px;
+    border-radius: 999px;
+    background: var(--fg-glass-bg);
+    border: var(--fg-glass-border);
+    -webkit-backdrop-filter: var(--fg-glass-blur);
+    backdrop-filter: var(--fg-glass-blur);
+    box-shadow: var(--fg-glass-shadow);
+    color: var(--fg-glass-text);
+    font-family: "SansThai", sans-serif;
+    font-size: 0.95rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    transition: border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.logout-btn:hover:not(:disabled),
+.logout-btn:focus-visible {
+    border-color: rgba(143, 233, 207, 0.75);
+    outline: none;
+}
+
+.logout-btn.is-danger {
+    color: #ff8a80;
+}
+
+.logout-btn.is-danger:hover:not(:disabled),
+.logout-btn.is-danger:focus-visible {
+    border-color: rgba(255, 138, 128, 0.75);
+}
+
+.logout-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+/* После подтверждения выхода интерфейс плавно гаснет перед перезагрузкой. */
+html.fg-logging-out body {
+    opacity: 0;
+    transition: opacity 0.25s ease;
+}
+
 /* --- Подраздел (Devices) в тёмной теме --- */
 .profile-menu-panel {
     padding: 8px 12px 12px;

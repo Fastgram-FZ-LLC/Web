@@ -359,7 +359,8 @@ body.is-resizing-sidebar * {
 .message,
 #DateSpan,
 .profile-menu-group,
-.quick-menu {
+.quick-menu,
+.logout-btn {
     position: relative;
     isolation: isolate;
 }
@@ -371,13 +372,15 @@ body.is-resizing-sidebar * {
 .message::before,
 .profile-menu-group::before,
 .quick-menu::before,
+.logout-btn::before,
 .search-result-item::after,
 #StartNewChatSign::after,
 #ChatFooter::after,
 #DateSpan::after,
 .message::after,
 .profile-menu-group::after,
-.quick-menu::after {
+.quick-menu::after,
+.logout-btn::after {
     content: "";
     position: absolute;
     inset: 0;
@@ -393,7 +396,8 @@ body.is-resizing-sidebar * {
 #DateSpan::before,
 .message::before,
 .profile-menu-group::before,
-.quick-menu::before {
+.quick-menu::before,
+.logout-btn::before {
     z-index: -1;
     background: radial-gradient(70px circle at var(--mx, -200px) var(--my, -200px), rgba(143, 233, 207, 0.12), rgba(143, 233, 207, 0) 70%);
 }
@@ -404,7 +408,8 @@ body.is-resizing-sidebar * {
 #DateSpan::after,
 .message::after,
 .profile-menu-group::after,
-.quick-menu::after {
+.quick-menu::after,
+.logout-btn::after {
     /* сдвиг на толщину рамки, чтобы блик лёг ровно на неё */
     inset: -1px;
     padding: 1px;
