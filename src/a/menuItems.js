@@ -9,7 +9,6 @@ import LogoutConfirm from './LogoutConfirm';
 export const menuItems = [
     {
         title: "Account",
-        subtitle: "Name, photo and username",
         icon: <AccountCircleIcon fontSize="large" />,
         handler: (event, setOpenUserMenu, openUserMenu) => {
             setOpenUserMenu(false);
@@ -28,7 +27,6 @@ export const menuItems = [
     },
     {
         title: "Notifications",
-        subtitle: "Sounds and alerts",
         icon: <NotificationsIcon fontSize="large" />,
         handler: (event, setOpenUserMenu, openUserMenu) => {
             setOpenUserMenu(false);
@@ -47,7 +45,6 @@ export const menuItems = [
     },
     {
         title: "Devices",
-        subtitle: "Active sessions",
         icon: <DevicesIcon fontSize="large" />,
         component: (props) => <DevicesMenu {...props}/>,
     },

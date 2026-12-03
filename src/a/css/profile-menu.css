@@ -111,6 +111,12 @@
     font-size: 1.35rem;
 }
 
+.settings-profile .settings-greeting {
+    /* длинное имя переносится, а не обрезается многоточием */
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
 .settings-profile .profile-menu-username {
     max-width: 100%;
 }

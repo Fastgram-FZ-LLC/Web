@@ -18,9 +18,24 @@
     backdrop-filter: blur(14px) saturate(170%);
     box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.35),
-        inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+    position: relative;
+}
+
+/* Тень и мягкое затемнение вокруг окна — отдельным слоем под стеклом:
+   так их можно анимировать, не трогая сам стеклянный блок. */
+.quick-menu-drop {
+    position: relative;
+}
+
+.quick-menu-drop::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 18px;
+    pointer-events: none;
+    box-shadow:
         0 8px 24px rgba(0, 0, 0, 0.3),
-        /* мягкое затемнение вокруг окна, чтобы оно отделялось от фона */
         0 0 60px 24px rgba(0, 0, 0, 0.32);
 }
 
@@ -63,3 +78,91 @@
     background: rgba(255, 255, 255, 0.18);
 }
 
+
+/* --- Появление «каплей» ---
+   Само стекло (блок с backdrop-filter) НЕ масштабируем: при scale-анимации
+   браузер каждый кадр заново считает размытие по краям, и верх окна мерцал.
+   Вместо этого стекло стоит на месте, а капля «вытекает» из кнопки через
+   clip-path: сначала узкой каплей вниз, потом растекается вширь и чуть
+   покачивается. Тень под ним только проявляется, когда капля растеклась. */
+.quick-menu-drop.is-in .quick-menu {
+    animation: fg-drop-clip-in 900ms cubic-bezier(0.33, 0, 0.25, 1) backwards;
+}
+
+.quick-menu-drop.is-out .quick-menu {
+    animation: fg-drop-clip-out 380ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
+}
+
+.quick-menu-drop.is-in::before {
+    animation: fg-drop-shadow-in 900ms cubic-bezier(0.33, 0, 0.25, 1) backwards;
+}
+
+.quick-menu-drop.is-out::before {
+    animation: fg-drop-shadow-out 380ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
+}
+
+/* пункты проявляются, когда капля уже растеклась */
+.quick-menu-drop.is-in .quick-menu-item,
+.quick-menu-drop.is-in .quick-menu-sep {
+    animation: fg-drop-content 360ms ease-out backwards;
+    animation-delay: 300ms;
+}
+
+.quick-menu-drop.is-in .quick-menu-item:nth-of-type(2) {
+    animation-delay: 360ms;
+}
+
+.quick-menu-drop.is-in .quick-menu-sep,
+.quick-menu-drop.is-in .quick-menu-item:nth-of-type(3) {
+    animation-delay: 420ms;
+}
+
+@keyframes fg-drop-clip-in {
+    0%   { clip-path: inset(0% 84% 84% 0% round 22px); }
+    14%  { clip-path: inset(0% 74% 66% 0% round 26px); }   /* набухает у кнопки */
+    32%  { clip-path: inset(0% 46% 0% 0% round 30px); }    /* тянется вниз узкой каплей */
+    50%  { clip-path: inset(0% 0% 3% 0% round 20px); }     /* растекается вширь */
+    68%  { clip-path: inset(0% 1.5% 0% 0% round 18px); }
+    84%  { clip-path: inset(0% 0% 0.6% 0% round 18px); }
+    100% { clip-path: inset(0% 0% 0% 0% round 18px); }
+}
+
+@keyframes fg-drop-clip-out {
+    0%   { clip-path: inset(0% 0% 0% 0% round 18px); }
+    35%  { clip-path: inset(0% 0% 4% 0% round 20px); }     /* сжимается перед втягиванием */
+    100% { clip-path: inset(0% 86% 86% 0% round 22px); }
+}
+
+/* Тень — прямоугольник, поэтому пока капля формируется, её не видно:
+   она плавно проявляется, только когда стекло уже растеклось до своей формы,
+   а при закрытии исчезает первой. */
+@keyframes fg-drop-shadow-in {
+    0%, 45% { opacity: 0; }
+    85%     { opacity: 1; }
+    100%    { opacity: 1; }
+}
+
+@keyframes fg-drop-shadow-out {
+    0%   { opacity: 1; }
+    30%  { opacity: 0; }
+    100% { opacity: 0; }
+}
+
+@keyframes fg-drop-content {
+    from { opacity: 0; transform: translateY(-4px); }
+    to   { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .quick-menu-drop.is-in .quick-menu,
+    .quick-menu-drop.is-in::before,
+    .quick-menu-drop.is-in .quick-menu-item,
+    .quick-menu-drop.is-in .quick-menu-sep {
+        animation: fg-drop-content 150ms ease-out backwards;
+        animation-delay: 0ms;
+    }
+
+    .quick-menu-drop.is-out .quick-menu {
+        animation: fg-drop-clip-out 150ms ease-in forwards;
+    }
+}

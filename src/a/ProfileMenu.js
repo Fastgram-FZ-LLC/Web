@@ -45,7 +45,8 @@ export default function ProfileMenu({ greeting, account, openUserMenu, setOpenUs
         if (scrollRef.current) scrollRef.current.scrollTop = 0;
     }, [viewKey]);
     const close = () => setOpenUserMenu(false);
-    const fullName = [account?.first_name, account?.last_name].filter(Boolean).join(" ");
+    // Обращаемся по имени: «Good afternoon, Nick».
+    const callName = account?.first_name || account?.username || "";
     const username = account?.username ? `@${account.username}` : "";
 
     // Версия клиента (её же получает сервер как device_model) и тип веб-клиента (/a).
@@ -93,7 +94,6 @@ export default function ProfileMenu({ greeting, account, openUserMenu, setOpenUs
             <span className="profile-menu-item-icon">{menuItem.icon}</span>
             <span className="profile-menu-item-text">
                 <span className="profile-menu-item-label">{menuItem.title}</span>
-                {menuItem.subtitle && <span className="profile-menu-item-sub">{menuItem.subtitle}</span>}
             </span>
             {menuItem.component && !menuItem.danger && <ChevronRightIcon className="profile-menu-item-chevron"/>}
         </button>
@@ -150,8 +150,9 @@ export default function ProfileMenu({ greeting, account, openUserMenu, setOpenUs
                                     <img className="profile-menu-avatar" src={avatarSrc(account)} alt=""/>
                                     <span className="profile-menu-online" aria-hidden="true"/>
                                 </span>
-                                <span className="profile-menu-greeting">{greeting}</span>
-                                <span className="profile-menu-name">{fullName || "User"}</span>
+                                <span className="profile-menu-name settings-greeting">
+                                    {callName ? `${greeting}, ${callName}` : greeting}
+                                </span>
                                 {username && <span className="profile-menu-username">{username}</span>}
                             </div>
                             <nav className="profile-menu-body">
