@@ -1,6 +1,5 @@
 import "./css/main-container.css";
 import {useState, useEffect, useRef, useMemo} from "react";
-import {Rnd} from "react-rnd";
 import MenuIcon from "@mui/icons-material/Menu";
 import IconButton from "@mui/material/IconButton";
 import SearchIcon from "@mui/icons-material/Search";
@@ -44,6 +43,42 @@ export function ChatsNotFound() {
     );
 }
 
+// Ширина сайдбара: тянется мышью за правую границу, запоминается между запусками.
+const SIDEBAR_WIDTH_KEY = "fg-sidebar-width";
+
+// Компактный режим: если сузить сайдбар ниже порога, он схлопывается
+// до колонки аватарок (без имён и сообщений), как в Telegram.
+const SIDEBAR_COMPACT_WIDTH = 84;
+const SIDEBAR_COMPACT_THRESHOLD = 200;
+
+function getSidebarMinWidth() {
+    return Math.min(Math.max(260, window.innerWidth * 0.2), window.innerWidth * 0.5);
+}
+
+function getSidebarMaxWidth() {
+    return window.innerWidth * 0.5;
+}
+
+function isCompactSidebarWidth(width) {
+    return width < SIDEBAR_COMPACT_THRESHOLD;
+}
+
+// Узкая ширина «прилипает» к компактной, обычная — в пределах min…max.
+function clampSidebarWidth(width) {
+    if (isCompactSidebarWidth(width)) return SIDEBAR_COMPACT_WIDTH;
+    return Math.min(Math.max(width, getSidebarMinWidth()), getSidebarMaxWidth());
+}
+
+function getInitialSidebarWidth() {
+    let saved = NaN;
+    try {
+        saved = parseFloat(localStorage.getItem(SIDEBAR_WIDTH_KEY));
+    } catch (e) {
+        // нет доступа к localStorage — берём ширину по умолчанию
+    }
+    return clampSidebarWidth(Number.isFinite(saved) ? saved : window.innerWidth * 0.3);
+}
+
 export default function MainContainer({setPage}) {
     const [openUserMenu, setOpenUserMenu] = useState(false);
     const myAccount = useMemo(() => {
@@ -73,10 +108,89 @@ export default function MainContainer({setPage}) {
     const [currChatMessages, setCurrChatMessages] = useState([]);
     const [userChats, setUserChats] = useState([]);
     const [GeneralChatId, setGeneralChatId] = useState(null);
-    const [size, setSize] = useState({
-        width: window.innerWidth * 0.3,
+    const [size, setSize] = useState(() => ({
+        width: getInitialSidebarWidth(),
         height: window.innerHeight,
-    });
+    }));
+    const [isSidebarResizing, setIsSidebarResizing] = useState(false);
+    const [isSidebarSnapping, setIsSidebarSnapping] = useState(false);
+    const [compactSearchHintOpen, setCompactSearchHintOpen] = useState(false);
+    const snapTimerRef = useRef(null);
+    const hintTimerRef = useRef(null);
+    const isSidebarCompact = window.innerWidth > 768 && isCompactSidebarWidth(size.width);
+
+    // Переход между обычным и компактным режимом — короткая анимация ширины.
+    const snapSidebarTo = (width) => {
+        setIsSidebarSnapping(true);
+        clearTimeout(snapTimerRef.current);
+        snapTimerRef.current = setTimeout(() => setIsSidebarSnapping(false), 220);
+        setSize({width, height: window.innerHeight});
+    };
+
+    // Тянем правую границу сайдбара. Как только ширина перешла порог,
+    // сайдбар сам «защёлкивается»: в компактный режим (колонка аватарок)
+    // или обратно в обычный — не дожидаясь, пока отпустят мышь.
+    const handleSidebarResizeStart = (event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        const handle = event.currentTarget;
+        handle.setPointerCapture?.(event.pointerId);
+        setIsSidebarResizing(true);
+        document.body.classList.add("is-resizing-sidebar");
+
+        let currentWidth = size.width;
+
+        const onMove = (e) => {
+            const pointerX = e.clientX;
+            const wasCompact = isCompactSidebarWidth(currentWidth);
+            const willBeCompact = pointerX < SIDEBAR_COMPACT_THRESHOLD;
+            const next = willBeCompact
+                ? SIDEBAR_COMPACT_WIDTH
+                : Math.min(Math.max(pointerX, getSidebarMinWidth()), getSidebarMaxWidth());
+            if (next === currentWidth) return;
+            currentWidth = next;
+            if (wasCompact !== willBeCompact) {
+                snapSidebarTo(next);
+            } else {
+                setSize({width: next, height: window.innerHeight});
+            }
+        };
+
+        const onUp = () => {
+            handle.removeEventListener("pointermove", onMove);
+            handle.removeEventListener("pointerup", onUp);
+            handle.removeEventListener("pointercancel", onUp);
+            setIsSidebarResizing(false);
+            document.body.classList.remove("is-resizing-sidebar");
+            try {
+                localStorage.setItem(SIDEBAR_WIDTH_KEY, String(currentWidth));
+            } catch (err) {
+                // без localStorage просто не запоминаем ширину
+            }
+        };
+
+        handle.addEventListener("pointermove", onMove);
+        handle.addEventListener("pointerup", onUp);
+        handle.addEventListener("pointercancel", onUp);
+    };
+
+    // В компактном режиме поиска нет совсем (даже лупы). При переходе в него
+    // по центру экрана на пару секунд всплывает подсказка, как вернуть поиск.
+    const wasCompactRef = useRef(isSidebarCompact);
+    useEffect(() => {
+        if (isSidebarCompact && !wasCompactRef.current) {
+            setCompactSearchHintOpen(true);
+            clearTimeout(hintTimerRef.current);
+            hintTimerRef.current = setTimeout(() => setCompactSearchHintOpen(false), 3500);
+        }
+        if (!isSidebarCompact) setCompactSearchHintOpen(false);
+        wasCompactRef.current = isSidebarCompact;
+    }, [isSidebarCompact]);
+
+    useEffect(() => () => {
+        clearTimeout(snapTimerRef.current);
+        clearTimeout(hintTimerRef.current);
+    }, []);
     const [userMessages, setUserMessages] = useState([]);
     const searchRequestId = useRef(0);
     let lastMessageDate = null;
@@ -85,10 +199,11 @@ export default function MainContainer({setPage}) {
     // Resize sidebar
     useEffect(() => {
         const onResize = () => {
-            setSize({
-                width: window.innerWidth * 0.3,
+            // Сохраняем ширину, выбранную пользователем, только подгоняем под новые границы окна.
+            setSize((prev) => ({
+                width: clampSidebarWidth(prev.width),
                 height: window.innerHeight,
-            });
+            }));
             if (window.innerWidth > 768) {
                 setShowSidebar(true);
             }
@@ -507,20 +622,31 @@ export default function MainContainer({setPage}) {
 
     return (
         <div id="main-container">
+            <div
+                className={`compact-search-hint${compactSearchHintOpen ? " is-visible" : ""}`}
+                role="status"
+                aria-live="polite"
+            >
+                Widen the sidebar to use search
+            </div>
             {(showSidebar || window.innerWidth > 768) && (
-                <Rnd
-                    minWidth={window.innerWidth * 0.3}
-                    maxWidth={window.innerWidth * 0.4}
-                    size={{width: size.width, height: size.height}}
-                    onResizeStop={(e, dir, ref) => {
-                        setSize({width: ref.offsetWidth, height: ref.offsetHeight});
+                <div
+                    className="sidebar-wrapper"
+                    style={{
+                        position: "absolute",
+                        top: 0,
+                        left: 0,
+                        width: size.width,
+                        height: "100vh",
+                        // Плавно только при «защёлкивании» в компактный режим и обратно;
+                        // обычное перетаскивание идёт за мышью без задержки.
+                        transition: isSidebarSnapping ? "width 0.2s ease" : "none",
                     }}
-                    enableResizing={false}
-                    disableDragging
-                    style={{backgroundColor: "transparent"}}
-                    className="sidebar-rnd"
                 >
-                    <div id="LeftSideBar">
+                    <div
+                        id="LeftSideBar"
+                        className={isSidebarCompact ? "is-compact" : undefined}
+                    >
                         <div id="LeftSideBarHead">
                             <ProfileMenu
                                 title={`Good ${getTimeOfDay()}, ${usr_name}!`}
@@ -534,6 +660,9 @@ export default function MainContainer({setPage}) {
                                 placeholder="Search chats or users"
                                 variant="standard"
                                 id="ChatSearch"
+                                // id уходит на сам <input>; обёртке поля даём класс,
+                                // чтобы она растягивалась вместе с сайдбаром.
+                                className="chat-search"
                                 value={search}
                                 autoComplete="off"
                                 sx={{
@@ -589,7 +718,7 @@ export default function MainContainer({setPage}) {
                                 userChats.length > 0 ? (
                                         userChats.map((chat) => (
                                             <div id="parent-chatlist-item-container" key={chat.user_id}>
-                                                <div className="search-result-item" style={selectedChat === chat.user_id ? {
+                                                <div className={`search-result-item${selectedChat === chat.user_id ? " is-selected" : ""}`} style={selectedChat === chat.user_id ? {
                                                     backgroundColor: "grey",
                                                     cursor: "pointer",
                                                     width: "100%",
@@ -625,19 +754,24 @@ export default function MainContainer({setPage}) {
                                                                  value: chat
                                                              });
                                                          }}>
-                                                    <div style={{
+                                                    <div className="chat-item-row" title={chat.name} style={{
                                                         display: "flex",
                                                         alignItems: "center",
                                                         gap: "15px",
                                                         width: "100%",
                                                         flexDirection: "row"
                                                     }}>
-                                                        <img
-                                                            src={avatarSrc(chat)}
-                                                            alt="UserPhoto"
-                                                            className="user-avatar"
-                                                        />
-                                                        <div style={{width: "100%"}}>
+                                                        <div className="chat-item-avatar">
+                                                            <img
+                                                                src={avatarSrc(chat)}
+                                                                alt="UserPhoto"
+                                                                className="user-avatar"
+                                                            />
+                                                            {/* В компактном режиме текста нет — непрочитанное
+                                                                показываем точкой на аватарке. */}
+                                                            {isChatInUnread(chat.chat_id) && <span className="chat-item-unread-dot"/>}
+                                                        </div>
+                                                        <div className="chat-item-text" style={{width: "100%", minWidth: 0}}>
                                                             <h2 style={{margin: 0, fontSize: "1.2rem", color: "#ffffff"}}>
                                                                 {chat.name} {chat['is_verified'] &&
                                                                 <img src="/verified.png" alt="Verified" id="VerifiedIcon"/>}
@@ -661,7 +795,16 @@ export default function MainContainer({setPage}) {
                             )}
                         </div>
                     </div>
-                </Rnd>
+                    {window.innerWidth > 768 && (
+                        <div
+                            className={`sidebar-resize-handle${isSidebarResizing ? " is-active" : ""}`}
+                            onPointerDown={handleSidebarResizeStart}
+                            role="separator"
+                            aria-orientation="vertical"
+                            aria-label="Resize sidebar"
+                        />
+                    )}
+                </div>
             )}
 
             <div
@@ -670,6 +813,7 @@ export default function MainContainer({setPage}) {
                 style={{
                     marginLeft: window.innerWidth > 768 && showSidebar ? size.width : 0,
                     width: window.innerWidth > 768 ? `calc(100vw - ${size.width}px)` : "100vw",
+                    transition: isSidebarSnapping ? "margin-left 0.2s ease, width 0.2s ease" : "none",
                 }}
             >
                 {selectedChat && window.location.hash === "#" + selectedChat && (
