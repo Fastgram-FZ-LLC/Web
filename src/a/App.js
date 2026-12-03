@@ -119,6 +119,11 @@ export default function App_a() {
     }, [status])
 
 
+    // Подложка страницы (html) — в цвет текущего фона, см. public/index.html.
+    useEffect(() => {
+        document.documentElement.classList.toggle("fg-main-bg", page !== "auth")
+    }, [page])
+
     let content = null
 
     if (page === "loading") {
@@ -138,10 +143,13 @@ export default function App_a() {
     // Оба фона смонтированы всегда и не пересоздаются при смене экрана —
     // меняется только класс активности, поэтому они плавно перетекают
     // друг в друга, а не мигают при перезагрузке/входе/выходе.
+    // Синий фон — только у экрана входа. Загрузка (она бывает лишь при
+    // сохранённой сессии) уже идёт на фоне чатов: синий → зелёный не мигает.
+    const isAuthScreen = page === "auth"
     return (
         <>
-            <AuthBackground active={page !== "main"}/>
-            <PatternBackground active={page === "main"}/>
+            <AuthBackground active={isAuthScreen}/>
+            <PatternBackground active={!isAuthScreen}/>
             {content}
         </>
     )

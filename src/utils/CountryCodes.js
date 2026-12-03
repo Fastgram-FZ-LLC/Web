@@ -1,6 +1,9 @@
 export const countryCodes = [
     { code: '+1', country: 'United States/Canada', iso: 'US' }, // здесь по стандарту US для США, CA для Канады - можно уточнить
-    { code: '+7', country: 'Russia/Kazakhstan', iso: 'RU' },   // RU - Россия (Казахстан - KZ)
+    // Россия и Казахстан делят код +7 — различаем по следующей цифре:
+    // Казахстан — +76/+77, Россия — +73/+74/+78/+79.
+    { code: '+7', country: 'Russia', iso: 'RU', detect: ['+73', '+74', '+78', '+79'] },
+    { code: '+7', country: 'Kazakhstan', iso: 'KZ', detect: ['+76', '+77'] },
     { code: '+50', country: 'Fastgram Virtual Numbers', iso: 'FV'},
     { code: '+20', country: 'Egypt', iso: 'EG' },
     { code: '+27', country: 'South Africa', iso: 'ZA' },

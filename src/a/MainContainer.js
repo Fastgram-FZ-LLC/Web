@@ -58,6 +58,13 @@ export default function MainContainer({setPage}) {
     const [searchData, setSearchData] = useState(null);
     const [searchIsLoading, setSearchIsLoading] = useState(false);
     const [selectedChat, setSelectedChat] = useState(null);
+    const isChatOpen = Boolean(selectedChat && window.location.hash === "#" + selectedChat);
+
+    // Узор-«обои» показываем только внутри открытого чата (см. pattern-background.css).
+    useEffect(() => {
+        document.documentElement.classList.toggle("fg-chat-open", isChatOpen);
+    }, [isChatOpen]);
+    useEffect(() => () => document.documentElement.classList.remove("fg-chat-open"), []);
     const [showSidebar, setShowSidebar] = useState(true);
     const navigate = useNavigate();
     const [currChatProfile, setCurrChatProfile] = useState(null);

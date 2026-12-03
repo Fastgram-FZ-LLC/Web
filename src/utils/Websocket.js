@@ -245,6 +245,11 @@ export async function sendWS(data) {
     }
 }
 
+// Есть ли сейчас кто-то, кто ждёт сообщение этого типа.
+export function hasWSListener(type) {
+    return Boolean(listeners[type] && listeners[type].length > 0);
+}
+
 export function subscribeWS(type, callback) {
     if (!listeners[type]) {
         listeners[type] = [];

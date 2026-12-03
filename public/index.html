@@ -59,8 +59,25 @@
         background-attachment: fixed;
         color-scheme: dark;
       }
+      /* Пользователь уже вошёл — сразу фон экрана чатов (как у PatternBackground,
+         без «дудлов»), чтобы при загрузке не было синего экрана входа и
+         перехода синий → зелёный. Класс ставит скрипт ниже и App. */
+      html.fg-main-bg {
+        background-color: #082a24;
+        background-image:
+          radial-gradient(140% 110% at 82% 2%, rgba(58, 132, 108, 0.30) 0%, rgba(58, 132, 108, 0) 55%),
+          radial-gradient(110% 100% at 8% 100%, rgba(0, 8, 6, 0.45) 0%, rgba(0, 8, 6, 0) 60%),
+          linear-gradient(155deg, #123c33 0%, #0b2c26 48%, #061d19 100%);
+      }
       body { margin: 0; }
     </style>
+    <script>
+      try {
+        if (localStorage.getItem("DC1-USR-ACC") && localStorage.getItem("DC1-DEVICE-TOKEN")) {
+          document.documentElement.classList.add("fg-main-bg");
+        }
+      } catch (e) {}
+    </script>
   </head>
   <body>
   <noscript><div style="margin-top: 10%; text-align: center; user-select: none; pointer-events: none; font-family: monospace; font-size: 15px;"><img alt="Stop sign" src="%PUBLIC_URL%/stop-sign.gif"><h1>JavaScript must be enabled in your browser to use Fastgram Web.</h1></div></noscript>

@@ -36,4 +36,14 @@
     width: 100%;
     height: 100%;
     color: rgb(196, 236, 214);
+
+    /* «Дудлы» видны только в открытом чате (класс fg-chat-open на <html>
+       ставит MainContainer). На загрузке и на «Select a chat…» — просто
+       спокойный градиент. */
+    opacity: 0;
+    transition: opacity 0.5s ease;
+}
+
+html.fg-chat-open .fg-pattern-svg {
+    opacity: 1;
 }

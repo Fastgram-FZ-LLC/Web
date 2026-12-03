@@ -18,7 +18,11 @@
     /*max-width: 400px;*/
     border-right: 2px solid white;
     /* Сайдбар — сплошной, чтобы «обои» чата не просвечивали сквозь список. */
-    background-color: #0b2b25;
+    /* Тот же зелёный оттенок, что у фона справа (#123c33 → #061d19),
+       только на ступень темнее: панели сочетаются, но сайдбар читается
+       как отдельная панель навигации. */
+    background-color: #08211c;
+    background-image: linear-gradient(180deg, #0b2a24 0%, #08211c 55%, #051713 100%);
 }
 
 /* Шапка сайдбара */
@@ -230,7 +234,8 @@
         height: 100vh;
         width: 100vw;
         z-index: 1000;
-        background-color: #0b2b25;
+        background-color: #08211c;
+        background-image: linear-gradient(180deg, #0b2a24 0%, #08211c 55%, #051713 100%);
         border-right: none;
         border-bottom: 2px solid white;
         overflow-y: auto;

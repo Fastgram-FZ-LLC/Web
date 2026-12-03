@@ -67,6 +67,13 @@ function finishAuthentication(user) {
     document.location.reload();
 }
 
+// Короткий код ошибки сервера для кнопки: «#SPAM_WAIT_300» → «SPAM_WAIT_300»
+// (вместо длинного текста «Too many login attempts. Please, try again in…»).
+function serverErrorCode(payload, fallback) {
+    const code = String(payload?.err_code || "").replace(/^#/, "").trim();
+    return code || fallback;
+}
+
 export function isValidName(name) {
     const NAME_REGEX = /^[\p{L}\p{M}]['\-.\s\p{L}\p{M}]{1,29}$/u;
 
@@ -82,6 +89,16 @@ export function isValidName(name) {
 export function validateEmail(email) {
     const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     return re.test(email);
+}
+
+// Определяет страну по началу ввода. Если у страны задан detect (строка или
+// список префиксов) — только по нему: так +38 (Украина) не перехватывает
+// +381 (Сербия), а общий +7 делится на Россию и Казахстан.
+function matchesCountryPrefix({code, detect}, value) {
+    if (detect) {
+        return (Array.isArray(detect) ? detect : [detect]).some((p) => value.startsWith(p));
+    }
+    return value.startsWith(code);
 }
 
 // 0681111111 → «068 111 11 11», по мере ввода. Если ведущий 0 не набрали
@@ -120,18 +137,16 @@ export const handlePhoneChange = (
 
     // Если страна не выбрана — ищем по коду
     if (countryCode === "Select Country") {
-        foundCountry = countryCodes.find(({code, detect}) => value.startsWith(detect || code));
+        foundCountry = countryCodes.find((c) => matchesCountryPrefix(c, value));
         if (foundCountry) {
-            setCountryCode(foundCountry.code);
+            setCountryCode(foundCountry.iso);
             setCountryData(foundCountry);
             value = value.slice(foundCountry.code.length);
         }
     } else {
         // Страна выбрана вручную
         if (!countryData) {
-            foundCountry = countryCodes.find(
-                ({code, country}) => countryCode === code || countryCode.startsWith(country)
-            );
+            foundCountry = countryCodes.find(({iso}) => iso === countryCode);
             if (foundCountry) {
                 setCountryData(foundCountry);
                 countryData = foundCountry;
@@ -212,16 +227,15 @@ export async function handleSubmitLogin({
                                             setVerificationCodeMaxLen,
                                             countryCode,
                                             setCountryData,
-                                            countryCodes
+                                            countryCodes,
+                                            blockedCountries
                                         }) {
     if (event && event.preventDefault) event.preventDefault();
 
     let C_DATA = undefined;
     if (!countryData) {
         if (countryCode !== "Select Country") {
-            // Сначала точное совпадение: иначе «+381» (Сербия) нашлось бы как «+38» (Украина).
-            let foundCountry = countryCodes.find(({code}) => code === countryCode)
-                || countryCodes.find(({code}) => countryCode.startsWith(code));
+            let foundCountry = countryCodes.find(({iso}) => iso === countryCode);
             setCountryData(foundCountry);
             C_DATA = foundCountry;
         } else {
@@ -238,6 +252,12 @@ export async function handleSubmitLogin({
     const targetCountry = C_DATA || countryData;
     if (!targetCountry) {
         setLoginSubmitValue("UNKNOWN_COUNTRY");
+        return;
+    }
+    // Страна заблокирована на сервере — не отправляем запрос вовсе.
+    // (Сервер всё равно проверяет сам и ответит COUNTRY_BLOCKED.)
+    if (blockedCountries && blockedCountries.has(String(targetCountry['iso']).toUpperCase())) {
+        setLoginSubmitValue("COUNTRY_BANNED");
         return;
     }
     if (targetCountry['iso'] !== 'FV' && !checkNumberValidity(targetCountry['code'] + phoneNumber, targetCountry['country'])) {
@@ -272,7 +292,7 @@ export async function handleSubmitLogin({
         endRequest("server_auth");
         if (!payload['is_ok']) {
             console.error(payload);
-            setLoginSubmitValue(payload['error'] || "UNKNOWN_ERROR");
+            setLoginSubmitValue(serverErrorCode(payload, "UNKNOWN_ERROR"));
             return;
         }
 
@@ -290,7 +310,7 @@ export async function handleSubmitLogin({
     subscribeWS("auth", async (payload) => {
         if (!payload['is_ok']) {
             console.error(payload);
-            setLoginSubmitValue(payload['error'] || "UNKNOWN_ERROR");
+            setLoginSubmitValue(serverErrorCode(payload, "UNKNOWN_ERROR"));
             return;
         }
 
@@ -323,52 +343,52 @@ export async function handleSubmitVerifyCode({
     // защита от второго клика: код одноразовый, повторная отправка сделает его «неверным»
     if (!tryBeginRequest("auth2")) return;
 
-    resetWSChannel("auth2");
     setLoginSubmitValue("PLEASE WAIT...");
 
+    // requestWS — с таймаутом: раньше, если ответ не приходил (старый сервер
+    // слал ошибку неверного кода с type "null"), кнопка навсегда оставалась
+    // «PLEASE WAIT...», а повторная отправка была заблокирована.
+    let payload;
     try {
-        await sendWS({
+        payload = await requestWS("auth2", {
             type: "auth2",
             code: VerificationCode,
             token: localStorage.getItem("DC1-DEVICE-TOKEN")
         });
     } catch (e) {
         console.error(e);
-        endRequest("auth2");
         setLoginSubmitValue("CONNECTION_ERROR");
+        return;
+    } finally {
+        endRequest("auth2");
+    }
+
+    if (!payload['is_ok']) {
+        console.error(payload);
+        setLoginSubmitValue(serverErrorCode(payload, "CODE_IS_INVALID"));
         return;
     }
 
-    subscribeWS("auth2", async (payload) => {
-        endRequest("auth2");
-
-        if (!payload['is_ok']) {
-            console.error(payload);
-            setLoginSubmitValue(payload['error'] || "CODE_IS_INVALID");
-            return;
-        }
-
-        const authMode = localStorage.getItem("DC1-AUTH-MODE");
-        if (authMode === "login") {
-            finishAuthentication(payload['user']);
-            return;
-        }
-
-        if (authMode !== "registration") {
-            setLoginSubmitValue("CONFIG_MISMATCH");
-            return;
-        }
-
-        if (payload['data_needed']) {
-            setLoginSubmitValue("SUBMIT");
-            setEnterProfileData(true);
-            setIsEmailRequiredByCfg(!!payload['email_required']);
-            return;
-        }
-
-        // данные уже есть — регистрация завершена, сразу входим
+    const authMode = localStorage.getItem("DC1-AUTH-MODE");
+    if (authMode === "login") {
         finishAuthentication(payload['user']);
-    });
+        return;
+    }
+
+    if (authMode !== "registration") {
+        setLoginSubmitValue("CONFIG_MISMATCH");
+        return;
+    }
+
+    if (payload['data_needed']) {
+        setLoginSubmitValue("SUBMIT");
+        setEnterProfileData(true);
+        setIsEmailRequiredByCfg(!!payload['email_required']);
+        return;
+    }
+
+    // данные уже есть — регистрация завершена, сразу входим
+    finishAuthentication(payload['user']);
 }
 
 
@@ -410,7 +430,7 @@ export async function handleSubmitProfileData({
 
         if (!profileResponse['is_ok']) {
             console.error(profileResponse);
-            setLoginSubmitValue(profileResponse['error'] || "UNKNOWN_ERROR");
+            setLoginSubmitValue(serverErrorCode(profileResponse, "UNKNOWN_ERROR"));
             return;
         }
 
@@ -432,7 +452,7 @@ export async function handleSubmitProfileData({
 
         if (!emailResponse['is_ok']) {
             console.error(emailResponse);
-            setLoginSubmitValue(emailResponse['error'] || "UNKNOWN_ERROR");
+            setLoginSubmitValue(serverErrorCode(emailResponse, "UNKNOWN_ERROR"));
             return;
         }
 
@@ -484,8 +504,11 @@ export async function handleSubmitVerifyEmailCode({
 
         if (!response['is_ok']) {
             console.error(response);
-            setLoginSubmitValue(response['error'] || "CODE_IS_INVALID");
-            setRegEmailCodeErr(response['error'] || "CODE_IS_INVALID");
+            const errCode = serverErrorCode(response, "CODE_IS_INVALID");
+            setLoginSubmitValue(errCode);
+            // Над полем — только ошибки самого кода (неверный, просрочен, пустой).
+            // Ограничение частоты (SPAM_WAIT_…) и прочее — не про поле, только на кнопке.
+            setRegEmailCodeErr(/^SPAM_WAIT_/.test(errCode) ? undefined : errCode);
             return;
         }
 

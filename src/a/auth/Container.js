@@ -16,7 +16,7 @@ import {
     handleSubmitVerifyEmailCode
 } from "./workers";
 import {encrypt, loadKey, decrypt} from '../FGProto';
-import {subscribeWS} from "../../utils/Websocket";
+import {sendWS, subscribeWS, hasWSListener, pushMessage} from "../../utils/Websocket";
 import Swal from 'sweetalert2';
 
 export const BANNED_EMOJIS = [
@@ -29,9 +29,30 @@ export const BANNED_EMOJIS = [
 ];
 
 
+// Ошибки проверки кода, которые старый fastcore присылает без типа запроса.
+const CODE_ERRORS = new Set(["#INVALID_CODE", "#CODE_EXPIRED", "#AUTH_CODE_EMPTY"]);
+
+// Нейтральные состояния кнопки; всё остальное — код ошибки.
+const SUBMIT_NEUTRAL_STATES = new Set(["SUBMIT", "PLEASE WAIT...", "SENDING_EMAIL..."]);
+
+function isSubmitError(value) {
+    return !SUBMIT_NEUTRAL_STATES.has(value);
+}
+
 export default function AuthContainer(props) {
     const FastgramLogo = useRef(null);
-    const [loginSubmitValue, setLoginSubmitValue] = useState("SUBMIT");
+    const [loginSubmitValue, setLoginSubmitValueRaw] = useState("SUBMIT");
+    // Счётчик ошибок: растёт при каждой установке кода ошибки — даже такого же,
+    // как уже показан, — чтобы кнопка покачивалась на каждую неудачную попытку.
+    const [submitErrorTick, setSubmitErrorTick] = useState(0);
+    const setLoginSubmitValue = (value) => {
+        setLoginSubmitValueRaw(value);
+        if (typeof value === "string" && isSubmitError(value)) {
+            setSubmitErrorTick((t) => t + 1);
+        }
+    };
+    // ISO выбранной страны (а не телефонный код: у России и Казахстана он
+    // общий, +7) или "Select Country", пока страна не выбрана.
     const [countryCode, setCountryCode] = useState("Select Country");
     const [phoneNumber, setPhoneNumber] = useState("");
     const [countryData, setCountryData] = useState(undefined);
@@ -52,6 +73,39 @@ export default function AuthContainer(props) {
     const [RegVerifyEmailCodeLength, setRegVerifyEmailCodeLength] = useState(0);
     const [RegEmailCode, setRegEmailCode] = useState("");
     const [RegEmailCodeErr, setRegEmailCodeErr] = useState(undefined);
+    // ISO-коды стран, заблокированных на сервере (BLOCKED_COUNTRIES в fastcore).
+    const [blockedCountries, setBlockedCountries] = useState(() => new Set());
+
+    useEffect(() => {
+        const unsub = subscribeWS("get_blocked_countries", (payload) => {
+            if (payload?.is_ok && Array.isArray(payload.countries)) {
+                setBlockedCountries(new Set(payload.countries.map((c) => String(c).toUpperCase())));
+            }
+        });
+        sendWS({type: "get_blocked_countries"}).catch((e) => console.error(e));
+        return unsub;
+    }, []);
+
+    // Заблокированную страну определили по введённому коду — сразу сообщаем
+    // на кнопке, не дожидаясь отправки.
+    const selectedIso = countryCode !== "Select Country" ? countryCode : undefined;
+    const isSelectedBlocked = Boolean(selectedIso && blockedCountries.has(selectedIso));
+    useEffect(() => {
+        if (isSelectedBlocked) {
+            setLoginSubmitValue("COUNTRY_BANNED");
+        } else {
+            setLoginSubmitValue((prev) => (prev === "COUNTRY_BANNED" ? "SUBMIT" : prev));
+        }
+    }, [isSelectedBlocked]);
+
+    // Пользователь исправляет ввод — убираем код ошибки с кнопки, она плавно
+    // возвращается к обычному цвету. Заблокированную страну не сбрасываем:
+    // пока она выбрана, ошибка остаётся актуальной.
+    useEffect(() => {
+        if (isSelectedBlocked) return;
+        setLoginSubmitValueRaw((prev) => (isSubmitError(prev) ? "SUBMIT" : prev));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [phoneNumber, countryCode, VerificationCode, firstName, lastName, email, RegEmailCode]);
 
     // Ð¿Ñ€Ð¸ Ð¿ÐµÑ€ÐµÑ…Ð¾Ð´Ðµ Ð½Ð° ÑÐ»ÐµÐ´ÑƒÑŽÑ‰Ð¸Ð¹ ÑˆÐ°Ð³ ÑÐ±Ñ€Ð°ÑÑ‹Ð²Ð°ÐµÐ¼ Ñ‚ÐµÐºÑÑ‚ ÐºÐ½Ð¾Ð¿ÐºÐ¸,
     // Ñ‡Ñ‚Ð¾Ð±Ñ‹ ÑÑ‚Ð°Ñ€Ð¾Ðµ ÑÐ¾Ð¾Ð±Ñ‰ÐµÐ½Ð¸Ðµ Ð¾Ð± Ð¾ÑˆÐ¸Ð±ÐºÐµ Ð½Ðµ Ð¾ÑÑ‚Ð°Ð²Ð°Ð»Ð¾ÑÑŒ Ð½Ð° ÑÐºÑ€Ð°Ð½Ðµ
@@ -59,27 +113,51 @@ export default function AuthContainer(props) {
         setLoginSubmitValue("SUBMIT");
     }, [EnterVerifyCode, EnterProfileData, isRegVerifyEmail]);
 
+    // Ошибки без типа запроса (type "null").
     useEffect(() => {
-        const unsubUnkErrors = subscribeWS("null", (payload) => {
-            if (!payload.is_ok) {
+        let unsub = () => {};
+        let active = true;
 
-                Swal.fire({
-                    title: 'Fastgram',
-                    text: payload['error'],
-                    icon: 'error',
-                    showCancelButton: false,
-                    confirmButtonText: 'OK',
-                    allowOutsideClick: false,
-                    allowEscapeKey: false,
-                    allowEnterKey: true,
-                    backdrop: true,
-                }).then((result) => {
-                });
+        const handle = (payload) => {
+            // subscribeWS одноразовый — сразу подписываемся снова, иначе
+            // всплывашка показывалась бы только для первой такой ошибки.
+            if (active) unsub = subscribeWS("null", handle);
 
+            if (payload.is_ok) return;
 
+            // Сервер ещё не знает метода (например, get_blocked_countries на старой
+            // версии fastcore) — это не ошибка пользователя, всплывашку не показываем.
+            if (payload.err_code === "#UNKNOWN_METHOD") return;
+
+            // Старый fastcore присылает «неверный/просроченный код» без типа.
+            // Отдаём ошибку тому шагу, который ждёт ответа, — он покажет её
+            // на кнопке, а не зависнет на «PLEASE WAIT...».
+            if (CODE_ERRORS.has(payload.err_code)) {
+                const waiting = ["auth2", "reg_verify_email"].find(hasWSListener);
+                if (waiting) {
+                    pushMessage({...payload, type: waiting});
+                    return;
+                }
             }
-        });
-        return unsubUnkErrors;
+
+            Swal.fire({
+                title: 'Fastgram',
+                text: payload['error'],
+                icon: 'error',
+                showCancelButton: false,
+                confirmButtonText: 'OK',
+                allowOutsideClick: false,
+                allowEscapeKey: false,
+                allowEnterKey: true,
+                backdrop: true,
+            });
+        };
+
+        unsub = subscribeWS("null", handle);
+        return () => {
+            active = false;
+            unsub();
+        };
     }, []);
 
     const submitBtnRef = useRef(null);
@@ -110,6 +188,7 @@ export default function AuthContainer(props) {
                                 setCountryData={setCountryData}
                                 countryCodes={countryCodes}
                                 countryData={countryData}
+                                blockedCountries={blockedCountries}
                                 VerificationCode={VerificationCode}
                                 verificationEmailAddr={verificationEmailAddr}
                                 VerificationCodeMaxLen={VerificationCodeMaxLen}
@@ -151,6 +230,8 @@ export default function AuthContainer(props) {
 
                 <SubmitBtn
                     buttonRef={submitBtnRef}
+                    submitErrorTick={submitErrorTick}
+                    blockedCountries={blockedCountries}
                     EnterVerifyCode={EnterVerifyCode}
                     loginSubmitValue={loginSubmitValue}
                     countryData={countryData}
@@ -225,7 +306,8 @@ export function AuthForm(
         setLoginSubmitValue,
         setEnterVerifyCode,
         setVerificationEmailAddr,
-        setVerificationCodeMaxLen
+        setVerificationCodeMaxLen,
+        blockedCountries
     }
 ) {
     return (
@@ -256,7 +338,10 @@ export function AuthForm(
                         <CountryList
                             countryCode={countryCode}
                             setCountryCode={setCountryCode}
+                            setCountryData={setCountryData}
+                            setPhoneNumber={setPhoneNumber}
                             phoneInputRef={phoneInputRef}
+                            blockedCountries={blockedCountries}
                         />
                         <PhoneInput
                             phoneNumber={phoneNumber}
@@ -295,6 +380,8 @@ export function AuthForm(
 export function SubmitBtn(
     {
         buttonRef,
+        submitErrorTick,
+        blockedCountries,
         EnterVerifyCode,
         loginSubmitValue,
         countryData,
@@ -327,11 +414,32 @@ export function SubmitBtn(
         setRegEmailCodeErr
     }
 ) {
+    // Покачивание кнопки при каждой ошибке (submitErrorTick растёт на каждую).
+    useEffect(() => {
+        if (!submitErrorTick) return;
+        const btn = buttonRef?.current;
+        if (!btn || typeof btn.animate !== "function") return;
+        if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+        btn.animate(
+            [
+                {transform: "translateX(0)"},
+                {transform: "translateX(-9px)"},
+                {transform: "translateX(8px)"},
+                {transform: "translateX(-6px)"},
+                {transform: "translateX(4px)"},
+                {transform: "translateX(-2px)"},
+                {transform: "translateX(0)"},
+            ],
+            {duration: 450, easing: "ease-out"}
+        );
+    }, [submitErrorTick, buttonRef]);
+
     return (
         <>
             <br/>
             <Button
                 ref={buttonRef}
+                className={isSubmitError(loginSubmitValue) ? "fg-submit-error" : undefined}
                 type="button"
                 size="large"
                 loadingPosition="start"
@@ -356,7 +464,8 @@ export function SubmitBtn(
                             setVerificationCodeMaxLen,
                             countryCode,
                             setCountryData,
-                            countryCodes
+                            countryCodes,
+                            blockedCountries
                         })
                     }
                     : (event) => {
@@ -482,7 +591,10 @@ export function CountryList(
     {
         countryCode,
         setCountryCode,
+        setCountryData,
+        setPhoneNumber,
         phoneInputRef,
+        blockedCountries,
     }
 ) {
     return (
@@ -496,6 +608,12 @@ export function CountryList(
                 value={countryCode}
                 onChange={(event) => {
                     setCountryCode(event.target.value);
+                    // Сразу запоминаем саму страну: по коду её не восстановить
+                    // (+7 — и Россия, и Казахстан).
+                    setCountryData(countryCodes.find((c) => c['iso'] === event.target.value));
+                    // Новая страна — номер набираем заново, иначе старые цифры
+                    // склеиваются с новыми.
+                    setPhoneNumber("");
                     setTimeout(() => {
                         phoneInputRef?.current?.focus();
                     }, 0);
@@ -506,7 +624,7 @@ export function CountryList(
                 // многоточием, код виден всегда; полное — в подсказке.
                 renderValue={(value) => {
                     if (value === "Select Country") return "Select country";
-                    const country = countryCodes.find((c) => c['code'] === value);
+                    const country = countryCodes.find((c) => c['iso'] === value);
                     if (!country) return value;
                     return (
                         <span className="fg-country-value" title={`${country['country']} (${country['code']})`}>
@@ -533,7 +651,9 @@ export function CountryList(
                     Select country
                 </MenuItem>
                 {countryCodes.map((country) => {
-                    return (<MenuItem value={country['code']}>
+                    // Заблокированные на сервере страны видны, но выбрать их нельзя.
+                    const blocked = Boolean(blockedCountries?.has(country['iso']));
+                    return (<MenuItem key={`${country['iso']}-${country['code']}`} value={country['iso']} disabled={blocked}>
                         {country['iso'] !== "FV" ? <span
                             style={{width: 24, height: 16, display: 'inline-block'}}
                             dangerouslySetInnerHTML={{__html: Flags[country['iso']]}}
@@ -541,6 +661,7 @@ export function CountryList(
 
 
                         <span style={{marginLeft: "5%"}}>{country['country']} ({country['code']})</span>
+                        {blocked && <span className="fg-country-blocked">not available</span>}
                     </MenuItem>)
 
                 })}
@@ -574,6 +695,8 @@ export function VerificationCodeInput({
                         'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Tab', 'Ctrl&V', 'Enter'
                     ];
                     if (
+                        // Сочетания (Ctrl/Cmd+A, C, V, X, Z) не трогаем.
+                        !e.ctrlKey && !e.metaKey &&
                         !/[0-9]/.test(e.key) &&      // Ð½Ðµ Ñ†Ð¸Ñ„Ñ€Ð°
                         !allowedKeys.includes(e.key)
                     ) {
@@ -658,6 +781,59 @@ export function PhoneInput({
                         setPhoneNumber("+ ")
                     }
                 }}
+                // Вставка номера. Браузер вставил бы текст как есть: «+ +380…»,
+                // со скобками, дефисами и т. п. Поэтому разбираем сами:
+                //  • «+380 68…» / «00380…» — полный номер: страна определяется
+                //    по коду (даже если до этого была выбрана другая), в поле —
+                //    только национальная часть;
+                //  • только цифры — дописываем их на место выделения/курсора.
+                onPaste={(event) => {
+                    const pasted = event.clipboardData?.getData("text") ?? "";
+                    if (!pasted.trim()) return;
+                    event.preventDefault();
+
+                    const trimmed = pasted.trim();
+                    const digits = trimmed.replace(/\D/g, "");
+                    if (!digits) return;
+
+                    const isInternational = trimmed.startsWith("+") || trimmed.startsWith("00");
+                    const noCountry = countryCode === "Select Country";
+
+                    if (isInternational || noCountry) {
+                        const international = "+" + (trimmed.startsWith("00") ? digits.slice(2) : digits);
+                        // Как будто ввели номер с нуля: страна определится по коду.
+                        handlePhoneChange(
+                            {target: {value: international}},
+                            "Select Country", countryCodes, undefined,
+                            setPhoneNumber, formatPhoneNumber, setCountryCode, setCountryData
+                        );
+                        return;
+                    }
+
+                    // Страна выбрана, вставили национальную часть — встраиваем
+                    // цифры на место выделения.
+                    const input = event.target;
+                    const value = input.value;
+                    const start = input.selectionStart ?? value.length;
+                    const end = input.selectionEnd ?? value.length;
+                    const next = value.slice(0, start) + digits + value.slice(end);
+                    handlePhoneChange(
+                        {target: {value: next}},
+                        countryCode, countryCodes, countryData,
+                        setPhoneNumber, formatPhoneNumber, setCountryCode, setCountryData
+                    );
+                }}
+                // «+ » в начале — служебный префикс, а не часть номера: не даём
+                // поставить перед ним курсор, выделить или скопировать его.
+                onSelect={(event) => {
+                    const input = event.target;
+                    if (!input.value.startsWith("+ ")) return;
+                    const start = input.selectionStart ?? 0;
+                    const end = input.selectionEnd ?? 0;
+                    if (start < 2 || end < 2) {
+                        input.setSelectionRange(Math.max(start, 2), Math.max(end, 2), input.selectionDirection || "none");
+                    }
+                }}
                 onBlur={(event) => {
                     if (event.target.value === "+ " || event.target.value === "+") {
                         setPhoneNumber("")
@@ -668,6 +844,8 @@ export function PhoneInput({
                         'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Tab', 'Ctrl&V', 'Enter'
                     ];
                     if (
+                        // Сочетания (Ctrl/Cmd+A, C, V, X, Z) не трогаем.
+                        !e.ctrlKey && !e.metaKey &&
                         !/[0-9]/.test(e.key) &&      // Ð½Ðµ Ñ†Ð¸Ñ„Ñ€Ð°
                         !allowedKeys.includes(e.key)
                     ) {
@@ -1054,6 +1232,8 @@ export function FinishRegVerifyEmail(
                         'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Tab', 'Ctrl&V', 'Enter'
                     ];
                     if (
+                        // Сочетания (Ctrl/Cmd+A, C, V, X, Z) не трогаем.
+                        !e.ctrlKey && !e.metaKey &&
                         !/[0-9]/.test(e.key) &&      // Ð½Ðµ Ñ†Ð¸Ñ„Ñ€Ð°
                         !allowedKeys.includes(e.key)
                     ) {
