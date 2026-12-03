@@ -4,7 +4,8 @@ import "./css/auth.css"
 
 import ServerError from "../system-pages/ServerError"
 import Loader from "../utils/Loaders"
-import {sendWS, subscribeWS} from "../utils/Websocket"
+import {markSessionReady, sendWS, subscribeWS} from "../utils/Websocket"
+import {clearChatCache, primeChatCache} from "../utils/ChatCache"
 import AuthContainer from "./auth/Container"
 import AuthBackground from "../components/AuthBackground"
 import PatternBackground from "../components/PatternBackground"
@@ -22,6 +23,9 @@ if (hasSavedSession()) {
     loadMainContainer().catch((error) => {
         console.error("Failed to preload chat interface:", error)
     })
+    // пока идёт подключение — уже читаем сохранённые чаты и сообщения,
+    // чтобы экран чатов открылся сразу с ними
+    primeChatCache()
 }
 
 export default function App_a() {
@@ -29,7 +33,9 @@ export default function App_a() {
     const [status, setStatus] = useState("connecting")
     // Не блокируем первый экран ожиданием WebSocket:
     // новому пользователю сразу показываем форму входа.
-    const [page, setPage] = useState(() => (hasSavedSession() ? "loading" : "auth"))
+    // С сохранённой сессией сразу открываем чаты (из кэша), а сессию
+    // подтверждаем в фоне; не подтвердилась — уходим на экран входа.
+    const [page, setPage] = useState(() => (hasSavedSession() ? "main" : "auth"))
     const pageRef = useRef(page)
     pageRef.current = page
 
@@ -38,6 +44,8 @@ export default function App_a() {
     useEffect(() => {
         const onAuthenticated = () => {
             window.__fgAuthHandled = true;
+            // вход принят сервером — можно запрашивать чаты и сообщения
+            markSessionReady();
             setPage("main");
         };
         window.addEventListener("fg:authenticated", onAuthenticated);
@@ -87,14 +95,15 @@ export default function App_a() {
 
                         localStorage.setItem("DC1-DEVICE-TOKEN", payload.new_token)
 
-                        // если это переподключение уже открытого интерфейса,
-                        // даём экрану чатов сигнал перезапросить данные
-                        window.dispatchEvent(new Event("fg:session-resumed"))
+                        // сессия принята (в т.ч. после переподключения) — экран
+                        // чатов по этому сигналу запрашивает свежие данные
+                        markSessionReady()
 
                         setPage("main")
 
                     } else {
 
+                        clearChatCache()
                         setPage("auth")
 
                     }
@@ -102,6 +111,8 @@ export default function App_a() {
                 } else {
 
                     console.error(payload)
+                    // сессия больше не действует — сохранённую переписку не храним
+                    clearChatCache()
                     setPage("auth")
 
                 }

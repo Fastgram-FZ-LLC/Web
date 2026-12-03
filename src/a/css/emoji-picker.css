@@ -1,0 +1,433 @@
+/* Панель смайликов над полем ввода — то же «жидкое стекло», что у меню ☰.
+   Смайлики рисуем шрифтом Windows 11 (Segoe UI Emoji); на других системах —
+   их родной цветной шрифт. */
+.emoji-picker-popper {
+    z-index: 1300;
+}
+
+.emoji-picker {
+    --fg-emoji-font: "Segoe UI Emoji", "Segoe UI Symbol", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+    width: 352px;
+    max-width: calc(100vw - 16px);
+    height: 420px;
+    max-height: calc(100vh - 140px);
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    border-radius: 20px;
+    overflow: hidden;
+    border: 1px solid transparent; /* место под рамку стекла */
+    color: var(--fg-glass-text);
+    position: relative;
+}
+
+/* Стекло панели — отдельный слой под ней (.emoji-picker-glass), а не фон самой
+   панели: размытие фона тогда не пересчитывается при прокрутке ленты. */
+.emoji-picker-glass {
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    border-radius: 20px;
+    pointer-events: none;
+    /* плотнее обычного стекла: под панелью сообщения, они не должны мешать */
+    background:
+        linear-gradient(rgba(8, 33, 28, 0.55), rgba(8, 33, 28, 0.55)),
+        var(--fg-glass-bg);
+    border: var(--fg-glass-border);
+    -webkit-backdrop-filter: var(--fg-glass-blur);
+    backdrop-filter: var(--fg-glass-blur);
+    /* только внутренние блики; внешняя тень — отдельным слоем (как у меню ☰) */
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.35),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* ---------- появление «каплей», как у меню ☰ ----------
+   Та же анимация, только зеркально: панель вытекает вверх из кнопки 😊
+   (левый нижний угол). Стекло не масштабируется — раскрывается через
+   clip-path, тень проявляется отдельным слоем, когда капля растеклась. */
+.emoji-picker-drop {
+    position: relative;
+}
+
+.emoji-picker-drop::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 20px;
+    pointer-events: none;
+    box-shadow:
+        0 8px 24px rgba(0, 0, 0, 0.3),
+        0 0 60px 24px rgba(0, 0, 0, 0.32);
+}
+
+.emoji-picker-drop.is-in .emoji-picker,
+.emoji-picker-drop.is-in .emoji-picker-glass {
+    animation: fg-drop-up-clip-in 900ms cubic-bezier(0.33, 0, 0.25, 1) backwards;
+}
+
+.emoji-picker-drop.is-out .emoji-picker,
+.emoji-picker-drop.is-out .emoji-picker-glass {
+    animation: fg-drop-up-clip-out 380ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
+}
+
+/* тени — те же ключевые кадры, что у меню ☰ (quick-menu.css) */
+.emoji-picker-drop.is-in::before {
+    animation: fg-drop-shadow-in 900ms cubic-bezier(0.33, 0, 0.25, 1) backwards;
+}
+
+.emoji-picker-drop.is-out::before {
+    animation: fg-drop-shadow-out 380ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
+}
+
+/* содержимое проявляется, когда капля уже растеклась */
+.emoji-picker-drop.is-in .emoji-picker > * {
+    animation: fg-drop-up-content 360ms ease-out 300ms backwards;
+}
+
+@keyframes fg-drop-up-clip-in {
+    0%   { clip-path: inset(84% 84% 0% 0% round 22px); }
+    14%  { clip-path: inset(66% 74% 0% 0% round 26px); }   /* набухает у кнопки */
+    32%  { clip-path: inset(0% 46% 0% 0% round 30px); }    /* тянется вверх узкой каплей */
+    50%  { clip-path: inset(3% 0% 0% 0% round 22px); }     /* растекается вширь */
+    68%  { clip-path: inset(0% 1.5% 0% 0% round 20px); }
+    84%  { clip-path: inset(0.6% 0% 0% 0% round 20px); }
+    100% { clip-path: inset(0% 0% 0% 0% round 20px); }
+}
+
+@keyframes fg-drop-up-clip-out {
+    0%   { clip-path: inset(0% 0% 0% 0% round 20px); }
+    35%  { clip-path: inset(4% 0% 0% 0% round 22px); }     /* сжимается перед втягиванием */
+    100% { clip-path: inset(86% 86% 0% 0% round 22px); }
+}
+
+@keyframes fg-drop-up-content {
+    from { opacity: 0; transform: translateY(4px); }
+    to   { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .emoji-picker-drop.is-in .emoji-picker,
+    .emoji-picker-drop.is-in .emoji-picker-glass,
+    .emoji-picker-drop.is-in::before,
+    .emoji-picker-drop.is-in .emoji-picker > * {
+        animation: fg-drop-up-content 150ms ease-out backwards;
+        animation-delay: 0ms;
+    }
+
+    .emoji-picker-drop.is-out .emoji-picker,
+    .emoji-picker-drop.is-out .emoji-picker-glass {
+        animation: fg-drop-up-clip-out 150ms ease-in forwards;
+    }
+}
+
+/* ---------- поиск ---------- */
+.emoji-picker-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 12px 8px;
+    padding: 0 6px 0 12px;
+    height: 38px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.emoji-picker-search:focus-within {
+    border-color: rgba(143, 233, 207, 0.7);
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.emoji-picker-search-icon.MuiSvgIcon-root {
+    font-size: 1.2rem;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+.emoji-picker-search input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: #fff;
+    font: inherit;
+    font-size: 0.95rem;
+}
+
+.emoji-picker-search input::placeholder {
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.emoji-picker-clear {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.7);
+    cursor: pointer;
+}
+
+.emoji-picker-clear:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+}
+
+.emoji-picker-clear .MuiSvgIcon-root {
+    font-size: 1.1rem;
+}
+
+/* ---------- вкладки категорий ---------- */
+.emoji-picker-tabs {
+    display: flex;
+    justify-content: space-between;
+    gap: 2px;
+    padding: 0 10px 6px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.emoji-tab {
+    position: relative;
+    flex: 1;
+    height: 34px;
+    padding: 0;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    font-family: var(--fg-emoji-font);
+    font-size: 1.15rem;
+    line-height: 1;
+    cursor: pointer;
+    /* неактивные — приглушённые, как в панели Windows */
+    filter: grayscale(0.85);
+    opacity: 0.6;
+    transition: background-color 0.15s ease, opacity 0.15s ease, filter 0.15s ease;
+}
+
+.emoji-tab:hover {
+    background: rgba(255, 255, 255, 0.08);
+    filter: none;
+    opacity: 1;
+}
+
+.emoji-tab.is-active {
+    filter: none;
+    opacity: 1;
+    background: rgba(143, 233, 207, 0.12);
+}
+
+/* мятная черта под активной вкладкой */
+.emoji-tab.is-active::after {
+    content: "";
+    position: absolute;
+    left: 25%;
+    right: 25%;
+    bottom: -7px;
+    height: 2px;
+    border-radius: 2px;
+    background: #2fd3b5;
+}
+
+/* ---------- сетка ---------- */
+/* Обёртка ленты: в ней же — «прикреплённый» заголовок текущего раздела. */
+.emoji-picker-list {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+}
+
+/* Лента виртуальная: строки стоят абсолютно (translateY), в DOM только
+   видимые — см. EmojiPicker.js (высоты строк совпадают с HEADER_H / ROW_H). */
+.emoji-picker-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0 8px; /* отступы сверху/снизу заложены в расчёт строк */
+    overscroll-behavior: contain;
+    /* своя композитная прослойка: прокрутка не перерисовывает стекло панели */
+    will-change: scroll-position;
+    contain: strict;
+}
+
+.emoji-virtual {
+    position: relative;
+    /* если данные пришли уже при открытой панели — смайлики проявляются плавно */
+    animation: fg-emoji-list-in 220ms ease-out;
+}
+
+@keyframes fg-emoji-list-in {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+}
+
+/* Строки стоят неподвижно внутри ленты (translateY — просто их место), поэтому
+   отдельные слои им не нужны: вся лента — один слой, браузер растеризует её
+   плитками заранее и прокручивает без перерисовки. */
+.emoji-row,
+.emoji-virtual .emoji-section-title {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+}
+
+.emoji-row {
+    height: 40px;
+    display: grid;
+}
+
+.emoji-picker-body::-webkit-scrollbar {
+    width: 10px;
+}
+
+.emoji-picker-body::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.emoji-picker-body::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+    background-color: rgba(143, 233, 207, 0.3);
+}
+
+.emoji-picker-body::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(143, 233, 207, 0.55);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+    .emoji-picker-body {
+        scrollbar-width: thin;
+        scrollbar-color: rgba(143, 233, 207, 0.35) transparent;
+    }
+}
+
+.emoji-section-title {
+    height: 32px;
+    box-sizing: border-box;
+    padding: 10px 4px 0;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.6);
+    pointer-events: none;
+}
+
+/* заголовок текущего раздела поверх ленты; под ним — цвет панели,
+   чтобы уезжающие вверх смайлики не просвечивали сквозь текст */
+.emoji-section-title.is-pinned {
+    position: absolute;
+    top: 0;
+    left: 8px;
+    right: 18px; /* не залезаем на полосу прокрутки */
+    z-index: 2;
+    background: linear-gradient(180deg, #0c2b25 75%, rgba(12, 43, 37, 0));
+}
+
+.emoji-cell {
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    font-family: var(--fg-emoji-font);
+    font-size: 1.6rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 0.12s ease;
+}
+
+/* смайлик-картинка из готового листа (emojiAtlas.js); 36px = ATLAS_TILE */
+.emoji-img {
+    display: block;
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+    background-repeat: no-repeat;
+    pointer-events: none;
+}
+
+.emoji-cell:hover,
+.emoji-cell:focus-visible {
+    background: rgba(143, 233, 207, 0.16);
+    transform: scale(1.12);
+    outline: none;
+}
+
+.emoji-cell:active {
+    transform: scale(0.94);
+}
+
+/* ---------- состояния ---------- */
+.emoji-picker-state {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    text-align: center;
+    padding: 0 24px;
+    color: rgba(255, 255, 255, 0.65);
+    font-size: 0.95rem;
+}
+
+.emoji-picker-state-icon {
+    font-family: var(--fg-emoji-font);
+    font-size: 2.2rem;
+}
+
+.emoji-picker-retry {
+    padding: 6px 14px;
+    border: 1px solid rgba(143, 233, 207, 0.5);
+    border-radius: 999px;
+    background: rgba(47, 211, 181, 0.15);
+    color: #5fe6cc;
+    font: inherit;
+    cursor: pointer;
+}
+
+/* ---------- подпись внизу ---------- */
+.emoji-picker-footer {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 44px;
+    flex-shrink: 0;
+    padding: 0 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.emoji-picker-preview {
+    font-family: var(--fg-emoji-font);
+    font-size: 1.6rem;
+    line-height: 1;
+}
+
+.emoji-picker-preview-name {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 0.9rem;
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.emoji-picker-preview-name::first-letter {
+    text-transform: uppercase;
+}
+
+.emoji-picker-preview-name.is-hint {
+    color: rgba(255, 255, 255, 0.5);
+}

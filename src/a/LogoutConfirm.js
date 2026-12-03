@@ -2,6 +2,7 @@ import React, {useState} from 'react';
 import LogoutIcon from '@mui/icons-material/LogoutRounded';
 import {requestWS} from './auth/workers';
 import dbmgr from '../utils/IDB';
+import {clearChatCache} from '../utils/ChatCache';
 
 // Данные аккаунта, которые стираются при выходе. Настройки устройства
 // (версия клиента, ширина сайдбара и т.п.) остаются.
@@ -22,6 +23,8 @@ async function logOut() {
         }
     }
 
+    // кэш чатов и сообщений (и отложенную запись в него) — пока аккаунт ещё известен
+    clearChatCache();
     ACCOUNT_KEYS.forEach((k) => localStorage.removeItem(k));
     try {
         await dbmgr("acc1", "users", "clear");

@@ -349,7 +349,8 @@ function buildLayout(width, height) {
 
     // Одна «дудла» на ячейку сетки со случайным смещением: так рисунок
     // распределён равномерно, но не выглядит как ровный тайл.
-    const cell = Math.max(48, Math.min(width, height) * 0.155);
+    // Ячейка мельче — рисунков больше и они плотнее (~2.5× прежнего).
+    const cell = Math.max(40, Math.min(width, height) * 0.095);
     const cols = Math.ceil(width / cell);
     const rows = Math.ceil(height / cell);
     const items = [];
@@ -370,7 +371,7 @@ function buildLayout(width, height) {
         for (let col = 0; col < cols; col++) {
             const x = (col + 0.5 + (random() - 0.5) * 0.7) * cell;
             const y = (row + 0.5 + (random() - 0.5) * 0.7) * cell;
-            const size = cell * (0.38 + random() * 0.32);
+            const size = cell * (0.4 + random() * 0.22);
             items.push({
                 id: `${row}-${col}`,
                 icon: nextIcon(),
@@ -380,7 +381,8 @@ function buildLayout(width, height) {
                 sx: 0.93 + random() * 0.14,
                 sy: 0.93 + random() * 0.14,
                 rotate: (random() * 2 - 1) * 62,
-                opacity: 0.065 + random() * 0.075,
+                // линии тоньше — чуть поднимаем непрозрачность, чтобы узор не пропал
+                opacity: 0.08 + random() * 0.08,
             });
         }
     }
@@ -438,7 +440,9 @@ export default function PatternBackground({active = true, className = ""}) {
                         opacity={opacity}
                         fill="none"
                         stroke="currentColor"
-                        strokeWidth="0.95"
+                        /* толщина в пикселях экрана (vector-effect в CSS), а не
+                           растущая вместе с размером рисунка */
+                        strokeWidth="1"
                         strokeLinecap="round"
                         strokeLinejoin="round"
                     >

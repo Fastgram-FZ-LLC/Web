@@ -1,5 +1,6 @@
 import "./css/main-container.css";
-import {useState, useEffect, useRef, useMemo} from "react";
+import EmojiPicker, {preloadEmojiPicker} from "./EmojiPicker";
+import {Fragment, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback} from "react";
 import MenuIcon from "@mui/icons-material/Menu";
 import IconButton from "@mui/material/IconButton";
 import SearchIcon from "@mui/icons-material/Search";
@@ -9,6 +10,7 @@ import ProfileMenu from "./ProfileMenu";
 import QuickMenu from "./QuickMenu";
 import {ACCOUNT_UPDATED_EVENT} from "./AccountMenu";
 import useGlassSpotlight from "./useGlassSpotlight";
+import useSwipeBack from "./useSwipeBack";
 import {getTimeOfDay} from "../utils/TimeMgr";
 import {debounce} from "lodash";
 import {
@@ -18,22 +20,47 @@ import {
     SearchResults,
 } from "./components/Search";
 import {useNavigate} from "react-router-dom";
-import Divider from '@mui/material/Divider';
 import dbmgr from "../utils/IDB";
 import ChatMenuIcon from '@mui/icons-material/MoreVert';
-import CallIcon from '@mui/icons-material/Call';
+import CallIcon from '@mui/icons-material/CallOutlined';
+import ArrowBackIcon from '@mui/icons-material/ArrowBackRounded';
 import NotificationIcon from '@mui/icons-material/NotificationsNone';
-import EmojiIcon from '@mui/icons-material/InsertEmoticon';
-import SendIcon from '@mui/icons-material/Send';
-import MicIcon from '@mui/icons-material/Mic';
+import EmojiIcon from '@mui/icons-material/SentimentSatisfiedAltRounded';
+import SendIcon from '@mui/icons-material/SendRounded';
+import MicIcon from '@mui/icons-material/MicRounded';
+import ScrollDownIcon from '@mui/icons-material/KeyboardArrowDownRounded';
 import ChatBubbleIcon from '@mui/icons-material/ChatBubbleOutlineRounded';
-import {Fade} from '@mui/material';
-import {sendWS, subscribeWS, resetWSChannel} from "../utils/Websocket";
+import {sendWS, subscribeWS, onWS, isSessionReady} from "../utils/Websocket";
+import {takeChatCache, writeChatCache} from "../utils/ChatCache";
 import {avatarSrc} from "../utils/Avatars";
 import Swal from 'sweetalert2';
 
 export const current_chat_super_id  = { id: null };
 let unreadChats = [];
+const NO_MESSAGES = [];
+// после ответа сервера на отправку ждём событие о сообщении столько, потом перезапрашиваем
+const SENT_SYNC_MS = 1500;
+// Просим сервер отдавать по частям: чаты — без аватарок (они следом пачками),
+// сообщения — по чату и без содержимого фото/голосовых (веб показывает текст).
+const CHATS_REQUEST = {stream: true};
+const MESSAGES_REQUEST = {stream: true, without_media: true};
+const DATA_RETRY_MS = 6000; // нет ответа на запрос чатов/сообщений — переспрашиваем
+const DATA_RETRY_LIMIT = 3;
+
+// Ключ сообщения — чтобы одно и то же сообщение (например, пришедшее и
+// событием, и в общем списке) не показывалось дважды.
+function messageKey(m) {
+    const id = m?.id ?? m?.message_id ?? m?.info?.id;
+    if (id != null) return `id:${id}`;
+    return `${m?.chat?.id}|${m?.user_data?.from_user?.id}|${m?.info?.sent_at}|${m?.contents?.text ?? ""}`;
+}
+
+function scrollChatToEnd() {
+    setTimeout(() => {
+        const chatContent = document.getElementById("ChatContent");
+        if (chatContent) chatContent.scrollTop = chatContent.scrollHeight;
+    }, 100);
+}
 
 export function ChatsNotFound() {
     return (
@@ -55,6 +82,12 @@ const SIDEBAR_WIDTH_KEY = "fg-sidebar-width";
 const SIDEBAR_COMPACT_WIDTH = 84;
 const SIDEBAR_COMPACT_THRESHOLD = 200;
 const COMPACT_SEARCH_HINT = "Widen the sidebar to use search";
+
+// Телефонная раскладка (одна панель на весь экран) — та же граница, что в CSS.
+const MOBILE_QUERY = "(max-width: 768px)";
+const isMobileViewport = () => window.matchMedia(MOBILE_QUERY).matches;
+// длительность перехода между списком и чатом на телефоне (= CSS --fg-slide-ms)
+const MOBILE_SLIDE_MS = 380;
 
 function getSidebarMinWidth() {
     return Math.min(Math.max(260, window.innerWidth * 0.2), window.innerWidth * 0.5);
@@ -121,8 +154,40 @@ export default function MainContainer({setPage}) {
     const navigate = useNavigate();
     const [currChatProfile, setCurrChatProfile] = useState(null);
     const [message, setMessage] = useState("");
+    // Панель смайликов и место курсора в поле ввода — туда вставляем смайлик.
+    const [emojiAnchor, setEmojiAnchor] = useState(null);
+    const messageInputRef = useRef(null);
+    const messageSelectionRef = useRef(null);
+    const pendingCaretRef = useRef(null);
+    const latestMessageRef = useRef("");
+    // высота поля ввода → --fg-composer-h: лента оставляет под ним место,
+    // а размытая полоса снизу его закрывает (поле растёт с многострочным текстом)
+    const chatViewportRef = useRef(null);
+    const composerRef = useRef(null);
+    useLayoutEffect(() => {
+        const viewport = chatViewportRef.current;
+        const composer = composerRef.current;
+        if (!viewport || !composer) return undefined;
+        const content = document.getElementById("ChatContent");
+        let prev = 0;
+        const update = () => {
+            const h = composer.offsetHeight;
+            if (h === prev) return;
+            // лента была прокручена до низа — после роста поля остаёмся внизу
+            const atBottom = content && content.scrollHeight - content.scrollTop - content.clientHeight < 8;
+            prev = h;
+            viewport.style.setProperty("--fg-composer-h", h + "px");
+            if (atBottom) content.scrollTop = content.scrollHeight;
+        };
+        update();
+        const observer = new ResizeObserver(update);
+        observer.observe(composer);
+        return () => observer.disconnect();
+    }, [selectedChat]);
     const [isMessageSent, setIsMessageSent] = useState(false);
-    const [currChatMessages, setCurrChatMessages] = useState([]);
+    // id переписки (chat_id) открытого чата; сами сообщения берутся из общего
+    // списка — поэтому они появляются, как только он загрузился
+    const [currentChatId, setCurrentChatId] = useState(null);
     const [userChats, setUserChats] = useState([]);
     const [GeneralChatId, setGeneralChatId] = useState(null);
     const [size, setSize] = useState(() => ({
@@ -135,7 +200,12 @@ export default function MainContainer({setPage}) {
     const [topHint, setTopHint] = useState({text: "", visible: false});
     const snapTimerRef = useRef(null);
     const hintTimerRef = useRef(null);
-    const isSidebarCompact = window.innerWidth > 768 && isCompactSidebarWidth(size.width);
+    // Телефон или компьютер — состояние, а не window.innerWidth в разметке:
+    // при повороте экрана и изменении окна раскладка перестраивается сразу.
+    const [isMobile, setIsMobile] = useState(isMobileViewport);
+    const selectedChatRef = useRef(selectedChat);
+    selectedChatRef.current = selectedChat;
+    const isSidebarCompact = !isMobile && isCompactSidebarWidth(size.width);
 
     // Переход между обычным и компактным режимом — короткая анимация ширины.
     const snapSidebarTo = (width) => {
@@ -275,39 +345,71 @@ export default function MainContainer({setPage}) {
         clearTimeout(hintTimerRef.current);
     }, []);
     const [userMessages, setUserMessages] = useState([]);
+    // Отправленные, но ещё не подтверждённые сервером сообщения: показываются
+    // сразу, пока сервер не пришлёт их обратно (событие или get_messages).
+    const [pendingMessages, setPendingMessages] = useState([]);
     const searchRequestId = useRef(0);
-    let lastMessageDate = null;
 
 
     // Resize sidebar
     useEffect(() => {
         const onResize = () => {
-            // Сохраняем ширину, выбранную пользователем, только подгоняем под новые границы окна.
+            // Ширину, выбранную пользователем (сохранённую), каждый раз заново
+            // подгоняем под новые границы окна — не от уже ужатой: иначе после
+            // сужения окна до телефона сайдбар так и остался бы колонкой аватарок.
+            // На телефоне сайдбар во весь экран — ширину не трогаем.
             setSize((prev) => ({
-                width: clampSidebarWidth(prev.width),
+                width: isMobileViewport() ? prev.width : getInitialSidebarWidth(),
                 height: window.innerHeight,
             }));
-            if (window.innerWidth > 768) {
-                setShowSidebar(true);
-            }
         };
         window.addEventListener("resize", onResize);
         return () => window.removeEventListener("resize", onResize);
     }, []);
 
-    // Select chat
-    function handleChatSelect(chat) {
-        setSelectedChat(chat);
-        if (window.innerWidth <= 768) {
-            setShowSidebar(false);
+    // Переход между раскладками: на компьютере сайдбар виден всегда, а на
+    // телефоне открытый чат остаётся на экране (сайдбар прячется).
+    useEffect(() => {
+        const query = window.matchMedia(MOBILE_QUERY);
+        const onChange = () => {
+            const mobile = query.matches;
+            setIsMobile(mobile);
+            if (!mobile) setShowSidebar(true);
+            else if (selectedChatRef.current) setShowSidebar(false);
+        };
+        query.addEventListener("change", onChange);
+        return () => query.removeEventListener("change", onChange);
+    }, []);
+
+    // Открыть чат (из списка и из поиска). На телефоне экран чата въезжает
+    // справа поверх списка; назад к списку — стрелкой в шапке чата.
+    const closeChatTimer = useRef(0);
+    const openChat = useCallback((chatId, conversationId) => {
+        clearTimeout(closeChatTimer.current);
+        setSelectedChat(chatId);
+        if (conversationId !== undefined) {
+            current_chat_super_id.id = conversationId;
+            setCurrentChatId(conversationId);
         }
-    }
+        if (isMobileViewport()) setShowSidebar(false);
+    }, []);
+    useEffect(() => () => clearTimeout(closeChatTimer.current), []);
 
     // Show sidebar on mobile
     function handleShowSidebar() {
         setShowSidebar(true);
-        setSelectedChat(null);
+        clearTimeout(closeChatTimer.current);
+        if (isMobileViewport()) {
+            // чат уезжает вправо — закрываем его, когда он уже скрылся,
+            // чтобы во время перехода не мелькал пустой экран
+            closeChatTimer.current = setTimeout(() => setSelectedChat(null), MOBILE_SLIDE_MS);
+        } else {
+            setSelectedChat(null);
+        }
     }
+
+    // Телефон: свайп вправо по открытому чату — назад к списку
+    useSwipeBack(isMobile && !showSidebar, handleShowSidebar);
 
     // Debounced search
     const debouncedSearch = useMemo(
@@ -355,90 +457,326 @@ export default function MainContainer({setPage}) {
     }, [selectedChat, currChatProfile]);
 
 
+    const closeEmojiPicker = useCallback(() => setEmojiAnchor(null), []);
+
+    // Кнопка «вниз» над кнопкой отправки: появляется, когда начали листать
+    // вверх, и прячется, когда снова оказались у последних сообщений.
+    const [showScrollDown, setShowScrollDown] = useState(false);
+    useEffect(() => {
+        setShowScrollDown(false);
+        const content = document.getElementById("ChatContent");
+        if (!selectedChat || !content) return undefined;
+        let lastTop = content.scrollTop;
+        let frame = 0;
+        const onScroll = () => {
+            if (frame) return;
+            frame = requestAnimationFrame(() => {
+                frame = 0;
+                const top = content.scrollTop;
+                const fromBottom = content.scrollHeight - top - content.clientHeight;
+                if (fromBottom < 80) setShowScrollDown(false);
+                else if (top < lastTop - 2) setShowScrollDown(true);
+                lastTop = top;
+            });
+        };
+        content.addEventListener("scroll", onScroll, {passive: true});
+        return () => {
+            cancelAnimationFrame(frame);
+            content.removeEventListener("scroll", onScroll);
+        };
+    }, [selectedChat]);
+
+    const scrollChatToBottom = () => {
+        const content = document.getElementById("ChatContent");
+        content?.scrollTo({top: content.scrollHeight, behavior: "smooth"});
+    };
+
+    // Открыт чат — когда браузер освободится, заранее готовим панель смайликов,
+    // чтобы она открывалась сразу (наведение на 😊 тоже запускает подготовку).
+    useEffect(() => {
+        if (!selectedChat) return undefined;
+        if (window.requestIdleCallback) {
+            const id = window.requestIdleCallback(preloadEmojiPicker, {timeout: 4000});
+            return () => window.cancelIdleCallback(id);
+        }
+        const timer = setTimeout(preloadEmojiPicker, 1500);
+        return () => clearTimeout(timer);
+    }, [selectedChat]);
+
+    // другой чат — панель смайликов закрываем (её кнопка монтируется заново)
+    useEffect(() => {
+        setEmojiAnchor(null);
+        messageSelectionRef.current = null;
+    }, [selectedChat]);
+
+    // Вставляет смайлик туда, где стоит курсор (или заменяет выделение).
+    // Если фокус сейчас не в поле (ищут смайлик в поиске) — в последнее
+    // запомненное место; фокус при этом не перехватываем.
+    const insertEmoji = useCallback((emoji) => {
+        const input = messageInputRef.current;
+        const isFocused = input && document.activeElement === input;
+        // текст и курсор берём из ref-ов, а не из отрисованного поля: если два
+        // клика пришли раньше, чем React обновил поле, второй продолжит от первого
+        const text = latestMessageRef.current;
+        const pending = pendingCaretRef.current;
+        const saved = messageSelectionRef.current;
+        const start = Math.min(pending ?? (isFocused ? input.selectionStart : saved?.start ?? text.length), text.length);
+        const end = Math.max(start, Math.min(pending ?? (isFocused ? input.selectionEnd : saved?.end ?? text.length), text.length));
+        const next = text.slice(0, start) + emoji + text.slice(end);
+        const caret = start + emoji.length;
+        latestMessageRef.current = next;
+        messageSelectionRef.current = {start: caret, end: caret};
+        // курсор — сразу после смайлика (ставит layout-эффект ниже)
+        pendingCaretRef.current = isFocused ? caret : null;
+        setMessage(next);
+    }, []);
+
+    // React, подменяя значение поля, уводит курсор в конец — возвращаем его
+    // сразу после обновления, до следующего клика (иначе быстрые клики по
+    // смайликам вставляли бы их в конец).
+    useLayoutEffect(() => {
+        latestMessageRef.current = message;
+        const caret = pendingCaretRef.current;
+        if (caret == null) return;
+        pendingCaretRef.current = null;
+        messageInputRef.current?.setSelectionRange(caret, caret);
+    }, [message]);
+
+    const hasMessageText = message.trim().length > 0;
+
     // Send message
     function sendMessage() {
         if (message.trim().length > 0 && selectedChat) {
-            sendWS({
+            const fromId = parseInt(JSON.parse(localStorage.getItem("DC1-USR-ACC"))?.id || 0);
+            const chatId = parseInt(selectedChat);
+            const sentAt = Math.floor(Date.now() / 1000);
+            // сразу показываем сообщение в ленте (с часиками), не дожидаясь сервера
+            const clientMessageId = `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+            setPendingMessages((prev) => [...prev, {
+                local_id: clientMessageId,
+                client_message_id: clientMessageId,
+                pending: true,
+                // в ленте сообщения разложены по id переписки (не собеседника)
+                chat: {id: currentChatId},
+                user_data: {from_user: {id: fromId}},
+                info: {sent_at: sentAt},
+                contents: {text: message},
+            }]);
+            scrollChatToEnd();
+            const text = message;
+            // токен берём в момент отправки: пока сессия подтверждается, он может смениться
+            const send = () => sendWS({
                 type: "send-message",
                 message: {
-                    text: message,
-                    from_user: {id: parseInt(JSON.parse(localStorage.getItem("DC1-USR-ACC"))?.id || 0)},
-                    chat: {id: parseInt(selectedChat)},
+                    text,
+                    client_message_id: clientMessageId,
+                    from_user: {id: fromId},
+                    chat: {id: chatId},
                     is_deleted: false,
-                    datetime: Math.floor(Date.now() / 1000)
+                    datetime: sentAt
                 },
                 token: localStorage.getItem("DC1-DEVICE-TOKEN")
             });
+            if (isSessionReady()) send();
+            else window.addEventListener("fg:session-ready", send, {once: true});
 
             setMessage("");
         }
     }
 
-    // WebSocket subscriptions
+    // ===== Чаты и сообщения =====
+    // Сначала показываем сохранённые (кэш — мгновенно), затем свежие с
+    // сервера. Чаты, сообщения и подписка на события запрашиваются разом, как
+    // только сессия готова, и заново после каждого переподключения. Ответ
+    // потерялся — через DATA_RETRY_MS переспрашиваем.
+    const currentChatIdRef = useRef(currentChatId);
+    currentChatIdRef.current = currentChatId;
+    const pendingRef = useRef(pendingMessages);
+    pendingRef.current = pendingMessages;
+
+    // Как только сообщение пришло с сервера — убираем его временную копию.
     useEffect(() => {
-        // const unsubSend = subscribeWS("send-message", (payload) => {
-        //     if (payload.is_ok && payload.is_message_sent) {
-        //         setIsMessageSent(true);
-        //         setCurrChatMessages(prev => [...prev, payload.message]);
-        //         sendWS({"type": "get_messages", "token": localStorage.getItem("DC1-DEVICE-TOKEN")})
-        //
-        //     }
-        // });
+        if (pendingMessages.length === 0) return;
+        const left = userMessages.slice();
+        const remaining = pendingMessages.filter((p) => {
+            if (p.failed) return true;
+            let i = left.findIndex((m) => m?.client_message_id && m.client_message_id === p.client_message_id);
+            if (i === -1) i = left.findIndex((m) =>
+                m?.chat?.id === p.chat.id
+                && m?.user_data?.from_user?.id === p.user_data.from_user.id
+                && (m?.contents?.text ?? "") === p.contents.text
+                && Math.abs((m?.info?.sent_at ?? 0) - p.info.sent_at) < 300);
+            if (i === -1) return true;
+            left.splice(i, 1);
+            return false;
+        });
+        if (remaining.length !== pendingMessages.length) setPendingMessages(remaining);
+    }, [userMessages, pendingMessages]);
+    const serverDataRef = useRef({chats: false, messages: false});
 
-        let unsubChats = null;
+    useEffect(() => {
+        let alive = true;
+        const waiting = {chats: false, messages: false};
+        let attempts = 0;
+        let retryTimer = 0;
+        const request = (type, extra) =>
+            sendWS({type, token: localStorage.getItem("DC1-DEVICE-TOKEN"), ...extra});
 
-        const requestChats = () => {
-            if (unsubChats) unsubChats();
-            // ответ на предыдущий (возможно, потерянный при обрыве) запрос не нужен
-            resetWSChannel("get_chats");
-            unsubChats = subscribeWS("get_chats", (payload) => {
-                if (payload.is_ok) {
-                    setUserChats(payload['chats']);
-                }
+        takeChatCache().then((cache) => {
+            if (!alive || !cache) return;
+            if (!serverDataRef.current.chats && Array.isArray(cache.chats)) setUserChats(cache.chats);
+            if (!serverDataRef.current.messages && Array.isArray(cache.messages)) setUserMessages(cache.messages);
+        });
+
+        // Список чатов приходит сразу без аватарок (has_avatar), сами аватарки —
+        // следом пачками chat_avatars. Пока их нет — оставляем прежние (из кэша).
+        const offChats = onWS("get_chats", (payload) => {
+            if (!payload.is_ok) return;
+            waiting.chats = false;
+            serverDataRef.current.chats = true;
+            const chats = payload['chats'] ?? [];
+            setUserChats((prev) => {
+                const oldAvatars = new Map(prev.map((c) => [c.chat_id, c.avatar_base64]));
+                return chats.map((c) => (c.has_avatar && !c.avatar_base64 && oldAvatars.get(c.chat_id)
+                    ? {...c, avatar_base64: oldAvatars.get(c.chat_id)}
+                    : c));
             });
+        });
+        const offAvatars = onWS("chat_avatars", (payload) => {
+            const avatars = payload['avatars'] || {};
+            const pick = (c) => (c && avatars[c.chat_id] ? {...c, avatar_base64: avatars[c.chat_id]} : c);
+            setUserChats((prev) => prev.map(pick));
+            setCurrChatProfile(pick);
+        });
+        // Сообщения приходят по чату (get_messages_chunk) по мере готовности;
+        // завершающий get_messages с streamed: true — без сообщений. Старый
+        // сервер присылает всё одним get_messages.
+        const offChunk = onWS("get_messages_chunk", (payload) => {
+            if (!payload.is_ok) return;
+            const chatId = payload['chat_id'];
+            const chunk = payload['messages'] ?? [];
+            const maxId = chunk.reduce((max, m) => Math.max(max, m.id ?? 0), 0);
+            serverDataRef.current.messages = true;
+            setUserMessages((prev) => [
+                // этот чат заменяем свежими, кроме пришедших позже (новые события)
+                ...prev.filter((m) => m?.chat?.id !== chatId || (m.id ?? 0) > maxId),
+                ...chunk,
+            ]);
+        });
+        const offMessages = onWS("get_messages", (payload) => {
+            if (!payload.is_ok) return;
+            waiting.messages = false;
+            serverDataRef.current.messages = true;
+            if (!payload['streamed']) setUserMessages(payload['messages'] ?? []);
+        });
+        // Ответ на отправку. Если сервер вернул само сообщение — сразу кладём
+        // его в ленту; если нет и событие о нём не пришло быстро — перезапрашиваем
+        // сообщения, чтобы отправленное не висело с часиками.
+        let sentSyncTimer = 0;
+        const offSent = onWS("send-message", (payload) => {
+            if (!payload.is_ok) {
+                // сервер отказал — помечаем самое старое неподтверждённое как ошибку
+                setPendingMessages((prev) => {
+                    const i = prev.findIndex((m) => m.pending && !m.failed);
+                    if (i === -1) return prev;
+                    const next = prev.slice();
+                    next[i] = {...next[i], failed: true};
+                    return next;
+                });
+                return;
+            }
+            const msg = payload['message'];
+            if (msg && msg.chat && msg.contents) {
+                const key = messageKey(msg);
+                setUserMessages((prev) => (prev.some((m) => messageKey(m) === key) ? prev : [...prev, msg]));
+            } else {
+                clearTimeout(sentSyncTimer);
+                sentSyncTimer = setTimeout(() => {
+                    if (alive && pendingRef.current.some((m) => !m.failed)) request("get_messages", MESSAGES_REQUEST);
+                }, SENT_SYNC_MS);
+            }
+            scrollChatToEnd();
+        });
+        // новые сообщения в реальном времени (свои с других устройств и чужие)
+        const offEvents = onWS("event", (payload) => {
+            const data = payload['event_data'];
+            const type = data?.['type'];
+            const msg = data?.['message'];
+            if (!msg || (type !== "send_message" && type !== "receive_message")) return;
+            const key = messageKey(msg);
+            setUserMessages((prev) => (prev.some((m) => messageKey(m) === key) ? prev : [...prev, msg]));
+            const isOpenChat = msg['chat']?.['id'] === currentChatIdRef.current;
+            if (type === "receive_message" && !isOpenChat) unreadChats.push(msg['chat']?.['id']);
+            if (isOpenChat || type === "send_message") scrollChatToEnd();
+        });
 
-            sendWS({
-                type: "get_chats",
-                token: localStorage.getItem("DC1-DEVICE-TOKEN")
-            });
+        const retry = () => {
+            if (!alive || !isSessionReady() || attempts >= DATA_RETRY_LIMIT) return;
+            if (!waiting.chats && !waiting.messages) return;
+            attempts += 1;
+            if (waiting.chats) request("get_chats", CHATS_REQUEST);
+            if (waiting.messages) request("get_messages", MESSAGES_REQUEST);
+            retryTimer = setTimeout(retry, DATA_RETRY_MS);
         };
 
-        requestChats();
-        // после автопереподключения WebSocket список чатов нужно запросить заново
-        window.addEventListener("fg:session-resumed", requestChats);
+        const loadAll = () => {
+            if (!alive || !isSessionReady()) return;
+            clearTimeout(retryTimer);
+            attempts = 0;
+            waiting.chats = true;
+            waiting.messages = true;
+            request("get_chats", CHATS_REQUEST);
+            request("get_messages", MESSAGES_REQUEST);
+            request("events_pool", {recent_count: 5});
+            retryTimer = setTimeout(retry, DATA_RETRY_MS);
+        };
+
+        loadAll();
+        // сессия (вновь) готова — после переподключения WebSocket
+        window.addEventListener("fg:session-ready", loadAll);
 
         return () => {
-            // unsubSend();
-            window.removeEventListener("fg:session-resumed", requestChats);
-            if (unsubChats) unsubChats();
+            alive = false;
+            clearTimeout(retryTimer);
+            clearTimeout(sentSyncTimer);
+            window.removeEventListener("fg:session-ready", loadAll);
+            offChats();
+            offAvatars();
+            offChunk();
+            offMessages();
+            offSent();
+            offEvents();
         };
     }, []);
 
-    subscribeWS("send-message", (payload) => {
-        if (payload.is_ok && payload.is_message_sent) {
-            const msg = payload.message;
-
-
-            // setCurrChatMessages(prev => [...prev, msg]);
-
-            // Можно также обновить userMessages глобально
-            // setUserMessages(prev => [...prev, msg]);
-            setTimeout(() => {
-                const chatContent = document.getElementById("ChatContent");
-                chatContent.scrollTop = chatContent.scrollHeight;
-            }, 100);
-
-        }
-    })
-
+    // свежие данные с сервера (и новые сообщения) — в кэш для следующего запуска
     useEffect(() => {
-        subscribeWS("get_messages", (payload) => {
-            if (payload.is_ok) {
-                setUserMessages(payload['messages']);
-            } else {
-            }
-        });
-    })
+        if (serverDataRef.current.chats) writeChatCache({chats: userChats});
+    }, [userChats]);
+    useEffect(() => {
+        if (serverDataRef.current.messages) writeChatCache({messages: userMessages});
+    }, [userMessages]);
+
+    // Сообщения по перепискам и последнее сообщение каждой — считаем один раз
+    // на изменение списка, а не для каждого чата при каждой перерисовке.
+    const {messagesByChat, lastMessageByChat} = useMemo(() => {
+        const byChat = new Map();
+        const last = new Map();
+        for (const m of userMessages) {
+            const id = m?.chat?.id;
+            if (id == null) continue;
+            if (!byChat.has(id)) byChat.set(id, []);
+            byChat.get(id).push(m);
+            const prev = last.get(id);
+            if (!prev || (m.info?.sent_at ?? 0) >= (prev.info?.sent_at ?? 0)) last.set(id, m);
+        }
+        return {messagesByChat: byChat, lastMessageByChat: last};
+    }, [userMessages]);
+    const currChatMessages = useMemo(() => {
+        const server = messagesByChat.get(currentChatId) ?? NO_MESSAGES;
+        const mine = pendingMessages.filter((m) => m.chat.id === currentChatId);
+        return mine.length ? [...server, ...mine] : server;
+    }, [messagesByChat, pendingMessages, currentChatId]);
     // Search subscription
     useEffect(() => {
         const unsub = subscribeWS("search", (payload) => {
@@ -481,27 +819,9 @@ export default function MainContainer({setPage}) {
     // }
 
     function getLastMessage(chatId) {
-        if (!userMessages || userMessages === []) {
-        return null
-        }
-        const filtered = userMessages.filter(msg => msg.chat?.id === chatId);
-        if (filtered.length === 0) return null;
-
-        return filtered.reduce((latest, msg) => {
-            const ts = msg.info?.sent_at ?? 0;
-            const latestTs = latest.info?.sent_at ?? 0;
-            return ts > latestTs ? msg : latest;
-        });
+        return lastMessageByChat.get(chatId) ?? null;
     }
 
-    useEffect(() => {
-        sendWS({
-            "type": "get_messages",
-            "token": localStorage.getItem("DC1-DEVICE-TOKEN")
-        })
-
-
-    }, []);
 
 
     useEffect(() => {
@@ -562,22 +882,6 @@ export default function MainContainer({setPage}) {
             return `${msg}`;
         }
         return `${sender}: ${msg}`;
-    }
-
-    function getChatMessages(chatId) {
-        let messages = [];
-        if (!userMessages || userMessages === []) {
-            return messages;
-        }
-        if (!chatId) {
-            return messages;
-        }
-        for (let i = 0; i < userMessages.length; i++) {
-            if (userMessages[i]['chat']['id'] === chatId) {
-                messages.push(userMessages[i]);
-            }
-        }
-        return messages;
     }
 
     function formatDate(timestamp) {
@@ -648,45 +952,6 @@ export default function MainContainer({setPage}) {
 
     }
 
-    useEffect(() => {
-        setTimeout(() => {
-            sendWS({
-                type: "events_pool",
-                token: localStorage.getItem("DC1-DEVICE-TOKEN"),
-                recent_count: 5
-            })
-
-        }, 1000)
-
-
-    }, [])
-
-    subscribeWS("event", (payload) => {
-        if (payload['event_data']) {
-            if (payload['event_data']['type']) {
-                if (payload['event_data']['type'] === 'send_message') {
-                    setCurrChatMessages(prev => [...prev, payload['event_data']['message']]);
-                    setUserMessages(prev => [...prev, payload['event_data']['message']]);
-                    setTimeout(() => {
-                        const chatContent = document.getElementById("ChatContent");
-                        chatContent.scrollTop = chatContent.scrollHeight;
-                    }, 100);
-
-                } else if (payload['event_data']['type'] === 'receive_message') {
-                    if (current_chat_super_id.id === payload['event_data']['message']['chat']['id']) {
-                        setCurrChatMessages(prev => [...prev, payload['event_data']['message']]);
-                    } else {
-                        unreadChats.push(payload['event_data']['message']['chat']['id']);
-                    }
-                    setUserMessages(prev => [...prev, payload['event_data']['message']]);
-                    setTimeout(() => {
-                        const chatContent = document.getElementById("ChatContent");
-                        chatContent.scrollTop = chatContent.scrollHeight;
-                    }, 100);
-                }
-            }
-        }
-    });
 
     function removeFromUnread(num) {
         const index = unreadChats.indexOf(num); // ищем индекс числа
@@ -712,15 +977,16 @@ export default function MainContainer({setPage}) {
             >
                 {topHint.text}
             </div>
-            {(showSidebar || window.innerWidth > 768) && (
-                <div
-                    className="sidebar-wrapper"
+            {/* на телефоне сайдбар не убираем: он лишь уезжает под открытый чат,
+                поэтому переход плавный, а поиск и прокрутка списка сохраняются */}
+            <div
+                    className={`sidebar-wrapper${isMobile && !showSidebar ? " is-mobile-behind" : ""}`}
                     style={{
                         position: "absolute",
                         top: 0,
                         left: 0,
                         width: size.width,
-                        height: "100vh",
+                        height: "100%",
                         // Плавно только при «защёлкивании» в компактный режим и обратно;
                         // обычное перетаскивание идёт за мышью без задержки.
                         transition: isSidebarSnapping ? "width 0.2s ease" : "none",
@@ -790,7 +1056,7 @@ export default function MainContainer({setPage}) {
                                     ) : searchData?.is_ok && Object.keys(searchData.data).length > 0 ? (
                                         <SearchResults
                                             data={searchData.data}
-                                            setSelectedChat={setSelectedChat}
+                                            setSelectedChat={openChat}
                                             selectedChat={selectedChat}
                                             navigate={navigate}
                                             setCurrChatProfile={setCurrChatProfile}
@@ -798,8 +1064,6 @@ export default function MainContainer({setPage}) {
                                             isChatInUnread={isChatInUnread}
                                             processMessageToChatList={processMessageToChatList}
                                             getLastMessage={getLastMessage}
-                                            setCurrChatMessages={setCurrChatMessages}
-                                            getChatMessages={getChatMessages}
                                             setSearch={setSearch}
                                         />
                                     ) : (
@@ -817,11 +1081,9 @@ export default function MainContainer({setPage}) {
                                                              // window.history.replaceState(null, "", `/a/#${Object.keys(data).find(key => data[key] === item)}`);
                                                              const chatId = chat.user_id; // вместо поиска ключа
                                                              if (chatId !== undefined) {
-                                                                 current_chat_super_id.id = chat.chat_id;
-                                                                 setSelectedChat(chatId);
+                                                                 openChat(chatId, chat.chat_id);
                                                                  setCurrChatProfile(chat)
-                                                                 setCurrChatMessages(getChatMessages(chat.chat_id));
-                                                                 removeFromUnread(current_chat_super_id.id);
+                                                                 removeFromUnread(chat.chat_id);
                                                                  window.history.replaceState(null, "", `/a/#${chatId}`);
                                                                  setSearch("");
                                                                 try {
@@ -891,7 +1153,7 @@ export default function MainContainer({setPage}) {
                         showTopHint={showTopHint}
                         hideTopHint={hideTopHint}
                     />
-                    {window.innerWidth > 768 && (
+                    {!isMobile && (
                         <div
                             className={`sidebar-resize-handle${isSidebarResizing ? " is-active" : ""}`}
                             onPointerDown={handleSidebarResizeStart}
@@ -903,22 +1165,24 @@ export default function MainContainer({setPage}) {
                         />
                     )}
                 </div>
-            )}
 
             <div
                 id="ChatContainer"
-                className={showSidebar ? "chat-hidden-mobile" : ""}
+                className={isMobile && showSidebar ? "is-mobile-hidden" : undefined}
                 style={{
-                    marginLeft: window.innerWidth > 768 && showSidebar ? size.width : 0,
-                    width: window.innerWidth > 768 ? `calc(100vw - ${size.width}px)` : "100vw",
-                    transition: isSidebarSnapping ? "margin-left 0.2s ease, width 0.2s ease" : "none",
+                    marginLeft: !isMobile && showSidebar ? size.width : 0,
+                    width: isMobile ? undefined : `calc(100% - ${size.width}px)`,
+                    // на телефоне переход задаёт CSS (въезд справа), здесь — только сайдбар компьютера
+                    transition: isMobile ? undefined : isSidebarSnapping ? "margin-left 0.2s ease, width 0.2s ease" : "none",
                 }}
             >
                 {selectedChat && window.location.hash === "#" + selectedChat && (
                     <>
                         <div id="ChatHead">
-                            {window.innerWidth <= 768 && !showSidebar && (
-                                <IconButton onClick={handleShowSidebar}>← Back</IconButton>
+                            {isMobile && !showSidebar && (
+                                <IconButton className="chat-head-btn" onClick={handleShowSidebar} aria-label="Back">
+                                    <ArrowBackIcon/>
+                                </IconButton>
                             )}
                             <div id="AvatarContainer">
                                 <img
@@ -934,108 +1198,207 @@ export default function MainContainer({setPage}) {
                                         : 'Unknown User'} {currChatProfile['is_verified'] &&
                                     <img src="/verified.png" alt="Verified" id="VerifiedIcon"/>}
                                 </h1>
-                                <span id="ChatStatus">{currChatProfile?.status ?? 'Offline'}</span>
+                                <span
+                                    id="ChatStatus"
+                                    className={String(currChatProfile?.status ?? '').toLowerCase() === 'online' ? 'is-online' : undefined}
+                                >
+                                    {currChatProfile?.status ?? 'Offline'}
+                                </span>
                             </div>
                             <div id='RightChatMenu'>
-                                <NotificationIcon id='ChatHeadIcon' fontSize="large"/>
-                                <CallIcon id='ChatHeadIcon' fontSize="large"/>
-                                <SearchIcon id='ChatHeadIcon' fontSize="large"/>
-                                <ChatMenuIcon id='ChatHeadIcon' fontSize="large"/>
+                                <IconButton className="chat-head-btn" aria-label="Notifications"><NotificationIcon/></IconButton>
+                                <IconButton className="chat-head-btn" aria-label="Call"><CallIcon/></IconButton>
+                                <IconButton className="chat-head-btn" aria-label="Search in chat"><SearchIcon/></IconButton>
+                                <IconButton className="chat-head-btn" aria-label="More"><ChatMenuIcon/></IconButton>
                             </div>
                         </div>
-                        <Divider component="div" sx={{backgroundColor: "white"}}/>
                     </>
                 )}
+                {/* Лента и поле ввода в одной обёртке: сообщения уезжают под поле, а
+                    у поля — размытая полоса (см. .chat-edge-blur). */}
+                <div id="ChatViewport" ref={chatViewportRef}>
                 <div id="ChatContent">
                     {selectedChat && window.location.hash === "#" + selectedChat ? (
                         currChatMessages.length > 0
-                            ? currChatMessages.map((item, idx) => {
-                                let messageAuthor =
-                                    item['user_data']['from_user']['id'] === selectedChat
-                                        ? "MessageFromCompanion"
-                                        : "MessageFromMe";
-                                let DateSpan = <></>;
-                                if (lastMessageDate !== formatDate(item['info']['sent_at'])) {
-                                    DateSpan = <span id="DateSpan">{formatDate(item['info']['sent_at'])}</span>;
-                                    lastMessageDate = formatDate(item['info']['sent_at']);
-                                }
-                                return (
-                                    <>
-                                        {DateSpan}
-                                        <div key={idx} className={`message ${messageAuthor}`}>
-                                            <div id={`${messageAuthor}Nickname`}>
-                                                {currChatProfile.name} {currChatProfile['is_verified'] &&
-                                                <img src="/verified.png" alt="Verified" id="VerifiedIcon"/>}
-                                            </div>
+                            // Сообщения сгруппированы по дням: дата дня закреплена (sticky) вверху
+                            // своей группы и уезжает вместе с ней, когда при прокрутке начинается
+                            // другой день, — так наверху всегда дата видимых сообщений.
+                            ? groupMessagesByDay(currChatMessages, formatDate).map(({day, entries}) => (
+                                <section className="chat-day" key={day}>
+                                    <span id="DateSpan" className="chat-day-date">{day}</span>
+                                    {entries.map(({item, idx}) => {
+                                        let messageAuthor =
+                                            item['user_data']['from_user']['id'] === selectedChat
+                                                ? "MessageFromCompanion"
+                                                : "MessageFromMe";
+                                        // Аватарка — только у последнего сообщения в серии от одного
+                                        // отправителя: серия прерывается другим отправителем или новым днём.
+                                        const nextItem = currChatMessages[idx + 1];
+                                        const isSeriesEnd = !nextItem
+                                            || nextItem['user_data']?.['from_user']?.['id'] !== item['user_data']?.['from_user']?.['id']
+                                            || formatDate(nextItem['info']['sent_at']) !== formatDate(item['info']['sent_at']);
+                                        return (
+                                            <Fragment key={idx}>
+                                                <div className={`message ${messageAuthor}${isSeriesEnd ? " has-tail" : ""}${item.pending ? " is-pending" : ""}${item.failed ? " is-failed" : ""}`}>
+                                                    <div id={`${messageAuthor}Nickname`}>
+                                                        {currChatProfile.name} {currChatProfile['is_verified'] &&
+                                                        <img src="/verified.png" alt="Verified" id="VerifiedIcon"/>}
+                                                    </div>
 
-                                            {item['contents']['text']}
-                                            <small id={`Time${messageAuthor}`}>
-                                                {new Date(item['info']['sent_at'] * 1000)
-                                                    .toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}
-                                            </small>
-                                            {messageAuthor === "MessageFromMe" && <div id='AvatarWrapper' style={{
-                                                marginLeft: "15rem",
-                                                marginTop: "0rem",
-                                                cursor: "pointer"
-                                            }}><img id='Avatar' src={avatarSrc(myAccount)} style={{objectFit: "cover"}} alt=""/>
-                                            </div>}
-
-                                            {messageAuthor === "MessageFromCompanion" && <div id='AvatarWrapper' style={{
-                                                marginLeft: "-4rem",
-                                                marginTop: "3rem",
-                                                cursor: "pointer"
-                                            }}><img id='Avatar' src={avatarSrc(currChatProfile)} style={{objectFit: "cover"}} alt=""/>
-                                            </div>}
-                                        </div>
-                                    </>
-                                );
-                            })
+                                                    {item['contents']['text']}
+                                                    <small id={`Time${messageAuthor}`}>
+                                                        {new Date(item['info']['sent_at'] * 1000)
+                                                            .toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}
+                                                        {item.failed
+                                                            ? <span className="message-status" title="Not sent">!</span>
+                                                            : item.pending && <span className="message-status is-clock" aria-label="Sending"/>}
+                                                    </small>
+                                                </div>
+                                                {/* «Хвостик» и аватарка у последнего сообщения серии. Отдельный
+                                                    элемент рядом с пузырём (не внутри): маска пузыря, убирающая
+                                                    рамку в месте стыка, иначе может срезать их в Chrome. */}
+                                                {isSeriesEnd && (
+                                                    <span
+                                                        className={`message-tail ${messageAuthor === "MessageFromMe" ? "is-mine" : "is-theirs"}`}
+                                                        aria-hidden="true"
+                                                    >
+                                                        <span className="message-tail-shape">
+                                                            <svg viewBox="0 0 11 20" width="11" height="20" focusable="false">
+                                                                <path d="M0 0C0.6 10 5 16.5 10.5 19.1Q11.6 19.5 10.4 20H0"/>
+                                                            </svg>
+                                                        </span>
+                                                        <span id="AvatarWrapper">
+                                                            <img
+                                                                id="Avatar"
+                                                                src={avatarSrc(messageAuthor === "MessageFromMe" ? myAccount : currChatProfile)}
+                                                                alt=""
+                                                            />
+                                                        </span>
+                                                    </span>
+                                                )}
+                                            </Fragment>
+                                        );
+                                    })}
+                                </section>
+                            ))
                             : null
                     ) : (
                         <StartNewChatSign/>
                     )}
                 </div>
-                <div id="ChatFooter" style={!selectedChat ? {display: "none"} : {}}>
-                    <EmojiIcon id="EmojiIcon"/>
-                    <TextField
-                        id="MessageContainer"
-                        variant="outlined"
-                        placeholder="Message"
-                        multiline
-                        maxRows={6}
-                        autoComplete="off"
-                        value={message}
-                        onChange={(event) => setMessage(event.target.value)}
-                        sx={{
-                            flex: 1,
-                            '& .MuiOutlinedInput-root': {
-                                padding: '8px 12px',
-                                borderRadius: '20px',
-                                backgroundColor: 'transparent',
-                                color: 'rgba(255,255,255,0.92)',
-                                '& fieldset': {border: 'none'},
-                                '&:hover fieldset': {border: 'none'},
-                                '&.Mui-focused fieldset': {border: 'none'},
-                            },
-                            '& .MuiInputBase-input': {fontSize: '1rem'},
-                        }}
-                    />
-                    <div style={{position: 'relative', width: '2.5rem', height: '2.5rem'}}>
-                        <Fade in={message.trim().length > 0} timeout={200} unmountOnExit>
-                            <div style={{position: 'absolute', top: 0, left: 0}}>
-                                <SendIcon id="SendIcon" onClick={sendMessage}/>
-                            </div>
-                        </Fade>
-                        <Fade in={message.trim().length === 0} timeout={200} unmountOnExit>
-                            <div style={{position: 'absolute', top: 0, left: 0}}>
-                                <MicIcon id="SendIcon"/>
-                            </div>
-                        </Fade>
+                {selectedChat && <div className="chat-edge-blur is-bottom" aria-hidden="true"/>}
+                {/* Поле ввода — отдельный стеклянный блок, а справа от него, с небольшим
+                    отступом, — круглая кнопка: микрофон, пока поле пустое, и «отправить»,
+                    как только появился текст. */}
+                {/* Рендерим только при открытом чате: если поле монтируется скрытым
+                    (display: none), оно меряет высоту как 0 и текст съезжает вниз. */}
+                {selectedChat && (
+                <div id="ChatComposer" ref={composerRef}>
+                    <div id="ChatFooter">
+                        <IconButton
+                            className={`composer-emoji${emojiAnchor ? " is-open" : ""}`}
+                            aria-label="Emoji"
+                            aria-haspopup="dialog"
+                            aria-expanded={Boolean(emojiAnchor)}
+                            tabIndex={-1}
+                            onPointerEnter={preloadEmojiPicker}
+                            onMouseDown={(event) => event.preventDefault() /* фокус остаётся в поле */}
+                            onClick={(event) => {
+                                const button = event.currentTarget;
+                                setEmojiAnchor((prev) => (prev ? null : button));
+                            }}
+                        >
+                            <EmojiIcon/>
+                        </IconButton>
+                        <EmojiPicker
+                            anchorEl={emojiAnchor}
+                            open={Boolean(emojiAnchor)}
+                            onClose={closeEmojiPicker}
+                            onSelect={insertEmoji}
+                        />
+                        <TextField
+                            id="MessageContainer"
+                            variant="outlined"
+                            placeholder="Message"
+                            multiline
+                            maxRows={6}
+                            autoComplete="off"
+                            value={message}
+                            inputRef={messageInputRef}
+                            onChange={(event) => setMessage(event.target.value)}
+                            // запоминаем курсор, когда фокус уходит (например, в поиск смайликов)
+                            onBlur={(event) => {
+                                messageSelectionRef.current = {
+                                    start: event.target.selectionStart,
+                                    end: event.target.selectionEnd,
+                                };
+                            }}
+                            onKeyDown={(event) => {
+                                // Enter — отправить, Shift+Enter — новая строка
+                                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                                    event.preventDefault();
+                                    sendMessage();
+                                }
+                            }}
+                            sx={{
+                                flex: 1,
+                                '& .MuiOutlinedInput-root': {
+                                    // строка 24px + 13px сверху и снизу + рамка 1px = 52px — ровно
+                                    // высота блока и круглой кнопки, текст стоит точно по центру
+                                    padding: '13px 4px',
+                                    borderRadius: '20px',
+                                    backgroundColor: 'transparent',
+                                    color: 'rgba(255,255,255,0.92)',
+                                    '& fieldset': {border: 'none'},
+                                    '&:hover fieldset': {border: 'none'},
+                                    '&.Mui-focused fieldset': {border: 'none'},
+                                },
+                                '& .MuiInputBase-input': {fontSize: '1rem', lineHeight: '24px', padding: 0},
+                                '& .MuiInputBase-input::placeholder': {color: '#ffffff', opacity: 1},
+                            }}
+                        />
                     </div>
+                    <button
+                        type="button"
+                        className={`composer-action ${hasMessageText ? "is-send" : "is-mic"}`}
+                        aria-label={hasMessageText ? "Send message" : "Voice message"}
+                        title={hasMessageText ? "Send (Enter)" : "Voice message"}
+                        onMouseDown={(event) => event.preventDefault() /* фокус остаётся в поле */}
+                        onClick={hasMessageText ? sendMessage : () => showTopHint("Voice messages are coming soon")}
+                    >
+                        <MicIcon className="composer-icon composer-icon-mic"/>
+                        <SendIcon className="composer-icon composer-icon-send"/>
+                    </button>
+                    <button
+                        type="button"
+                        className={`chat-scroll-down${showScrollDown ? " is-visible" : ""}`}
+                        aria-label="Scroll to latest messages"
+                        title="Scroll to latest messages"
+                        aria-hidden={!showScrollDown}
+                        tabIndex={showScrollDown ? 0 : -1}
+                        onMouseDown={(event) => event.preventDefault() /* фокус остаётся в поле */}
+                        onClick={scrollChatToBottom}
+                    >
+                        <ScrollDownIcon/>
+                    </button>
+                </div>
+                )}
                 </div>
             </div>
         </div>
     );
+}
+
+// Делит сообщения на дни (по formatDate) с сохранением порядка; idx — индекс в общем списке.
+function groupMessagesByDay(messages, formatDate) {
+    const groups = [];
+    messages.forEach((item, idx) => {
+        const day = formatDate(item['info']['sent_at']);
+        const last = groups[groups.length - 1];
+        if (last && last.day === day) last.entries.push({item, idx});
+        else groups.push({day, entries: [{item, idx}]});
+    });
+    return groups;
 }
 
 export function StartNewChatSign() {

@@ -10,6 +10,8 @@ const sendQueue = []
 // очередь получения
 const listeners = {};
 const queues = {};
+// постоянные подписчики (onWS): получают каждое сообщение своего типа
+const handlers = {};
 
 let keyPair = null;
 const DEFAULT_WS_URL = "wss://gtx.fastgram.pp.ua/apiws"
@@ -35,6 +37,21 @@ export function pushMessage(msg) {
         queues[type] = [];
     }
 
+    // постоянные подписчики получают всё; одноразовый слушатель (subscribeWS)
+    // тогда не нужен, а в очередь сообщение не кладём
+    const persistent = handlers[type];
+    if (persistent && persistent.size > 0) {
+        persistent.forEach((fn) => {
+            try {
+                fn(msg);
+            } catch (e) {
+                console.error(e);
+            }
+        });
+        if (listeners[type] && listeners[type].length > 0) listeners[type].shift()(msg);
+        return;
+    }
+
     if (!listeners[type] || listeners[type].length === 0) {
         queues[type].push(msg);
         return;
@@ -42,6 +59,12 @@ export function pushMessage(msg) {
 
     const listener = listeners[type].shift();
     listener(msg);
+}
+
+// Только в разработке: подставить «ответ сервера» из консоли для проверки
+// интерфейса без настоящего сервера — window.__fgPushWS({type, ...}).
+if (process.env.NODE_ENV === "development" && typeof window !== "undefined") {
+    window.__fgPushWS = (msg) => pushMessage(msg)
 }
 
 function setStatus(status) {
@@ -212,6 +235,7 @@ export async function connectWebSocket(setStatusFn) {
 
     ws.onclose = () => {
         if (socket !== ws) return
+        sessionReady = false
         isConnected = false
         socket = null
         key = null
@@ -257,6 +281,34 @@ export function getWSInfo() {
 // Есть ли сейчас кто-то, кто ждёт сообщение этого типа.
 export function hasWSListener(type) {
     return Boolean(listeners[type] && listeners[type].length > 0);
+}
+
+// Постоянная подписка: callback получает каждое сообщение типа `type`, пока
+// не вызвана возвращённая функция отписки. Накопившиеся в очереди сообщения
+// этого типа отдаются сразу.
+export function onWS(type, callback) {
+    if (!handlers[type]) handlers[type] = new Set();
+    handlers[type].add(callback);
+    const queued = queues[type];
+    if (queued && queued.length > 0) {
+        queued.splice(0).forEach((msg) => callback(msg));
+    }
+    return () => handlers[type].delete(callback);
+}
+
+// ---------- сессия ----------
+// Сессия «готова», когда сервер принял токен устройства (resume-session или
+// вход). До этого запросы с токеном слать нельзя; после обрыва связи флаг
+// сбрасывается до следующего resume-session.
+let sessionReady = false
+
+export function isSessionReady() {
+    return sessionReady
+}
+
+export function markSessionReady() {
+    sessionReady = true
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("fg:session-ready"))
 }
 
 export function subscribeWS(type, callback) {

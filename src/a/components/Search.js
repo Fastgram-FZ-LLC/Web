@@ -2,7 +2,6 @@ import React from "react";
 import CircularProgress from "@mui/material/CircularProgress";
 import dbmgr from "../../utils/IDB";
 import {avatarSrc} from "../../utils/Avatars";
-import {current_chat_super_id} from "../MainContainer"
 
 export function SearchHint() {
     return (
@@ -47,8 +46,6 @@ export function SearchResults({
                                   isChatInUnread,
                                   processMessageToChatList,
                                   getLastMessage,
-                                  setCurrChatMessages,
-                                  getChatMessages,
                                   setSearch
                               }) {
     return (
@@ -60,10 +57,10 @@ export function SearchResults({
                             // setSelectedChat(Object.keys(data).find(key => data[key] === item));
                             // window.history.replaceState(null, "", `/a/#${Object.keys(data).find(key => data[key] === item)}`);
                             const chatId = item.id; // вместо поиска ключа
-                            setSelectedChat(chatId);
-                            current_chat_super_id.id = item.chat_id;
-                            removeFromArray(current_chat_super_id.id);
-                            setCurrChatMessages(getChatMessages(item.chat_id));
+                            // открываем чат вместе с id его переписки — сообщения
+                            // подставятся сами, даже если ещё догружаются
+                            setSelectedChat(chatId, item.chat_id);
+                            removeFromArray(item.chat_id);
                             setSearch("");
                             setCurrChatProfile(item)
                             window.history.replaceState(null, "", `/a/#${chatId}`);
