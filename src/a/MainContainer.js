@@ -7,6 +7,7 @@ import TextField from "@mui/material/TextField";
 import InputAdornment from "@mui/material/InputAdornment";
 import ProfileMenu from "./ProfileMenu";
 import QuickMenu from "./QuickMenu";
+import {ACCOUNT_UPDATED_EVENT} from "./AccountMenu";
 import useGlassSpotlight from "./useGlassSpotlight";
 import {getTimeOfDay} from "../utils/TimeMgr";
 import {debounce} from "lodash";
@@ -88,14 +89,22 @@ function getInitialSidebarWidth() {
     return Number.isFinite(saved) ? clampSidebarWidth(saved) : getDefaultSidebarWidth();
 }
 
+function readStoredAccount() {
+    try {
+        return JSON.parse(localStorage.getItem("DC1-USR-ACC")) || {};
+    } catch (e) {
+        return {};
+    }
+}
+
 export default function MainContainer({setPage}) {
     const [openUserMenu, setOpenUserMenu] = useState(false);
-    const myAccount = useMemo(() => {
-        try {
-            return JSON.parse(localStorage.getItem("DC1-USR-ACC")) || {};
-        } catch (e) {
-            return {};
-        }
+    const [myAccount, setMyAccount] = useState(readStoredAccount);
+    // Профиль поменяли в настройках (Account) — обновляем аватарку и имя везде.
+    useEffect(() => {
+        const onAccountUpdated = () => setMyAccount(readStoredAccount());
+        window.addEventListener(ACCOUNT_UPDATED_EVENT, onAccountUpdated);
+        return () => window.removeEventListener(ACCOUNT_UPDATED_EVENT, onAccountUpdated);
     }, []);
     const [search, setSearch] = useState("");
     const [searchData, setSearchData] = useState(null);

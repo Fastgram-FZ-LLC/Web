@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useState} from "react";
 import AndroidIcon from '@mui/icons-material/AndroidRounded';
 import CLIIcon from '@mui/icons-material/TerminalRounded';
 import WebIcon from '@mui/icons-material/PublicRounded';
@@ -8,28 +8,10 @@ import IphoneIcon from '@mui/icons-material/PhoneIphoneRounded';
 import MacbookIcon from '@mui/icons-material/LaptopMacRounded';
 import UnkDeviceIcon from '@mui/icons-material/DevicesOtherRounded';
 import ChevronRightIcon from '@mui/icons-material/ChevronRightRounded';
-import ErrorIcon from '@mui/icons-material/ErrorOutlineRounded';
 import CheckIcon from '@mui/icons-material/CheckRounded';
-import {requestWS} from "./auth/workers";
+import {request, useTwoStepConfirm, InlineError} from "./settingsCommon";
 
 const DAY = 24 * 60 * 60;
-const CONFIRM_WINDOW_MS = 3000;
-
-const getToken = () => localStorage.getItem("DC1-DEVICE-TOKEN");
-
-// Сервер шлёт ошибки с тем же type, что и запрос, поэтому ответ всегда один.
-async function request(type, payload = {}) {
-    let response;
-    try {
-        response = await requestWS(type, {type, token: getToken(), ...payload});
-    } catch {
-        throw new Error("No connection to the server. Check your internet and try again.");
-    }
-    if (!response?.is_ok) {
-        throw new Error(response?.error || "Something went wrong. Try again later.");
-    }
-    return response;
-}
 
 export default function DevicesMenu({selectedMenu, setSelectedMenu, devices, setDevices, showTopHint}) {
     const [loading, setLoading] = useState(true);
@@ -227,23 +209,6 @@ function DeviceRow({device, onClick}) {
     );
 }
 
-// Опасное действие — по второму нажатию в течение нескольких секунд.
-function useTwoStepConfirm() {
-    const [armed, setArmed] = useState(false);
-    const timerRef = useRef(null);
-    useEffect(() => () => clearTimeout(timerRef.current), []);
-    const arm = () => {
-        setArmed(true);
-        clearTimeout(timerRef.current);
-        timerRef.current = setTimeout(() => setArmed(false), CONFIRM_WINDOW_MS);
-    };
-    const reset = () => {
-        clearTimeout(timerRef.current);
-        setArmed(false);
-    };
-    return [armed, arm, reset];
-}
-
 function TerminateOthers({count, disabled, showTopHint, onDone}) {
     const [armed, arm, reset] = useTwoStepConfirm();
     const [busy, setBusy] = useState(false);
@@ -357,20 +322,6 @@ function DeviceDetails({device, selectedMenu, setSelectedMenu, devices, setDevic
                 </button>
             )}
             {error && <InlineError message={error} onClose={() => setError(null)}/>}
-        </div>
-    );
-}
-
-// Ошибка прямо под действием, которое её вызвало: в верхней подсказке
-// длинный текст сервера не помещался и обрезался.
-function InlineError({message, onClose}) {
-    return (
-        <div className="devices-error" role="alert">
-            <ErrorIcon className="devices-error-icon"/>
-            <span className="devices-error-text">{message}</span>
-            {onClose && (
-                <button type="button" className="devices-error-close" aria-label="Dismiss" onClick={onClose}>×</button>
-            )}
         </div>
     );
 }

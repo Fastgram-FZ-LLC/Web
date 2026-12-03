@@ -26,15 +26,87 @@ function detectImageMime(base64) {
 const cache = new Map();
 const CACHE_LIMIT = 100;
 
+// --- Аватарка по умолчанию: инициалы на градиенте ---
+
+// Пары цветов градиента, подобранные под тёмно-зелёную тему.
+const GRADIENTS = [
+    ["#2fd3b5", "#127a68"],
+    ["#4facfe", "#1f5fbf"],
+    ["#a78bfa", "#6d3fd1"],
+    ["#f78ca0", "#c2416b"],
+    ["#ffb36b", "#d4672a"],
+    ["#7ee081", "#2f9a52"],
+    ["#5ce1e6", "#1b8aa6"],
+    ["#f6d365", "#d18a1f"],
+];
+
+const LETTER_RE = /[\p{L}\p{N}]/u;
+
+// Первая буква слова (пропуская кавычки, эмодзи и прочие символы).
+function firstLetter(text) {
+    for (const ch of String(text || "")) {
+        if (LETTER_RE.test(ch)) return ch.toLocaleUpperCase();
+    }
+    return "";
+}
+
+function getInitials(user) {
+    if (!user || typeof user !== "object") return "";
+    const first = firstLetter(user.first_name);
+    const last = firstLetter(user.last_name);
+    if (first || last) return first + last;
+    // у чатов вместо first/last_name — готовое имя «Имя Фамилия»
+    const words = String(user.name || user.title || "").trim().split(/\s+/).filter(Boolean);
+    if (words.length) return firstLetter(words[0]) + (words.length > 1 ? firstLetter(words[words.length - 1]) : "");
+    return firstLetter(user.username);
+}
+
+// Цвет постоянный для одного человека: считаем по id (или по имени).
+function pickGradient(user, initials) {
+    const seed = String(user?.id ?? user?.user_id ?? user?.username ?? user?.name ?? initials);
+    let hash = 0;
+    for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) | 0;
+    return GRADIENTS[Math.abs(hash) % GRADIENTS.length];
+}
+
+function escapeXml(text) {
+    return text.replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;"}[c]));
+}
+
+function initialsAvatar(user) {
+    const initials = getInitials(user);
+    if (!initials) return DEFAULT_AVATAR;
+    const [from, to] = pickGradient(user, initials);
+    const key = `initials:${initials}:${from}:${to}`;
+    const cached = cache.get(key);
+    if (cached) return cached;
+
+    const fontSize = initials.length > 1 ? 40 : 46;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">`
+        + `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">`
+        + `<stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/>`
+        + `</linearGradient></defs>`
+        + `<rect width="100" height="100" fill="url(#g)"/>`
+        + `<text x="50" y="50" dy="0.35em" text-anchor="middle" fill="#ffffff" `
+        + `font-family="Segoe UI, system-ui, -apple-system, Roboto, Arial, sans-serif" `
+        + `font-size="${fontSize}" font-weight="600" letter-spacing="1">${escapeXml(initials)}</text>`
+        + `</svg>`;
+    const src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+
+    if (cache.size >= CACHE_LIMIT) cache.clear();
+    cache.set(key, src);
+    return src;
+}
+
 export function avatarSrc(userOrBase64) {
     const raw = typeof userOrBase64 === "string"
         ? userOrBase64
         : userOrBase64?.avatar_base64;
 
-    if (!raw || typeof raw !== "string") return DEFAULT_AVATAR;
+    // нет фотографии — инициалы на градиенте (для объекта пользователя/чата)
+    if (!raw || typeof raw !== "string" || !raw.trim()) return initialsAvatar(userOrBase64);
 
     const value = raw.trim();
-    if (!value) return DEFAULT_AVATAR;
     if (value.startsWith("data:")) return value;
 
     const cached = cache.get(value);

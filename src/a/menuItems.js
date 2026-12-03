@@ -4,26 +4,14 @@ import DevicesIcon from '@mui/icons-material/DevicesRounded';
 import LogoutIcon from '@mui/icons-material/LogoutRounded';
 import Swal from 'sweetalert2';
 import DevicesMenu from './DevicesMenu';
+import AccountMenu from './AccountMenu';
 import LogoutConfirm from './LogoutConfirm';
 
 export const menuItems = [
     {
         title: "Account",
         icon: <AccountCircleIcon fontSize="large" />,
-        handler: (event, setOpenUserMenu, openUserMenu) => {
-            setOpenUserMenu(false);
-
-            Swal.fire({
-                title: 'Fastgram',
-                text: 'This item is not ready yet.',
-                icon: 'error',
-                showCancelButton: false,
-                confirmButtonText: 'OK',
-            }).then((result) => {
-                setOpenUserMenu(true);
-
-            });
-        }
+        component: (props) => <AccountMenu {...props}/>,
     },
     {
         title: "Notifications",
