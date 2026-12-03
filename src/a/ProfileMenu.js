@@ -6,7 +6,6 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRightRounded';
 import "./css/profile-menu.css";
 import { avatarSrc } from '../utils/Avatars';
 import { menuItems } from './menuItems';
-import { CurrentDeviceDrawer } from './DevicesMenu';
 import DeveloperMenu from './DeveloperMenu';
 
 // Подразделы (Devices) свёрстаны на MUI — в тёмной теме они сами берут светлый текст.
@@ -20,10 +19,7 @@ const darkTheme = createTheme({
 
 export default function ProfileMenu({ greeting, account, openUserMenu, setOpenUserMenu, showTopHint, hideTopHint }) {
     const [selectedMenu, setSelectedMenu] = useState(null);
-    const [openCurrDeviceDrawer, setOpenCurrDeviceDrawer] = useState(false);
-    const [currDeviceHash, setCurrDeviceHash] = useState(undefined);
-    const [currDeviceData, setCurrDeviceData] = useState(undefined);
-    const [devices, setDevices] = useState([]);
+    const [devices, setDevices] = useState({});
 
     useEffect(() => {
         if (!openUserMenu) {
@@ -31,15 +27,18 @@ export default function ProfileMenu({ greeting, account, openUserMenu, setOpenUs
         }
     }, [openUserMenu]);
 
-    const handleBack = () => setSelectedMenu(null);
+    // Экраны могут быть вложенными (Devices → устройство): назад — на родителя.
+    const handleBack = () => setSelectedMenu(selectedMenu?.parent ?? null);
 
     // Анимация переходов между экранами настроек: вглубь (в подраздел) экран
     // въезжает справа, назад — слева. Класс храним в состоянии, чтобы он не
     // слетал посреди анимации при посторонних перерисовках.
-    const viewKey = selectedMenu ? `menu:${selectedMenu.title}` : "root";
-    const [viewAnim, setViewAnim] = useState({key: viewKey, cls: ""});
+    const viewKey = selectedMenu ? `menu:${selectedMenu.key ?? selectedMenu.title}` : "root";
+    let viewDepth = 0;
+    for (let item = selectedMenu; item; item = item.parent) viewDepth += 1;
+    const [viewAnim, setViewAnim] = useState({key: viewKey, depth: viewDepth, cls: ""});
     if (viewAnim.key !== viewKey) {
-        setViewAnim({key: viewKey, cls: selectedMenu ? "is-forward" : "is-back"});
+        setViewAnim({key: viewKey, depth: viewDepth, cls: viewDepth >= viewAnim.depth ? "is-forward" : "is-back"});
     }
     const scrollRef = useRef(null);
     useEffect(() => {
@@ -138,11 +137,9 @@ export default function ProfileMenu({ greeting, account, openUserMenu, setOpenUs
                                     setOpenUserMenu,
                                     selectedMenu,
                                     setSelectedMenu,
-                                    setOpenCurrDeviceDrawer,
-                                    setCurrDeviceData,
-                                    setCurrDeviceHash,
                                     devices,
                                     setDevices,
+                                    showTopHint,
                                 })}
                             </ThemeProvider>
                         </div>
@@ -177,17 +174,6 @@ export default function ProfileMenu({ greeting, account, openUserMenu, setOpenUs
                 </div>
             </aside>
 
-            <CurrentDeviceDrawer
-                openCurrDeviceDrawer={openCurrDeviceDrawer}
-                setOpenCurrDeviceDrawer={setOpenCurrDeviceDrawer}
-                selectedMenu={selectedMenu}
-                setOpenUserMenu={setOpenUserMenu}
-                setSelectedMenu={setSelectedMenu}
-                currDeviceData={currDeviceData}
-                currDeviceHash={currDeviceHash}
-                devices={devices}
-                setDevices={setDevices}
-            />
         </>
     );
 }

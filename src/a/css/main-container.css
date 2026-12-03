@@ -162,7 +162,10 @@ body.is-resizing-sidebar * {
     font-weight: 600;
     letter-spacing: 0.02em;
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
-    white-space: nowrap;
+    /* короткие подсказки — в одну строку, длинные переносятся, а не обрезаются */
+    max-width: min(560px, calc(100vw - 32px));
+    width: max-content;
+    white-space: normal;
     text-align: center;
     pointer-events: none;
     opacity: 0;

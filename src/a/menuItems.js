@@ -49,27 +49,7 @@ export const menuItems = [
         title: "Devices",
         subtitle: "Active sessions",
         icon: <DevicesIcon fontSize="large" />,
-        component: ({
-                        setOpenUserMenu,
-                        selectedMenu,
-                        setSelectedMenu,
-                        setOpenCurrDeviceDrawer,
-                        setCurrDeviceData,
-                        setCurrDeviceHash,
-                        devices,
-                        setDevices
-                    }) => (
-            <DevicesMenu
-                setOpenUserMenu={setOpenUserMenu}
-                selectedMenu={selectedMenu}
-                setSelectedMenu={setSelectedMenu}
-                setOpenCurrDeviceDrawer={setOpenCurrDeviceDrawer}
-                setCurrDeviceData={setCurrDeviceData}
-                setCurrDeviceHash={setCurrDeviceHash}
-                devices={devices}
-                setDevices={setDevices}
-            />
-        )
+        component: (props) => <DevicesMenu {...props}/>,
     },
     {
         title: "Log out",

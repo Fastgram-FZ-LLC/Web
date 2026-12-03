@@ -148,11 +148,14 @@ export default function MainContainer({setPage}) {
         document.body.classList.add("is-resizing-sidebar");
 
         let currentWidth = size.width;
+        // С открытыми настройками схлопывать сайдбар нельзя: панель настроек
+        // в колонку аватарок не помещается, поэтому упираемся в минимальную ширину.
+        const allowCompact = !openUserMenu;
 
         const onMove = (e) => {
             const pointerX = e.clientX;
             const wasCompact = isCompactSidebarWidth(currentWidth);
-            const willBeCompact = pointerX < SIDEBAR_COMPACT_THRESHOLD;
+            const willBeCompact = allowCompact && pointerX < SIDEBAR_COMPACT_THRESHOLD;
             const next = willBeCompact
                 ? SIDEBAR_COMPACT_WIDTH
                 : Math.min(Math.max(pointerX, getSidebarMinWidth()), getSidebarMaxWidth());
@@ -218,6 +221,12 @@ export default function MainContainer({setPage}) {
         if (isSidebarCompact) snapSidebarTo(getDefaultSidebarWidth());
         setOpenUserMenu(true);
     };
+
+    // Если настройки всё же открылись при схлопнутом сайдбаре — разворачиваем его.
+    useEffect(() => {
+        if (openUserMenu && isSidebarCompact) snapSidebarTo(getDefaultSidebarWidth());
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [openUserMenu, isSidebarCompact]);
 
     const handleSidebarResizeReset = () => {
         snapSidebarTo(getDefaultSidebarWidth());

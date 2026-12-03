@@ -423,6 +423,211 @@
     outline: none;
 }
 
+/* --- Devices --- */
+.devices-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: #ffffff;
+}
+
+.devices-row-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.devices-online,
+.devices-hero-sub.devices-online {
+    color: #2fd3b5;
+    font-weight: 600;
+}
+
+.devices-wide-btn {
+    width: 100%;
+    margin-top: 6px;
+}
+
+.logout-btn.devices-wide-btn.is-armed {
+    background: rgba(255, 138, 128, 0.18);
+    border-color: rgba(255, 138, 128, 0.6);
+}
+
+.devices-note {
+    margin: 2px 6px 4px;
+    font-size: 0.78rem;
+    line-height: 1.4;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+.devices-note.is-warning {
+    color: #ffcc80;
+}
+
+.devices-empty {
+    align-items: center;
+    gap: 2px;
+    padding: 18px 12px;
+    text-align: center;
+}
+
+.devices-empty .MuiSvgIcon-root {
+    font-size: 2rem;
+    margin-bottom: 4px;
+    color: rgba(255, 255, 255, 0.35);
+}
+
+.devices-empty-title {
+    font-weight: 600;
+}
+
+.devices-empty-sub {
+    font-size: 0.8rem;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+.devices-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 38px;
+    padding: 8px 12px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: #ffffff;
+    font: inherit;
+    font-size: 0.9rem;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.devices-option:hover,
+.devices-option:focus-visible {
+    background-color: rgba(47, 211, 181, 0.1);
+    outline: none;
+}
+
+.devices-option.is-selected {
+    font-weight: 600;
+}
+
+.devices-option-check.MuiSvgIcon-root {
+    font-size: 1.2rem;
+    color: #2fd3b5;
+}
+
+.devices-hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 14px 8px 10px;
+    text-align: center;
+}
+
+.devices-hero-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 72px;
+    height: 72px;
+    margin-bottom: 8px;
+    border-radius: 22px;
+    background: linear-gradient(135deg, rgba(47, 211, 181, 0.24), rgba(47, 211, 181, 0.08));
+    border: var(--fg-glass-border);
+    color: #5fe6cc;
+    box-shadow: var(--fg-glass-shadow);
+}
+
+.devices-hero-icon .MuiSvgIcon-root {
+    font-size: 2.2rem;
+}
+
+.devices-hero-name {
+    font-size: 1.1rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.devices-hero-sub {
+    font-size: 0.82rem;
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.devices-skeleton {
+    height: 44px;
+    margin: 4px;
+    border-radius: 10px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04));
+    background-size: 200% 100%;
+    animation: fg-devices-shimmer 1.2s linear infinite;
+}
+
+@keyframes fg-devices-shimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
+}
+
+/* Ошибка прямо под кнопкой: длинный текст переносится и виден целиком. */
+.devices-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-top: 4px;
+    padding: 10px 8px 10px 12px;
+    border-radius: 14px;
+    background: rgba(255, 138, 128, 0.1);
+    border: 1px solid rgba(255, 138, 128, 0.35);
+    -webkit-backdrop-filter: var(--fg-glass-blur);
+    backdrop-filter: var(--fg-glass-blur);
+    color: #ffd2cc;
+    font-size: 0.82rem;
+    line-height: 1.4;
+    animation: fg-devices-error-in 0.25s ease;
+}
+
+.devices-error-icon.MuiSvgIcon-root {
+    flex: 0 0 auto;
+    font-size: 1.15rem;
+    margin-top: 1px;
+    color: #ff8a80;
+}
+
+.devices-error-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.devices-error-close {
+    flex: 0 0 auto;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 1.05rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.devices-error-close:hover,
+.devices-error-close:focus-visible {
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+    outline: none;
+}
+
+@keyframes fg-devices-error-in {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: none; }
+}
+
 /* --- Подтверждение выхода: в общем стеклянном стиле темы --- */
 .logout-confirm {
     display: flex;
