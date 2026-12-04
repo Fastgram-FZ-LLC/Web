@@ -151,7 +151,34 @@ function photoUrl(raw) {
     return url;
 }
 
+// «Saved Messages» (чат с самим собой) — облако: личное облачное хранилище.
+// Белое облако с тенью на мятно-синем градиенте со стеклянным бликом.
+const SAVED_MESSAGES_AVATAR = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">`
+    + `<defs>`
+    + `<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">`
+    + `<stop offset="0" stop-color="#34d9b9"/><stop offset="0.5" stop-color="#159aa0"/><stop offset="1" stop-color="#16568f"/>`
+    + `<radialGradient id="gl" cx="0.28" cy="0.12" r="0.7">`
+    + `<stop offset="0" stop-color="#ffffff" stop-opacity="0.42"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>`
+    + `</radialGradient>`
+    + `</linearGradient>`
+    + `<filter id="sh" x="-20%" y="-20%" width="140%" height="160%">`
+    + `<feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#04283a" flood-opacity="0.35"/>`
+    + `</filter>`
+    + `</defs>`
+    + `<rect width="100" height="100" fill="url(#bg)"/>`
+    + `<rect width="100" height="100" fill="url(#gl)"/>`
+    + `<g filter="url(#sh)" fill="#ffffff" transform="translate(-2.5 1)">`
+    + `<circle cx="37" cy="56" r="13"/><circle cx="53" cy="45" r="17"/><circle cx="68" cy="57" r="12"/>`
+    + `<rect x="25" y="55" width="55" height="15" rx="7.5"/>`
+    + `</g>`
+    + `</svg>`,
+)}`;
+
 export function avatarSrc(userOrBase64) {
+    if (userOrBase64 && typeof userOrBase64 === "object" && userOrBase64.is_saved_messages) {
+        return SAVED_MESSAGES_AVATAR;
+    }
     const raw = typeof userOrBase64 === "string"
         ? userOrBase64
         : userOrBase64?.avatar_base64;

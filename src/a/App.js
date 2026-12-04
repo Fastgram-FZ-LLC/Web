@@ -1,6 +1,7 @@
 import {lazy, Suspense, useEffect, useRef, useState} from "react"
 import {connectWebSocket} from "../utils/Websocket"
 import "./css/auth.css"
+import "./css/swal-theme.css"
 
 import ServerError from "../system-pages/ServerError"
 import Loader from "../utils/Loaders"

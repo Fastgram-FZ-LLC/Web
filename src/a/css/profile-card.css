@@ -1,0 +1,501 @@
+/* Карточка собеседника (ProfileCard.js) — «жидкое стекло», как меню ☰ */
+/* выше всех слоёв приложения: кнопки ☰ (9999), панели настроек (10000) и
+   ручки ширины сайдбара (10001), иначе они видны поверх затемнения */
+.profile-modal-root {
+    z-index: 10050 !important;
+}
+
+/* окно по центру экрана поверх затемнённого размытого фона */
+.profile-modal {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    box-sizing: border-box;
+}
+
+.profile-modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 10, 8, 0.5);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+}
+
+.profile-card-drop {
+    position: relative;
+}
+
+/* тень — отдельным слоем, чтобы анимировать её отдельно от стекла */
+.profile-card-drop::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 16px;
+    pointer-events: none;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45);
+}
+
+/* Окно как «User Info» в Telegram: заголовок с крестиком, аватарка слева
+   от имени, полосы-разделители, строки с иконкой в левой колонке. */
+.profile-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: min(400px, calc(100vw - 24px));
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+    padding: 0 0 6px;
+    box-sizing: border-box;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.02) 40%, rgba(255, 255, 255, 0.04) 100%),
+        rgba(8, 33, 28, 0.78);
+    -webkit-backdrop-filter: blur(14px) saturate(170%);
+    backdrop-filter: blur(14px) saturate(170%);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.3),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+    color: rgba(255, 255, 255, 0.92);
+    font-family: "SansThai", sans-serif;
+    scrollbar-width: none;
+}
+
+.profile-card-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 8px 4px 22px;
+}
+
+.profile-card-title {
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: #fff;
+}
+
+/* справа в заголовке: звонок и крестик */
+.profile-card-bar-buttons {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.profile-card-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.6);
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.profile-card-close:hover,
+.profile-card-close:focus-visible {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    outline: none;
+}
+
+.profile-card-close svg {
+    font-size: 24px;
+}
+
+.profile-card-head {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 10px 22px 18px;
+}
+
+.profile-card-avatar {
+    flex: none;
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.profile-card-head-text {
+    min-width: 0;
+}
+
+.profile-card-name {
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: #fff;
+    overflow-wrap: anywhere;
+}
+
+.profile-card-status {
+    margin-top: 3px;
+    font-size: 0.9rem;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+.profile-card-status.is-online {
+    color: #5fe6cc;
+}
+
+.profile-card-status.is-service {
+    color: rgba(143, 233, 207, 0.85);
+}
+
+/* широкая тёмная полоса между блоками, как в Telegram */
+.profile-card-sep {
+    flex: none;
+    height: 8px;
+    background: rgba(0, 0, 0, 0.25);
+    box-shadow:
+        inset 0 1px 0 rgba(0, 0, 0, 0.2),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.profile-card-group {
+    display: flex;
+    flex-direction: column;
+    padding: 6px 0;
+}
+
+/* строка: иконка в колонке слева, значение и подпись под ним; нажатие копирует */
+.profile-card-row,
+.profile-card-action {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    width: 100%;
+    min-height: 48px;
+    padding: 8px 18px 8px 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.profile-card-row:hover,
+.profile-card-row:focus-visible,
+.profile-card-action:hover,
+.profile-card-action:focus-visible {
+    background: rgba(255, 255, 255, 0.07);
+    outline: none;
+}
+
+.profile-card-row-icon {
+    flex: none;
+    display: flex;
+    justify-content: center;
+    width: 72px;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+.profile-card-row-icon svg,
+.profile-card-row-copy svg {
+    font-size: 22px;
+}
+
+.profile-card-row-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+}
+
+.profile-card-row-value {
+    font-size: 1rem;
+    color: #fff;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.profile-card-row-label {
+    margin-top: 1px;
+    font-size: 0.82rem;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+.profile-card-row-copy {
+    display: flex;
+    color: rgba(255, 255, 255, 0.35);
+    opacity: 0;
+    transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+.profile-card-row:hover .profile-card-row-copy,
+.profile-card-row-copy.is-copied {
+    opacity: 1;
+}
+
+.profile-card-row-copy.is-copied {
+    color: #5fe6cc;
+}
+
+/* действие — строка акцентного цвета */
+.profile-card-action {
+    color: #5fe6cc;
+    font-weight: 500;
+}
+
+.profile-card-action .profile-card-row-icon {
+    color: #5fe6cc;
+}
+
+/* Открытие: фон проявляется, окно «каплей» растекается из центра;
+   закрытие — наоборот. Масштаб не трогаем: на стекле он мерцает. */
+.profile-modal.is-in .profile-modal-backdrop {
+    animation: fg-modal-fade 260ms ease backwards;
+}
+
+.profile-modal.is-out .profile-modal-backdrop {
+    animation: fg-modal-fade 300ms ease reverse forwards;
+}
+
+.profile-modal.is-in .profile-card {
+    animation: fg-card-clip-in 620ms cubic-bezier(0.33, 0, 0.25, 1) backwards;
+}
+
+.profile-modal.is-out .profile-card {
+    animation: fg-card-clip-out 300ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
+}
+
+.profile-modal.is-in .profile-card-drop::before {
+    animation: fg-card-shadow-in 620ms ease backwards;
+}
+
+.profile-modal.is-out .profile-card-drop::before {
+    animation: fg-card-shadow-out 300ms ease forwards;
+}
+
+.profile-modal.is-in .profile-card-bar,
+.profile-modal.is-in .profile-card-head,
+.profile-modal.is-in .profile-card-group {
+    animation: fg-card-content 340ms ease-out 220ms backwards;
+}
+
+.profile-modal.is-in .profile-card-group {
+    animation-delay: 280ms;
+}
+
+@keyframes fg-modal-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes fg-card-clip-in {
+    0%   { clip-path: inset(44% 38% 44% 38% round 40px); }
+    30%  { clip-path: inset(8% 30% 8% 30% round 36px); }
+    55%  { clip-path: inset(0% 2% 0% 2% round 26px); }
+    78%  { clip-path: inset(0.6% 0% 0.6% 0% round 16px); }
+    100% { clip-path: inset(0% 0% 0% 0% round 16px); }
+}
+
+@keyframes fg-card-clip-out {
+    0%   { clip-path: inset(0% 0% 0% 0% round 16px); }
+    35%  { clip-path: inset(2% 3% 2% 3% round 26px); }
+    100% { clip-path: inset(44% 40% 44% 40% round 40px); }
+}
+
+@keyframes fg-card-shadow-in {
+    0%, 45% { opacity: 0; }
+    90%, 100% { opacity: 1; }
+}
+
+@keyframes fg-card-shadow-out {
+    0% { opacity: 1; }
+    30%, 100% { opacity: 0; }
+}
+
+@keyframes fg-card-content {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .profile-modal.is-in .profile-card,
+    .profile-modal.is-in .profile-card-drop::before,
+    .profile-modal.is-in .profile-card-bar,
+    .profile-modal.is-in .profile-card-head,
+    .profile-modal.is-in .profile-card-group {
+        animation: fg-card-content 150ms ease-out backwards;
+    }
+
+    .profile-modal.is-out .profile-card {
+        animation: fg-card-clip-out 150ms ease-in forwards;
+    }
+}
+
+/* аватарка и имя в шапке чата открывают карточку */
+#ChatHead .chat-head-profile {
+    cursor: pointer;
+}
+
+/* красное действие (заблокировать, удалить контакт) */
+.profile-card-action.is-danger,
+.profile-card-action.is-danger .profile-card-row-icon {
+    color: #ff6b6b;
+}
+
+.profile-card-action.is-danger:hover,
+.profile-card-action.is-danger:focus-visible {
+    background: rgba(255, 92, 92, 0.1);
+}
+
+.profile-card-action:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+/* экраны внутри окна (данные / форма контакта / подтверждение) сменяются плавно */
+.profile-card-view {
+    display: flex;
+    flex-direction: column;
+    animation: fg-card-view 220ms ease-out;
+}
+
+@keyframes fg-card-view {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+}
+
+.profile-card-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 18px 22px 6px;
+}
+
+/* поле с подписью, которая уезжает вверх, когда поле в фокусе или заполнено */
+.profile-card-field {
+    position: relative;
+    display: block;
+}
+
+.profile-card-field input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 20px 12px 7px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    color: #fff;
+    font: inherit;
+    font-size: 1rem;
+    outline: none;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.profile-card-field input:focus {
+    border-color: #5fe6cc;
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.profile-card-field span {
+    position: absolute;
+    left: 13px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 1rem;
+    pointer-events: none;
+    transition: top 0.15s ease, font-size 0.15s ease, color 0.15s ease;
+}
+
+.profile-card-field input:focus + span,
+.profile-card-field input:not(:placeholder-shown) + span {
+    top: 13px;
+    font-size: 0.72rem;
+}
+
+.profile-card-field input:focus + span {
+    color: #5fe6cc;
+}
+
+.profile-card-note,
+.profile-card-error,
+.profile-card-confirm {
+    margin: 0;
+    line-height: 1.4;
+}
+
+.profile-card-note {
+    font-size: 0.82rem;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+.profile-card-error {
+    font-size: 0.85rem;
+    color: #ff6b6b;
+}
+
+.profile-card-confirm {
+    font-size: 0.95rem;
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.profile-card-confirm b {
+    color: #fff;
+    font-weight: 600;
+}
+
+/* кнопки внизу справа, как в диалогах Telegram */
+.profile-card-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    padding: 12px 14px 8px;
+}
+
+.profile-card-btn {
+    min-width: 72px;
+    padding: 9px 16px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: #5fe6cc;
+    font: inherit;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.profile-card-btn:hover,
+.profile-card-btn:focus-visible {
+    background: rgba(95, 230, 204, 0.12);
+    outline: none;
+}
+
+.profile-card-btn.is-danger {
+    color: #ff6b6b;
+}
+
+.profile-card-btn.is-danger:hover,
+.profile-card-btn.is-danger:focus-visible {
+    background: rgba(255, 92, 92, 0.12);
+}
+
+.profile-card-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .profile-card-view {
+        animation: none;
+    }
+}

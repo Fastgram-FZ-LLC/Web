@@ -1,0 +1,249 @@
+/* Всплывающие окна SweetAlert (ошибки, «Удалить сообщение?», «звонки недоступны»…)
+   в стиле окна профиля: тёмное «жидкое стекло», текст слева, маленькая
+   цветная иконка у заголовка и текстовые кнопки справа, как в диалогах Telegram.
+   SweetAlert вставляет свои стили сам, поэтому селекторы начинаем с
+   .swal2-container — так они сильнее его собственных. */
+
+.swal2-container {
+    z-index: 10060 !important; /* над окном профиля (10050), под подсказками (10100) */
+    padding: 16px !important;
+}
+
+/* фон: затемнение с размытием, как у окна профиля */
+.swal2-container.swal2-backdrop-show {
+    background: rgba(0, 10, 8, 0.5) !important;
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    animation: fg-swal-fade 260ms ease;
+}
+
+.swal2-container.swal2-backdrop-hide {
+    background: transparent !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    transition: background-color 0.2s ease;
+}
+
+.swal2-container .swal2-popup {
+    /* иконка слева, справа заголовок и текст под ним; кнопки — строкой ниже */
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 14px;
+    align-items: center;
+    width: min(380px, calc(100vw - 24px));
+    padding: 20px 22px 10px;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.02) 40%, rgba(255, 255, 255, 0.04) 100%),
+        rgba(8, 33, 28, 0.86);
+    -webkit-backdrop-filter: blur(14px) saturate(170%);
+    backdrop-filter: blur(14px) saturate(170%);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.3),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.05),
+        0 16px 48px rgba(0, 0, 0, 0.45);
+    color: rgba(255, 255, 255, 0.85);
+    font-family: "SansThai", sans-serif;
+    text-align: left;
+}
+
+.swal2-container .swal2-popup > * {
+    grid-column: 1 / -1;
+}
+
+/* появление «каплей» из центра (масштаб на стекле мерцает), закрытие — обратно */
+.swal2-container .swal2-popup.swal2-show {
+    animation: fg-swal-in 520ms cubic-bezier(0.33, 0, 0.25, 1);
+}
+
+.swal2-container .swal2-popup.swal2-hide {
+    animation: fg-swal-out 220ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
+}
+
+@keyframes fg-swal-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes fg-swal-in {
+    0%   { clip-path: inset(44% 38% 44% 38% round 40px); opacity: 0.6; }
+    35%  { clip-path: inset(6% 24% 6% 24% round 32px); opacity: 1; }
+    65%  { clip-path: inset(0% 1% 0% 1% round 20px); }
+    100% { clip-path: inset(0% 0% 0% 0% round 16px); }
+}
+
+@keyframes fg-swal-out {
+    0%   { clip-path: inset(0% 0% 0% 0% round 16px); opacity: 1; }
+    100% { clip-path: inset(40% 36% 40% 36% round 40px); opacity: 0; }
+}
+
+/* иконка — маленькая, слева от заголовка */
+.swal2-container .swal2-icon {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: center;
+    margin: 0;
+    font-size: 8px; /* размеры иконки SweetAlert заданы в em: 5em = 40px */
+    border-width: 0.3em;
+}
+
+.swal2-container .swal2-icon .swal2-icon-content {
+    font-size: 3.6em;
+    font-weight: 700;
+}
+
+.swal2-container .swal2-icon.swal2-warning {
+    border-color: #ffb84d;
+    color: #ffb84d;
+}
+
+.swal2-container .swal2-icon.swal2-error {
+    border-color: #ff6b6b;
+}
+
+.swal2-container .swal2-icon.swal2-error [class^="swal2-x-mark-line"] {
+    background-color: #ff6b6b;
+}
+
+.swal2-container .swal2-icon.swal2-info,
+.swal2-container .swal2-icon.swal2-question {
+    border-color: #5fe6cc;
+    color: #5fe6cc;
+}
+
+.swal2-container .swal2-icon.swal2-success {
+    border-color: #5fe6cc;
+    color: #5fe6cc;
+}
+
+.swal2-container .swal2-icon.swal2-success [class^="swal2-success-line"] {
+    background-color: #5fe6cc;
+}
+
+.swal2-container .swal2-icon.swal2-success .swal2-success-ring {
+    border-color: rgba(95, 230, 204, 0.3);
+}
+
+/* белые «заплатки» анимации галочки на тёмном фоне видны — убираем */
+.swal2-container .swal2-icon.swal2-success [class^="swal2-success-circular-line"],
+.swal2-container .swal2-icon.swal2-success .swal2-success-fix {
+    background-color: transparent;
+}
+
+.swal2-container .swal2-title {
+    grid-column: 2;
+    grid-row: 1;
+    padding: 0;
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 600;
+    line-height: 1.3;
+    color: #fff;
+    text-align: left;
+}
+
+/* без иконки заголовок занимает всю ширину */
+.swal2-container .swal2-popup:not(:has(.swal2-icon[style*="flex"])) .swal2-title {
+    grid-column: 1 / -1;
+}
+
+.swal2-container .swal2-html-container {
+    grid-column: 1 / -1;
+    margin: 14px 0 0;
+    padding: 0;
+    font-size: 0.95rem;
+    line-height: 1.45;
+    color: rgba(255, 255, 255, 0.8);
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+/* кнопки справа: Cancel, затем главное действие */
+.swal2-container .swal2-actions {
+    justify-content: flex-end;
+    gap: 6px;
+    width: 100%;
+    margin: 14px 0 0;
+    padding: 0;
+}
+
+.swal2-container .swal2-actions .swal2-cancel {
+    order: -1;
+}
+
+.swal2-container .swal2-styled,
+.swal2-container .swal2-styled.swal2-confirm,
+.swal2-container .swal2-styled.swal2-deny,
+.swal2-container .swal2-styled.swal2-cancel {
+    min-width: 72px;
+    margin: 0;
+    padding: 9px 16px;
+    border: none;
+    border-radius: 10px;
+    background: transparent !important; /* перебиваем confirmButtonColor */
+    box-shadow: none !important;
+    color: #5fe6cc;
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    transition: background-color 0.15s ease;
+}
+
+.swal2-container .swal2-styled:hover,
+.swal2-container .swal2-styled:focus-visible {
+    background: rgba(95, 230, 204, 0.12) !important;
+    background-image: none !important;
+    outline: none;
+}
+
+.swal2-container .swal2-styled.swal2-cancel {
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.swal2-container .swal2-styled.swal2-cancel:hover,
+.swal2-container .swal2-styled.swal2-cancel:focus-visible {
+    background: rgba(255, 255, 255, 0.08) !important;
+}
+
+/* опасное действие (например, «удалить у всех») — красным */
+.swal2-container .swal2-styled.fg-swal-danger {
+    color: #ff6b6b;
+}
+
+.swal2-container .swal2-styled.fg-swal-danger:hover,
+.swal2-container .swal2-styled.fg-swal-danger:focus-visible {
+    background: rgba(255, 92, 92, 0.12) !important;
+}
+
+.swal2-container .swal2-close {
+    color: rgba(255, 255, 255, 0.6);
+}
+
+.swal2-container .swal2-close:hover {
+    color: #fff;
+}
+
+.swal2-container .swal2-input,
+.swal2-container .swal2-textarea,
+.swal2-container .swal2-select {
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    color: #fff;
+    box-shadow: none;
+}
+
+.swal2-container .swal2-validation-message {
+    background: rgba(255, 92, 92, 0.12);
+    color: #ff6b6b;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .swal2-container .swal2-popup.swal2-show,
+    .swal2-container .swal2-popup.swal2-hide,
+    .swal2-container.swal2-backdrop-show {
+        animation-duration: 1ms;
+    }
+}

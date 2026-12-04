@@ -18,6 +18,7 @@ import InputAdornment from "@mui/material/InputAdornment";
 import ProfileMenu from "./ProfileMenu";
 import QuickMenu from "./QuickMenu";
 import ChatCalendar, {localDayKey} from "./ChatCalendar";
+import ProfileCard from "./ProfileCard";
 import {ACCOUNT_UPDATED_EVENT} from "./AccountMenu";
 import useGlassSpotlight from "./useGlassSpotlight";
 import useSwipeBack from "./useSwipeBack";
@@ -28,12 +29,14 @@ import {
     SearchLoading,
     SearchNotFound,
     SearchResults,
+    SEARCH_MIN_CHARS,
 } from "./components/Search";
 import {useNavigate} from "react-router-dom";
 import dbmgr from "../utils/IDB";
 import ChatMenuIcon from '@mui/icons-material/MoreVert';
 import CallIcon from '@mui/icons-material/CallOutlined';
 import ArrowBackIcon from '@mui/icons-material/ArrowBackRounded';
+import CloseChatIcon from '@mui/icons-material/CloseRounded';
 import NotificationIcon from '@mui/icons-material/NotificationsNone';
 import EmojiIcon from '@mui/icons-material/SentimentSatisfiedAltRounded';
 import SendIcon from '@mui/icons-material/SendRounded';
@@ -42,6 +45,7 @@ import ScrollDownIcon from '@mui/icons-material/KeyboardArrowDownRounded';
 import ChatBubbleIcon from '@mui/icons-material/ChatBubbleOutlineRounded';
 import {sendWS, subscribeWS, onWS, isSessionReady, probeConnection} from "../utils/Websocket";
 import {takeChatCache, writeChatCache} from "../utils/ChatCache";
+import {dropHistoryChat, loadHistory, saveHistoryChat, setHistorySyncedAt} from "../utils/HistoryCache";
 import {avatarSrc} from "../utils/Avatars";
 import VerifiedBadge from "./components/VerifiedBadge";
 import {EmojiText, splitEmoji, normalizeEmojiText, emojiOnlyCount} from "./emoji/Emoji";
@@ -63,8 +67,8 @@ const SEND_PROBE_MS = 4000;
 // иначе после выхода и входа открывался чат прошлого сеанса.
 export const OPEN_CHAT_KEY = "fg:open-chat";
 
-// Время отправки по client_message_id — в консоль пишем, через сколько
-// сервер подтвердил сообщение ([send] … ms).
+// Время отправки по client_message_id для ещё не подтверждённых сервером
+// сообщений: есть запись — значит, отправляем повторно (is_resend).
 const sendStartedAt = new Map();
 // client_message_id сообщений, отправленных с этого устройства (в этой вкладке):
 // свои с других устройств отличаем по их отсутствию здесь
@@ -172,6 +176,14 @@ function pumpSendQueue(getPending) {
 
 // сколько сообщений рисовать при открытии чата и добавлять при прокрутке вверх
 const RENDER_STEP = 50;
+const RENDER_INITIAL = 100; // при открытии чата — последние 100
+// фоновая подгрузка истории (по странице в 100 сообщений)
+const HISTORY_OPEN_CHAT_PAUSE_MS = 120; // между страницами открытого чата
+const HISTORY_PAUSE_MS = 400;           // между страницами остальных чатов
+const HISTORY_RETRY_MS = 3000;          // после ошибки
+const HISTORY_IDLE_MS = 5000;           // всё загружено — проверяем, не появились ли новые чаты
+const HISTORY_MAX_FAILURES = 3;         // столько ошибок подряд — чат в этот раз пропускаем
+const HISTORY_SYNC_MARGIN_S = 120;      // запас при сверке удалённого (часы, задержки)
 const GROW_THRESHOLD_PX = 400;
 // Просим сервер отдавать по частям: чаты — без аватарок (они следом пачками),
 // сообщения — по чату и без содержимого фото/голосовых (веб показывает текст).
@@ -266,6 +278,9 @@ const SIDEBAR_WIDTH_KEY = "fg-sidebar-width";
 const SIDEBAR_COMPACT_WIDTH = 84;
 const SIDEBAR_COMPACT_THRESHOLD = 200;
 const COMPACT_SEARCH_HINT = "Widen the sidebar to use search";
+// поиск: пауза после ввода перед запросом и сколько помним ответы
+const SEARCH_DEBOUNCE_MS = 250;
+const SEARCH_CACHE_MS = 30000;
 
 // Телефонная раскладка (одна панель на весь экран) — та же граница, что в CSS.
 const MOBILE_QUERY = "(max-width: 768px)";
@@ -508,6 +523,9 @@ export default function MainContainer({setPage}) {
     // Календарь у даты в чате и подгруженная ради него история: более ранние
     // сообщения, чем те, что сервер прислал в общем списке (там — последние).
     const [calendar, setCalendar] = useState(null); // {anchorEl, day}
+    // карточка собеседника (нажатие на аватарку или имя в шапке чата)
+    const [profileCardOpen, setProfileCardOpen] = useState(false);
+    const chatHeadAvatarRef = useRef(null);
     const [chatDays, setChatDays] = useState(() => new Map()); // чат -> Map(день -> {first_id, count})
     const [loadingDay, setLoadingDay] = useState(null);
     const [olderByChat, setOlderByChat] = useState(() => new Map()); // чат -> [сообщения]
@@ -590,6 +608,10 @@ export default function MainContainer({setPage}) {
     // сразу, пока сервер не пришлёт их обратно (событие или get_messages).
     const [pendingMessages, setPendingMessages] = useState([]);
     const searchRequestId = useRef(0);
+    // request_id -> запрос, на который ждём ответ; и недавние ответы по запросу
+    // (повторный ввод того же — без сервера и мгновенно)
+    const searchPendingRef = useRef(new Map());
+    const searchCacheRef = useRef(new Map());
 
 
     // Resize sidebar
@@ -737,8 +759,18 @@ export default function MainContainer({setPage}) {
             debounce((value) => {
                 const trimmed = value.trim();
 
-                if (trimmed.length < 3) {
+                if (trimmed.length < SEARCH_MIN_CHARS) {
+                    searchRequestId.current += 1; // ответы на прежние запросы больше не нужны
                     setSearchData(null);
+                    setSearchIsLoading(false);
+                    return;
+                }
+
+                const key = trimmed.toLowerCase();
+                const cached = searchCacheRef.current.get(key);
+                if (cached && Date.now() - cached.at < SEARCH_CACHE_MS) {
+                    searchRequestId.current += 1;
+                    setSearchData(cached.data);
                     setSearchIsLoading(false);
                     return;
                 }
@@ -746,6 +778,7 @@ export default function MainContainer({setPage}) {
                 setSearchIsLoading(true);
                 searchRequestId.current += 1;
                 const currentRequestId = searchRequestId.current;
+                searchPendingRef.current.set(currentRequestId, key);
 
                 sendWS({
                     type: "search",
@@ -753,7 +786,7 @@ export default function MainContainer({setPage}) {
                     request_id: currentRequestId,
                     token: localStorage.getItem("DC1-DEVICE-TOKEN")
                 });
-            }, 700),
+            }, SEARCH_DEBOUNCE_MS),
         []
     );
 
@@ -940,6 +973,11 @@ export default function MainContainer({setPage}) {
 
     // Send message
     function sendMessage() {
+        if (sendText(message)) setMessage("");
+    }
+
+    // Отправить текст в открытый чат (поле ввода, кнопка приветствия в пустом чате).
+    function sendText(message) {
         if (message.trim().length > 0 && selectedChat) {
             const fromId = parseInt(JSON.parse(localStorage.getItem("DC1-USR-ACC"))?.id || 0);
             const chatId = parseInt(selectedChat);
@@ -975,9 +1013,9 @@ export default function MainContainer({setPage}) {
                     probeConnection();
                 }
             }, SEND_PROBE_MS);
-
-            setMessage("");
+            return true;
         }
+        return false;
     }
 
     // ===== Чаты и сообщения =====
@@ -1107,6 +1145,7 @@ export default function MainContainer({setPage}) {
             if (!payload.is_ok) return;
             waiting.messages = false;
             serverDataRef.current.messages = true;
+            setServerMessagesReady(true);
             const stream = streams.get(payload['req_id']);
             streams.delete(payload['req_id']);
             if (!payload['streamed']) {
@@ -1139,6 +1178,9 @@ export default function MainContainer({setPage}) {
                         return;
                     }
                 }
+                if (payload.error === "Messaging restricted") {
+                    showTopHint("You can't message this user", 3500);
+                }
                 setPendingMessages((prev) => {
                     const i = failedId
                         ? prev.findIndex((m) => m.client_message_id === failedId && !m.failed)
@@ -1151,12 +1193,26 @@ export default function MainContainer({setPage}) {
                 return;
             }
             const msg = payload['message'];
-            const startedAt = sendStartedAt.get(msg?.client_message_id);
-            if (startedAt != null) {
-                sendStartedAt.delete(msg.client_message_id);
-                console.info(`[send] confirmed in ${Math.round(performance.now() - startedAt)} ms`);
-            } else {
-                console.info("[send] confirmed (no client_message_id in reply)");
+            if (msg?.client_message_id != null) sendStartedAt.delete(msg.client_message_id);
+            // Первое сообщение в новый чат (в том числе в «Saved Messages»): сервер
+            // только что создал переписку. Открытый чат и ещё не подтверждённые
+            // сообщения переходят на её id, а список чатов освежаем — она в нём появится.
+            const sentFrom = msg?.client_message_id != null ? findPending(msg.client_message_id) : null;
+            const newChatId = Number(msg?.chat?.id);
+            if (sentFrom && sentFrom.chat?.id == null && Number.isFinite(newChatId)) {
+                const target = sentFrom.target_id;
+                const moveToChat = (list) => list.map((m) => (
+                    m.chat?.id == null && m.target_id === target ? {...m, chat: {id: newChatId}} : m
+                ));
+                pendingRef.current = moveToChat(pendingRef.current);
+                setPendingMessages(moveToChat);
+                if (String(selectedChatRef.current) === String(target) && currentChatIdRef.current == null) {
+                    current_chat_super_id.id = newChatId;
+                    currentChatIdRef.current = newChatId;
+                    setCurrentChatId(newChatId);
+                    setCurrChatProfile((p) => (p && p.chat_id == null ? {...p, chat_id: newChatId} : p));
+                }
+                request("get_chats", CHATS_REQUEST);
             }
             if (msg && msg.chat && msg.contents) {
                 addLive(msg);
@@ -1183,6 +1239,18 @@ export default function MainContainer({setPage}) {
                 showTopHint("Message was not sent. Please try again", 4000);
                 return;
             }
+            // изменилась запись чата (например, собеседник заблокировал или разблокировал)
+            if (type === "db_user_chat_changed" && data['user_chat']) {
+                const chatId = Number(data['chat_id'] ?? data['user_chat'].chat_id);
+                const uc = data['user_chat'];
+                const fields = {};
+                for (const key of ["is_blocked", "is_blocked_by_peer", "is_online", "last_seen"]) {
+                    if (key in uc) fields[key] = uc[key];
+                }
+                setUserChats((prev) => prev.map((c) => (c.chat_id === chatId ? {...c, ...fields} : c)));
+                setCurrChatProfile((p) => (p && p.chat_id === chatId ? {...p, ...fields} : p));
+                return;
+            }
             if (type === "message_deleted" && msg) {
                 const gone = {chat: {id: msg.chat?.id ?? data['chat_id']}, id: msg.id};
                 const goneKey = idKey(gone);
@@ -1195,6 +1263,12 @@ export default function MainContainer({setPage}) {
                     next.set(gone.chat.id, list.filter((m) => idKey(m) !== goneKey));
                     return next;
                 });
+                // и из сохранённой в браузере истории, ещё не показанной
+                const parked = parkedRef.current.get(gone.chat.id);
+                if (parked?.messages.some((m) => idKey(m) === goneKey)) {
+                    parked.messages = parked.messages.filter((m) => idKey(m) !== goneKey);
+                    saveHistoryChat(gone.chat.id, parked.messages, parked.complete);
+                }
                 return;
             }
             if (!msg || (type !== "send_message" && type !== "receive_message")) return;
@@ -1326,8 +1400,8 @@ export default function MainContainer({setPage}) {
     // пачками, когда долистали почти до верха. У каждого пузыря размытие фона
     // (backdrop-filter): сотни таких слоёв разом видеокарта собирает секундами —
     // отсюда было подвисание при открытии длинной переписки.
-    const [renderWindow, setRenderWindow] = useState({chatId: null, count: RENDER_STEP});
-    const renderCount = renderWindow.chatId === currentChatId ? renderWindow.count : RENDER_STEP;
+    const [renderWindow, setRenderWindow] = useState({chatId: null, count: RENDER_INITIAL});
+    const renderCount = renderWindow.chatId === currentChatId ? renderWindow.count : RENDER_INITIAL;
     const visibleMessages = useMemo(
         () => (currChatMessages.length > renderCount ? currChatMessages.slice(-renderCount) : currChatMessages),
         [currChatMessages, renderCount]
@@ -1369,7 +1443,11 @@ export default function MainContainer({setPage}) {
             return;
         }
         setCalendar({anchorEl, day: dayKey});
-        const chatId = currentChatId;
+        loadChatDays(currentChatId);
+    };
+
+    // Дни чата с сообщениями (для календаря и статистики в карточке профиля).
+    const loadChatDays = (chatId) => {
         askWS("get_chat_days", {
             chat_id: chatId,
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
@@ -1381,52 +1459,121 @@ export default function MainContainer({setPage}) {
     };
 
     // ===== История: более ранние сообщения с сервера =====
-    // Общий список с сервера — только последние сообщения чата; более ранние
-    // догружаем страницами по 100 (при прокрутке вверх и для календаря).
+    // Общий список с сервера — только последние сообщения чата (на каждый чат
+    // от 5 до 100); более ранние догружаем страницами по 100: в фоне для всех
+    // чатов (сначала открытый), при прокрутке вверх и для календаря. Всё
+    // загруженное сохраняется в браузере (utils/HistoryCache).
     const [loadingOlder, setLoadingOlder] = useState(false);
     const olderBusyRef = useRef(false);
     const olderDoneRef = useRef(new Set()); // чаты, где раньше уже ничего нет
-    const oldestLoadedId = (chatId) => [
-        ...(olderRef.current.get(chatId) ?? []),
-        ...(messagesByChatRef.current.get(chatId) ?? []),
-    ].reduce((min, m) => Math.min(min, Number(m?.id) || Infinity), Infinity);
+    // самое раннее загруженное по чату — сразу, не дожидаясь перерисовки
+    const oldestKnownRef = useRef(new Map());
+    const chatLocksRef = useRef(new Map()); // чат -> запрос страницы, который идёт сейчас
+    // Сохранённая в браузере история, ещё не присоединённая к ленте: между ней
+    // и последними сообщениями с сервера мог появиться разрыв (пока приложение
+    // было закрыто, пришло больше сообщений, чем сервер отдаёт сразу).
+    const parkedRef = useRef(new Map()); // чат -> {messages, complete, maxId}
+    const [historyTick, setHistoryTick] = useState(0); // «сохранить ещё раз» (например, чат стал complete)
+    const minId = (list, start = Infinity) =>
+        (list ?? []).reduce((min, m) => Math.min(min, Number(m?.id) || Infinity), start);
+    const oldestLoadedId = (chatId) => minId(
+        messagesByChatRef.current.get(chatId),
+        minId(olderRef.current.get(chatId), oldestKnownRef.current.get(chatId) ?? Infinity),
+    );
+    const noteOldest = (chatId, id) => {
+        if (!Number.isFinite(id)) return;
+        oldestKnownRef.current.set(chatId, Math.min(oldestKnownRef.current.get(chatId) ?? Infinity, id));
+    };
+    const markHistoryDone = (chatId) => {
+        if (olderDoneRef.current.has(chatId)) return;
+        olderDoneRef.current.add(chatId);
+        setHistoryTick((n) => n + 1);
+    };
+    // добавить ранние сообщения в начало ленты чата (только те, что раньше уже загруженных)
+    const prependOlder = (chatId, list) => {
+        if (!list.length) return;
+        noteOldest(chatId, minId(list));
+        setOlderByChat((prev) => {
+            const cur = prev.get(chatId) ?? [];
+            const curMin = minId(cur);
+            const add = list.filter((m) => (Number(m?.id) || 0) < curMin);
+            return add.length ? new Map(prev).set(chatId, [...add, ...cur]) : prev;
+        });
+    };
 
-    // Одна страница до сообщения oldest. beforeApply — прямо перед тем, как
-    // страница попадёт в ленту (запомнить прокрутку и т. п.).
-    const fetchOlderPage = async (chatId, oldest, beforeApply) => {
-        const res = await askWS("get_chat_history_page", {
-            chat_id: chatId,
-            anchor_message_id: oldest,
-            before_limit: 100,
-            after_limit: 0,
-        }, (p) => p.chat_id === chatId);
-        if (!res.is_ok) return {got: [], hasOlder: false};
-        const got = (res.messages ?? [])
-            .filter((m) => (Number(m?.id) || 0) < oldest)
-            .sort(compareMessages);
-        if (!got.length || !res.has_older) olderDoneRef.current.add(chatId);
-        if (got.length) {
-            beforeApply?.(got);
-            setOlderByChat((prev) => {
-                const cur = prev.get(chatId) ?? [];
-                const curMin = cur.reduce((min, m) => Math.min(min, Number(m?.id) || Infinity), Infinity);
-                const add = got.filter((m) => (Number(m?.id) || 0) < curMin);
-                return add.length ? new Map(prev).set(chatId, [...add, ...cur]) : prev;
-            });
+    // Сохранённая история чата стыкуется с загруженной, если между ними нет
+    // разрыва: её самое новое сообщение не раньше самого раннего загруженного.
+    // noOlder — сервер сказал, что раньше загруженного ничего нет: значит, всё
+    // сохранённое ниже удалено.
+    const connectParked = (chatId, noOlder = false) => {
+        const parked = parkedRef.current.get(chatId);
+        if (!parked) return false;
+        const oldest = oldestLoadedId(chatId);
+        if (Number.isFinite(oldest) && oldest <= parked.maxId + 1) {
+            parkedRef.current.delete(chatId);
+            prependOlder(chatId, parked.messages.filter((m) => (Number(m?.id) || 0) < oldest));
+            if (parked.complete) markHistoryDone(chatId);
+            return true;
         }
-        return {got, hasOlder: Boolean(res.has_older)};
+        if (noOlder) {
+            parkedRef.current.delete(chatId);
+            dropHistoryChat(chatId); // сохранённое целиком удалено на сервере
+            markHistoryDone(chatId);
+        }
+        return false;
+    };
+
+    // Одна страница раньше уже загруженного. Запросы по одному чату идут по
+    // очереди (фон, прокрутка и календарь не берут одну и ту же страницу).
+    // beforeApply — прямо перед тем, как страница попадёт в ленту (запомнить
+    // прокрутку и т. п.).
+    const fetchOlderPage = (chatId, {beforeApply, background = false} = {}) => {
+        const prevLock = chatLocksRef.current.get(chatId) ?? Promise.resolve();
+        const run = prevLock.catch(() => {}).then(async () => {
+            if (olderDoneRef.current.has(chatId)) return {got: [], hasOlder: false};
+            if (connectParked(chatId)) return {got: [], hasOlder: !olderDoneRef.current.has(chatId), connected: true};
+            // ещё ничего не загружено (сервер прислал последние сообщения не всем
+            // чатам) — без опоры: сервер отдаст самые новые
+            const oldest = oldestLoadedId(chatId);
+            const reqId = `hist-${chatId}-${oldest}-${Date.now()}`;
+            const res = await askWS("get_chat_history_page", {
+                chat_id: chatId,
+                anchor_message_id: Number.isFinite(oldest) ? oldest : undefined,
+                before_limit: 100,
+                after_limit: 0,
+                without_media: true,
+                background,
+                req_id: reqId,
+            }, (p) => p.req_id === reqId || (p.req_id == null && p.chat_id === chatId));
+            if (!res.is_ok) return {got: [], hasOlder: false, failed: true};
+            const got = (res.messages ?? [])
+                .filter((m) => (Number(m?.id) || 0) < oldest)
+                .sort(compareMessages);
+            const hasOlder = Boolean(res.has_older) && got.length > 0;
+            if (got.length) {
+                beforeApply?.(got);
+                prependOlder(chatId, got);
+            }
+            // дошли до сохранённой истории — дальше берём её, без запросов
+            if (!connectParked(chatId, !hasOlder) && !hasOlder) markHistoryDone(chatId);
+            return {got, hasOlder: hasOlder && !olderDoneRef.current.has(chatId)};
+        });
+        chatLocksRef.current.set(chatId, run);
+        run.finally(() => {
+            if (chatLocksRef.current.get(chatId) === run) chatLocksRef.current.delete(chatId);
+        }).catch(() => {});
+        return run;
     };
 
     // Для календаря: догружаем, пока не дойдём до нужного сообщения — без
     // пропусков в ленте.
     const loadOlderUntil = async (chatId, firstId) => {
-        let oldest = oldestLoadedId(chatId);
-        for (let page = 0; page < 60; page += 1) {
+        for (let page = 0; page < 200; page += 1) {
+            const oldest = oldestLoadedId(chatId);
             if (!Number.isFinite(oldest) || oldest <= firstId || olderDoneRef.current.has(chatId)) return;
-            const {got, hasOlder} = await fetchOlderPage(chatId, oldest);
-            if (!got.length) return;
-            oldest = Math.min(...got.map((m) => Number(m.id) || oldest));
-            if (!hasOlder) return;
+            const {got, hasOlder, connected} = await fetchOlderPage(chatId);
+            if (connected) continue;
+            if (!got.length || !hasOlder) return;
         }
     };
 
@@ -1439,15 +1586,16 @@ export default function MainContainer({setPage}) {
         const onScroll = async () => {
             if (content.scrollTop > GROW_THRESHOLD_PX || olderBusyRef.current) return;
             if (olderDoneRef.current.has(chatId) || content.scrollHeight <= content.clientHeight) return;
-            const oldest = oldestLoadedId(chatId);
-            if (!Number.isFinite(oldest)) return;
+            if (!Number.isFinite(oldestLoadedId(chatId))) return;
             olderBusyRef.current = true;
             setLoadingOlder(true);
             try {
-                await fetchOlderPage(chatId, oldest, (got) => {
-                    if (currentChatIdRef.current !== chatId) return;
-                    growAnchorRef.current = {height: content.scrollHeight, top: content.scrollTop};
-                    setRenderWindow({chatId, count: currChatMessagesRef.current.length + got.length});
+                await fetchOlderPage(chatId, {
+                    beforeApply: (got) => {
+                        if (currentChatIdRef.current !== chatId) return;
+                        growAnchorRef.current = {height: content.scrollHeight, top: content.scrollTop};
+                        setRenderWindow({chatId, count: currChatMessagesRef.current.length + got.length});
+                    },
                 });
             } catch {
                 // нет ответа — попробуем при следующей прокрутке
@@ -1460,6 +1608,219 @@ export default function MainContainer({setPage}) {
         return () => content.removeEventListener("scroll", onScroll);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [hasHiddenMessages, currentChatId]);
+
+    // ===== Сохранённая в браузере история и фоновая подгрузка =====
+    // При запуске: сохранённую историю откладываем (parkedRef), спрашиваем у
+    // сервера, что из неё удалили, пока приложение было закрыто
+    // (get_deleted_messages), и, когда пришли последние сообщения, стыкуем её с
+    // ними. Затем в фоне догружаем раньше — для всех чатов, начиная с открытого.
+    const [serverMessagesReady, setServerMessagesReady] = useState(false);
+    const [historyReady, setHistoryReady] = useState(false); // удалённое сверено
+    const historySyncedAtRef = useRef(null);
+    const userChatsRef = useRef(userChats);
+    userChatsRef.current = userChats;
+
+    // убрать удалённые сообщения отовсюду: сохранённое, догруженное, последние
+    const applyDeletedMessages = (pairs) => {
+        if (!pairs.length) return;
+        const byChat = new Map();
+        for (const [chatId, id] of pairs) {
+            if (!byChat.has(chatId)) byChat.set(chatId, new Set());
+            byChat.get(chatId).add(Number(id));
+        }
+        const gone = (m) => byChat.get(m?.chat?.id)?.has(Number(m?.id));
+        for (const [chatId, ids] of byChat) {
+            const parked = parkedRef.current.get(chatId);
+            if (!parked) continue;
+            const left = parked.messages.filter((m) => !ids.has(Number(m?.id)));
+            if (left.length === parked.messages.length) continue;
+            parked.messages = left;
+            // сразу в браузер: иначе при следующем запуске удалённое вернётся
+            if (left.length) saveHistoryChat(chatId, left, parked.complete);
+            else {
+                parkedRef.current.delete(chatId);
+                dropHistoryChat(chatId);
+            }
+        }
+        setOlderByChat((prev) => {
+            let next = null;
+            for (const [chatId, list] of prev) {
+                if (!byChat.has(chatId) || !list.some(gone)) continue;
+                next = next ?? new Map(prev);
+                next.set(chatId, list.filter((m) => !gone(m)));
+            }
+            return next ?? prev;
+        });
+        setUserMessages((prev) => (prev.some(gone) ? prev.filter((m) => !gone(m)) : prev));
+    };
+
+    const forgetSavedHistory = () => {
+        for (const chatId of parkedRef.current.keys()) dropHistoryChat(chatId);
+        parkedRef.current.clear();
+    };
+
+    useEffect(() => {
+        let alive = true;
+        let parkedOnce = false;
+        const savedPromise = loadHistory();
+        const sync = async () => {
+            if (!alive || !isSessionReady()) return;
+            const saved = await savedPromise;
+            if (!alive) return;
+            if (!parkedOnce) {
+                parkedOnce = true;
+                historySyncedAtRef.current = saved?.syncedAt ?? null;
+                saved?.chats.forEach((entry, chatId) => {
+                    const maxId = entry.messages.reduce((max, m) => Math.max(max, Number(m?.id) || 0), 0);
+                    parkedRef.current.set(chatId, {messages: entry.messages, complete: entry.complete, maxId});
+                });
+            }
+            const since = historySyncedAtRef.current;
+            const reqId = `deleted-${Date.now()}`;
+            try {
+                const res = await askWS("get_deleted_messages", {
+                    since: since == null ? null : Math.max(0, since - HISTORY_SYNC_MARGIN_S),
+                    req_id: reqId,
+                }, (p) => p.req_id === reqId);
+                if (!alive) return;
+                if (!res.is_ok) throw new Error(res.error || "get_deleted_messages failed");
+                // удалённого слишком много — проще загрузить историю заново
+                if (res.truncated) forgetSavedHistory();
+                else applyDeletedMessages(res.deleted ?? []);
+                historySyncedAtRef.current = Number(res.now) || null;
+                if (res.now) setHistorySyncedAt(Number(res.now));
+            } catch (e) {
+                // сервер не ответил или ещё не знает запроса: не знаем, что удалено
+                // за это время, — сохранённой истории не верим, загрузим заново
+                if (!alive) return;
+                console.warn("Could not check deleted messages, saved history is dropped:", e);
+                forgetSavedHistory();
+            }
+            if (alive) setHistoryReady(true);
+        };
+        sync();
+        // после переподключения: удалённое, пока связи не было
+        window.addEventListener("fg:session-ready", sync);
+        return () => {
+            alive = false;
+            window.removeEventListener("fg:session-ready", sync);
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    // последние сообщения пришли — стыкуем с ними сохранённую историю
+    useEffect(() => {
+        if (!historyReady || !serverMessagesReady) return;
+        for (const chatId of [...parkedRef.current.keys()]) {
+            if (messagesByChatRef.current.get(chatId)?.length) connectParked(chatId);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [historyReady, serverMessagesReady]);
+
+    // Фон: по странице за раз, сначала открытый чат, затем остальные по списку.
+    // Для чата без последних сообщений (сервер отдаёт их не всем чатам сразу)
+    // первая страница — самые новые сообщения.
+    useEffect(() => {
+        if (!historyReady || !serverMessagesReady) return undefined;
+        let alive = true;
+        const failures = new Map();
+        const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        const pick = () => {
+            const order = [currentChatIdRef.current, ...userChatsRef.current.map((c) => c?.chat_id)];
+            return order.find((chatId) => chatId != null
+                && !olderDoneRef.current.has(chatId)
+                && (failures.get(chatId) ?? 0) < HISTORY_MAX_FAILURES) ?? null;
+        };
+        (async () => {
+            while (alive) {
+                const chatId = pick();
+                if (chatId == null) {
+                    await sleep(HISTORY_IDLE_MS); // всё загружено — ждём новых чатов
+                    continue;
+                }
+                try {
+                    const {failed} = await fetchOlderPage(chatId, {background: true});
+                    if (failed) failures.set(chatId, (failures.get(chatId) ?? 0) + 1);
+                    else failures.delete(chatId);
+                } catch {
+                    failures.set(chatId, (failures.get(chatId) ?? 0) + 1);
+                    await sleep(HISTORY_RETRY_MS);
+                }
+                await sleep(chatId === currentChatIdRef.current ? HISTORY_OPEN_CHAT_PAUSE_MS : HISTORY_PAUSE_MS);
+            }
+        })();
+        return () => {
+            alive = false;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [historyReady, serverMessagesReady]);
+
+    // После переподключения сервер присылает последние сообщения заново. Если
+    // пока связи не было, пришло больше, чем он отдаёт сразу, новый блок
+    // начинается позже, чем кончался прежний, — между ним и догруженной историей
+    // разрыв. Тогда догруженное (вместе с прежним блоком) откладываем и
+    // стыкуем, как сохранённую историю: сразу или после фоновых запросов.
+    const lastRecentRef = useRef(new Map()); // чат -> последние сообщения при прошлой проверке
+    const reattachRef = useRef(new Set());   // чаты, которые надо состыковать после перерисовки
+    useEffect(() => {
+        if (!serverMessagesReady) return;
+        for (const [chatId, list] of messagesByChat) {
+            const prev = lastRecentRef.current.get(chatId);
+            lastRecentRef.current.set(chatId, list);
+            const prevServer = (prev ?? NO_MESSAGES).filter((m) => (Number(m?.id) || 0) > 0);
+            if (!prevServer.length || !list.length || parkedRef.current.has(chatId)) continue;
+            const prevMax = prevServer.reduce((max, m) => Math.max(max, Number(m.id)), 0);
+            if (minId(list) <= prevMax + 1) continue;
+            const older = olderRef.current.get(chatId) ?? NO_MESSAGES;
+            const firstPrev = minId(prevServer);
+            parkedRef.current.set(chatId, {
+                messages: [...older.filter((m) => (Number(m?.id) || 0) < firstPrev), ...prevServer],
+                complete: olderDoneRef.current.has(chatId),
+                maxId: prevMax,
+            });
+            olderDoneRef.current.delete(chatId);
+            oldestKnownRef.current.delete(chatId);
+            reattachRef.current.add(chatId);
+            setOlderByChat((cur) => {
+                if (!cur.has(chatId)) return cur;
+                const next = new Map(cur);
+                next.delete(chatId);
+                return next;
+            });
+            setHistoryTick((n) => n + 1);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [messagesByChat, serverMessagesReady]);
+    useEffect(() => {
+        for (const chatId of [...reattachRef.current]) {
+            if (olderByChat.has(chatId)) continue; // ещё не перерисовали
+            reattachRef.current.delete(chatId);
+            if (historyReady) connectParked(chatId);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [olderByChat, historyTick, historyReady]);
+
+    // Сохраняем в браузер изменившиеся чаты: догруженное + последние сообщения.
+    // Чат с ещё не состыкованной сохранённой историей не трогаем — иначе
+    // затрём её более короткой.
+    const savedSigRef = useRef(new Map());
+    useEffect(() => {
+        if (!historyReady || !serverMessagesReady) return;
+        const chatIds = new Set([...olderByChat.keys(), ...messagesByChat.keys()]);
+        for (const chatId of chatIds) {
+            if (parkedRef.current.has(chatId)) continue;
+            const older = olderByChat.get(chatId) ?? NO_MESSAGES;
+            const recent = (messagesByChat.get(chatId) ?? NO_MESSAGES).filter((m) => (Number(m?.id) || 0) > 0);
+            const complete = olderDoneRef.current.has(chatId);
+            const sig = `${older.length}:${older[0]?.id}:${older[older.length - 1]?.id}`
+                + `|${recent.length}:${recent[0]?.id}:${recent[recent.length - 1]?.id}|${complete}`;
+            if (savedSigRef.current.get(chatId) === sig) continue;
+            savedSigRef.current.set(chatId, sig);
+            const firstRecent = minId(recent);
+            saveHistoryChat(chatId, [...older.filter((m) => (Number(m?.id) || 0) < firstRecent), ...recent], complete);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [olderByChat, messagesByChat, historyReady, serverMessagesReady, historyTick]);
 
     const pickCalendarDay = async (dayKey, info) => {
         const chatId = currentChatId;
@@ -1477,9 +1838,106 @@ export default function MainContainer({setPage}) {
         setJumpTarget({chatId, day: dayKey});
     };
 
-    // другой чат — календарь закрываем
+    // Профиль открытого чата берётся при открытии (иногда ещё из кэша) — когда
+    // с сервера приходит свежий список, обновляем и его: username, телефон,
+    // блокировка, имя контакта. Аватарку, если в новом списке её пока нет, оставляем.
+    useEffect(() => {
+        setCurrChatProfile((p) => {
+            if (!p || p.chat_id == null) return p;
+            const fresh = userChats.find((c) => c.chat_id === p.chat_id);
+            if (!fresh || fresh === p) return p;
+            return {...p, ...fresh, avatar_base64: fresh.avatar_base64 ?? p.avatar_base64};
+        });
+    }, [userChats]);
+
+    // Звонок (из шапки чата и из карточки профиля). Служебные аккаунты звонки
+    // не принимают — предупреждаем; остальным звонков пока нет.
+    const handleCall = () => {
+        if (currChatProfile?.is_service_account) {
+            Swal.fire({
+                title: "Calls unavailable",
+                text: `${userDisplayName(currChatProfile) || "This account"} doesn't accept calls.`,
+                icon: "warning",
+                confirmButtonText: "OK",
+            });
+            return;
+        }
+        showTopHint("Calls are coming soon");
+    };
+
+    // Писать в чат нельзя: я заблокировал собеседника, он меня или это служебный аккаунт.
+    const messagingRestricted = Boolean(currChatProfile && !currChatProfile.is_saved_messages && (
+        currChatProfile.is_blocked || currChatProfile.is_blocked_by_peer || currChatProfile.is_service_account
+    ));
+    const isSavedChat = Boolean(currChatProfile?.is_saved_messages);
+
+    // Поиск: свой аккаунт в выдаче заменяем на «Saved Messages» (чат с самим
+    // собой). Он же находится по словам «saved messages» и «cloud».
+    const searchItems = useMemo(() => {
+        const myId = Number(myAccount?.id);
+        const q = search.trim().toLowerCase().replace(/^@/, "");
+        const serverItems = searchData?.is_ok ? searchData.data : [];
+        const others = serverItems.filter((item) => Number(item.id) !== myId);
+        if (!Number.isFinite(myId) || q.length < SEARCH_MIN_CHARS) return others;
+
+        const fullName = [myAccount?.first_name, myAccount?.last_name].filter(Boolean).join(" ");
+        const phrases = ["saved messages", "cloud", fullName, myAccount?.username]
+            .filter(Boolean)
+            .map((s) => String(s).toLowerCase());
+        const words = phrases.flatMap((s) => s.split(/\s+/));
+        const matches = phrases.some((s) => s.startsWith(q)) || words.some((w) => w.startsWith(q))
+            || serverItems.some((item) => Number(item.id) === myId);
+        if (!matches) return others;
+
+        const saved = userChats.find((c) => c.is_saved_messages);
+        const fromServer = serverItems.find((item) => Number(item.id) === myId && item.is_saved_messages);
+        const entry = saved
+            ? {...saved, id: saved.user_id ?? myId}
+            : fromServer ?? {id: myId, user_id: myId, chat_id: null, name: "Saved Messages", is_saved_messages: true};
+        return [entry, ...others];
+    }, [search, searchData, myAccount, userChats]);
+
+    // Карточка профиля: изменить поля чата здесь же (в списке и в открытом чате).
+    const updateChatFields = (chatId, fields) => {
+        setUserChats((prev) => prev.map((c) => (c.chat_id === chatId ? {...c, ...fields} : c)));
+        setCurrChatProfile((p) => (p && p.chat_id === chatId ? {...p, ...fields} : p));
+    };
+
+    // Заблокировать / разблокировать собеседника.
+    const setPeerBlocked = async (isBlocked) => {
+        const chatId = currChatProfile?.chat_id;
+        if (chatId == null) throw new Error("No chat");
+        const res = await askWS("set-chat-block-state", {chat_id: chatId, is_blocked: isBlocked},
+            (p) => p.chat_id === chatId || p.is_ok === false, 10000);
+        if (!res.is_ok) throw new Error(res.error || "Could not change the block");
+        updateChatFields(chatId, {is_blocked: isBlocked});
+        showTopHint(isBlocked ? "User blocked" : "User unblocked");
+    };
+
+    // Записать собеседника в контакты под своим именем (или убрать оттуда).
+    const savePeerContact = async (contact) => {
+        const chatId = currChatProfile?.chat_id;
+        if (chatId == null) throw new Error("No chat");
+        const res = await askWS("set-contact", {
+            chat_id: chatId,
+            is_contact: Boolean(contact),
+            first_name: contact?.firstName ?? "",
+            last_name: contact?.lastName ?? "",
+        }, (p) => p.chat_id === chatId, 10000);
+        if (!res.is_ok) throw new Error(res.error || "Could not save the contact");
+        updateChatFields(chatId, {
+            is_contact: res.is_contact || undefined,
+            contact_first_name: res.contact_first_name ?? undefined,
+            contact_last_name: res.contact_last_name ?? undefined,
+            ...(res.name ? {name: res.name} : {}),
+        });
+        showTopHint(contact ? "Contact saved" : "Contact deleted");
+    };
+
+    // другой чат — календарь и карточку профиля закрываем
     useEffect(() => {
         setCalendar(null);
+        setProfileCardOpen(false);
         setLoadingDay(null);
     }, [currentChatId]);
 
@@ -1571,31 +2029,26 @@ export default function MainContainer({setPage}) {
     }, [visibleMessages]);
     // Search subscription
     useEffect(() => {
-        const unsub = subscribeWS("search", (payload) => {
-            // Игнорируем старые запросы
-
-            setSearchIsLoading(false);
-
-            if (payload.is_ok) {
-                const dataArray = Object.values(payload.items || {}); // превращаем объект в массив
-                setSearchData({is_ok: true, data: dataArray});
-            } else {
-                setSearchData({is_ok: false, data: payload.error});
+        const unsub = onWS("search", (payload) => {
+            const requestId = payload.request_id;
+            const key = searchPendingRef.current.get(requestId);
+            searchPendingRef.current.delete(requestId);
+            const data = payload.is_ok
+                ? {is_ok: true, data: Object.values(payload.items || {})}
+                : {is_ok: false, data: payload.error};
+            if (key && payload.is_ok) {
+                const cache = searchCacheRef.current;
+                cache.set(key, {data, at: Date.now()});
+                if (cache.size > 50) cache.delete(cache.keys().next().value);
             }
+            // ответ на прежний запрос (уже набрали другое) — не показываем
+            if (requestId != null && requestId !== searchRequestId.current) return;
+            setSearchIsLoading(false);
+            setSearchData(data);
         });
 
         return () => unsub();
-    }, [search]);
-
-    function sendSearchQuery(query) {
-        searchRequestId.current++;
-        sendWS({
-            type: "search",
-            query: query.trim(),
-            request_id: searchRequestId.current,
-            token: localStorage.getItem("DC1-DEVICE-TOKEN")
-        });
-    }
+    }, []);
 
     //
     // function getLastMessage(messages, chatId) {
@@ -1639,7 +2092,9 @@ export default function MainContainer({setPage}) {
         return unsubUnkErrors;
     }, []);
 
-    function processMessageToChatList(message, other_name) {
+    // Строка под именем чата: «You: текст» для своих сообщений. В «Saved Messages»
+    // все сообщения свои — там без «You:».
+    function processMessageToChatList(message, other_name, isSaved = false) {
         if (!message) return "No messages";
 
         let sender = "You";
@@ -1670,7 +2125,7 @@ export default function MainContainer({setPage}) {
         } else {
             return "Unknown message";
         }
-        if (sender === "") {
+        if (sender === "" || isSaved) {
             return `${msg}`;
         }
         return `${sender}: ${msg}`;
@@ -1889,7 +2344,8 @@ export default function MainContainer({setPage}) {
             showCancelButton: true,
             confirmButtonText: 'Delete',
             cancelButtonText: 'Cancel',
-            confirmButtonColor: forEveryone ? '#e05a5a' : '#2fd3b5',
+            // красная кнопка для «удалить у всех» (стили — css/swal-theme.css)
+            customClass: forEveryone ? {confirmButton: 'fg-swal-danger'} : undefined,
         }).then(async (result) => {
             if (!result.isConfirmed) return;
             try {
@@ -1971,6 +2427,20 @@ export default function MainContainer({setPage}) {
                                 onInviteFriend={handleInviteFriend}
                                 onOpenSettings={handleOpenSettings}
                             />
+                            <ProfileCard
+                                open={profileCardOpen && Boolean(chatInUrl)}
+                                onClose={() => setProfileCardOpen(false)}
+                                profile={currChatProfile}
+                                statusText={currChatProfile?.is_service_account ? "Service" : (currChatProfile?.status ?? "Offline")}
+                                statusClass={currChatProfile?.is_service_account
+                                    ? "is-service"
+                                    : String(currChatProfile?.status ?? "").toLowerCase() === "online" ? "is-online" : undefined}
+                                onMessage={() => messageInputRef.current?.focus()}
+                                canManage={currChatProfile?.chat_id != null && !currChatProfile?.is_saved_messages}
+                                onCall={handleCall}
+                                onSetBlocked={setPeerBlocked}
+                                onSaveContact={savePeerContact}
+                            />
                             <ChatCalendar
                                 anchorEl={calendar?.anchorEl ?? null}
                                 open={Boolean(calendar)}
@@ -2004,6 +2474,8 @@ export default function MainContainer({setPage}) {
                                     setSearch(value);
                                     debouncedSearch(value);
                                     if (value.trim().length === 0) setSearchData(null);
+                                    // «Searching…» сразу, не дожидаясь паузы в наборе
+                                    else if (value.trim().length >= SEARCH_MIN_CHARS) setSearchIsLoading(true);
                                 }}
                                 InputProps={{
                                     startAdornment: (
@@ -2017,13 +2489,14 @@ export default function MainContainer({setPage}) {
                         <div id="ChatList">
                             {search ? (
                                 <>
-                                    {search.trim().length < 3 ? (
-                                        <SearchHint/>
-                                    ) : searchIsLoading ? (
+                                    {search.trim().length < SEARCH_MIN_CHARS ? (
+                                        <SearchHint typed={search.trim().length}/>
+                                    ) : searchIsLoading && searchItems.length === 0 ? (
                                         <SearchLoading/>
-                                    ) : searchData?.is_ok && Object.keys(searchData.data).length > 0 ? (
+                                    ) : searchItems.length > 0 ? (
                                         <SearchResults
-                                            data={searchData.data}
+                                            refreshing={searchIsLoading}
+                                            data={searchItems}
                                             setSelectedChat={openChat}
                                             selectedChat={selectedChat}
                                             navigate={navigate}
@@ -2094,7 +2567,7 @@ export default function MainContainer({setPage}) {
                                                             <p style={{
                                                                 color: "#aaa",
                                                                 width: "100%"
-                                                            }}><EmojiText text={processMessageToChatList(getLastMessage(chat.chat_id), chat.name)}/>
+                                                            }}><EmojiText text={processMessageToChatList(getLastMessage(chat.chat_id), chat.name, chat.is_saved_messages)}/>
                                                                 {isChatInUnread(chat.chat_id) && <span className="unread-badge"></span>}</p>
                                                         </div>
                                                     </div>
@@ -2141,25 +2614,45 @@ export default function MainContainer({setPage}) {
                 {chatInUrl && (
                     <>
                         <div id="ChatHead">
-                            {isMobile && !showSidebar && (
+                            {/* закрыть чат: на телефоне — стрелка «назад», на компьютере — крестик */}
+                            {isMobile ? !showSidebar && (
                                 <IconButton className="chat-head-btn" onClick={handleShowSidebar} aria-label="Back">
                                     <ArrowBackIcon/>
                                 </IconButton>
+                            ) : (
+                                <IconButton className="chat-head-btn chat-close-btn" onClick={handleShowSidebar} aria-label="Close chat" title="Close chat">
+                                    <CloseChatIcon/>
+                                </IconButton>
                             )}
-                            <div id="AvatarContainer">
+                            <div
+                                id="AvatarContainer"
+                                className="chat-head-profile"
+                                ref={chatHeadAvatarRef}
+                                role="button"
+                                tabIndex={0}
+                                aria-label="Open profile"
+                                onClick={() => setProfileCardOpen((v) => !v && !isSavedChat)}
+                                onKeyDown={(e) => {
+                                    if (e.key === "Enter" || e.key === " ") {
+                                        e.preventDefault();
+                                        setProfileCardOpen((v) => !v && !isSavedChat);
+                                    }
+                                }}
+                            >
                                 <img
                                     src={avatarSrc(currChatProfile)}
                                     alt="UserPhoto"
                                     className="user-avatar"
                                 />
                             </div>
-                            <div id="ChatInfoContainer">
+                            <div id="ChatInfoContainer" className="chat-head-profile" onClick={() => setProfileCardOpen((v) => !v && !isSavedChat)}>
                                 <h1 id="ChatTitle">
                                     <EmojiText text={currChatProfile
                                         ? currChatProfile.name ? currChatProfile.name : `${currChatProfile.first_name}${currChatProfile.last_name ? ' ' + currChatProfile.last_name : ''}`
                                         : 'Unknown User'}/> {currChatProfile['is_verified'] &&
                                     <VerifiedBadge/>}
                                 </h1>
+                                {!isSavedChat && (
                                 <span
                                     id="ChatStatus"
                                     className={currChatProfile?.is_service_account
@@ -2170,10 +2663,13 @@ export default function MainContainer({setPage}) {
                                         ? 'Service'
                                         : (currChatProfile?.status ?? 'Offline')}
                                 </span>
+                                )}
                             </div>
                             <div id='RightChatMenu'>
                                 <IconButton className="chat-head-btn" aria-label="Notifications"><NotificationIcon/></IconButton>
-                                <IconButton className="chat-head-btn" aria-label="Call"><CallIcon/></IconButton>
+                                {!isSavedChat && (
+                                    <IconButton className="chat-head-btn" aria-label="Call" onClick={handleCall}><CallIcon/></IconButton>
+                                )}
                                 <IconButton className="chat-head-btn" aria-label="Search in chat"><SearchIcon/></IconButton>
                                 <IconButton className="chat-head-btn" aria-label="More"><ChatMenuIcon/></IconButton>
                             </div>
@@ -2211,8 +2707,9 @@ export default function MainContainer({setPage}) {
                                         }}
                                     >{day}</span>
                                     {entries.map(({item, idx}) => {
+                                        // в «Saved Messages» (чат с собой) все сообщения — мои
                                         let messageAuthor =
-                                            item['user_data']['from_user']['id'] === selectedChat
+                                            !isSavedChat && item['user_data']['from_user']['id'] === selectedChat
                                                 ? "MessageFromCompanion"
                                                 : "MessageFromMe";
                                         // Аватарка — только у последнего сообщения в серии от одного
@@ -2292,7 +2789,14 @@ export default function MainContainer({setPage}) {
                                     })}
                                 </section>
                             ))
-                            : null
+                            // переписка пуста (а не ещё грузится) — приветствие
+                            : (currentChatId == null || serverMessagesReady) && !loadingOlder ? (
+                                <EmptyChatGreeting
+                                    saved={isSavedChat}
+                                    canWrite={!messagingRestricted}
+                                    profile={currChatProfile}
+                                />
+                            ) : null
                     ) : (
                         <StartNewChatSign/>
                     )}
@@ -2305,6 +2809,12 @@ export default function MainContainer({setPage}) {
                     (display: none), оно меряет высоту как 0 и текст съезжает вниз. */}
                 {selectedChat && (
                 <div id="ChatComposer" ref={composerRef}>
+                    {messagingRestricted ? (
+                    <div id="ChatFooter" className="composer-restricted" role="status">
+                        <span className="composer-restricted-icon" aria-hidden="true">!</span>
+                        <span>Messaging restricted</span>
+                    </div>
+                    ) : (<>
                     <div id="ChatFooter">
                         <IconButton
                             className={`composer-emoji${emojiAnchor ? " is-open" : ""}`}
@@ -2400,6 +2910,7 @@ export default function MainContainer({setPage}) {
                         <MicIcon className="composer-icon composer-icon-mic"/>
                         <SendIcon className="composer-icon composer-icon-send"/>
                     </button>
+                    </>)}
                     <button
                         type="button"
                         className={`chat-scroll-down${showScrollDown ? " is-visible" : ""}`}
@@ -2604,6 +3115,37 @@ function groupMessagesByDay(messages, formatDate) {
         else groups.push({day, dayKey: localDayKey(item['info']['sent_at']), entries: [{item, idx}]});
     });
     return groups;
+}
+
+// Пустой чат: по центру живая «капля» — стеклянное пятно, которое медленно
+// меняет форму, с аватаркой собеседника (в «Saved Messages» — облако) и
+// парой строк о чате.
+export function EmptyChatGreeting({saved = false, canWrite = false, profile}) {
+    const firstName = String(profile?.first_name || profile?.name || "").trim().split(/\s+/)[0];
+    let title;
+    let text;
+    if (saved) {
+        title = "Your personal cloud";
+        text = "Keep messages, notes and links here. Only you see them — on every device you use.";
+    } else if (canWrite) {
+        title = "It's quiet here… for now";
+        text = <>Be the first to write{firstName ? <> to <EmojiText text={firstName}/></> : null}.</>;
+    } else {
+        title = "No messages yet";
+        text = "Messaging isn't available in this chat.";
+    }
+    return (
+        <div className={`chat-greeting${saved ? " is-saved" : ""}`} role="status">
+            <div className="chat-greeting-blob" aria-hidden="true"/>
+            <div className="chat-greeting-body">
+                <span className="chat-greeting-avatar">
+                    <img src={avatarSrc(saved ? {is_saved_messages: true} : profile)} alt=""/>
+                </span>
+                <div className="chat-greeting-title">{title}</div>
+                <div className="chat-greeting-text">{text}</div>
+            </div>
+        </div>
+    );
 }
 
 export function StartNewChatSign() {
