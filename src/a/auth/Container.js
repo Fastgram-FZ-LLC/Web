@@ -986,8 +986,8 @@ export function FinishReg({
                     style: {color: '#B0CFFF'}, // Ð¦Ð²ÐµÑ‚ Ð»ÐµÐ¹Ð±Ð»Ð°
                 }}
                 inputProps={{
-                    inputMode: 'numeric',     // ÐœÐ¾Ð±Ð¸Ð»ÑŒÐ½Ñ‹Ðµ ÐºÐ»Ð°Ð²Ð¸Ð°Ñ‚ÑƒÑ€Ñ‹ Ð¿Ð¾ÐºÐ°Ð·Ñ‹Ð²Ð°ÑŽÑ‚ Ñ‚Ð¾Ð»ÑŒÐºÐ¾ Ñ†Ð¸Ñ„Ñ€Ñ‹
-                    pattern: '[0-9]*',        // HTML pattern
+                    inputMode: 'text',
+                    autoCapitalize: 'words', maxLength: 64,
                 }}
                 InputProps={{
                     style: {
@@ -1086,8 +1086,8 @@ export function FinishReg({
                     style: {color: '#B0CFFF'}, // Ð¦Ð²ÐµÑ‚ Ð»ÐµÐ¹Ð±Ð»Ð°
                 }}
                 inputProps={{
-                    inputMode: 'numeric',     // ÐœÐ¾Ð±Ð¸Ð»ÑŒÐ½Ñ‹Ðµ ÐºÐ»Ð°Ð²Ð¸Ð°Ñ‚ÑƒÑ€Ñ‹ Ð¿Ð¾ÐºÐ°Ð·Ñ‹Ð²Ð°ÑŽÑ‚ Ñ‚Ð¾Ð»ÑŒÐºÐ¾ Ñ†Ð¸Ñ„Ñ€Ñ‹
-                    pattern: '[0-9]*',        // HTML pattern
+                    inputMode: 'text',
+                    autoCapitalize: 'words', maxLength: 64,
                 }}
                 InputProps={{
                     style: {
@@ -1154,8 +1154,8 @@ export function FinishReg({
                     style: {color: '#B0CFFF'}, // Ð¦Ð²ÐµÑ‚ Ð»ÐµÐ¹Ð±Ð»Ð°
                 }}
                 inputProps={{
-                    inputMode: 'numeric',     // ÐœÐ¾Ð±Ð¸Ð»ÑŒÐ½Ñ‹Ðµ ÐºÐ»Ð°Ð²Ð¸Ð°Ñ‚ÑƒÑ€Ñ‹ Ð¿Ð¾ÐºÐ°Ð·Ñ‹Ð²Ð°ÑŽÑ‚ Ñ‚Ð¾Ð»ÑŒÐºÐ¾ Ñ†Ð¸Ñ„Ñ€Ñ‹
-                    pattern: '[0-9]*',        // HTML pattern
+                    inputMode: 'email',
+                    type: 'email', autoCapitalize: 'none', spellCheck: false,
                 }}
                 InputProps={{
                     style: {
