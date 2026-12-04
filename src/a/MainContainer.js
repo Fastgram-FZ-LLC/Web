@@ -184,6 +184,9 @@ const HISTORY_RETRY_MS = 3000;          // после ошибки
 const HISTORY_IDLE_MS = 5000;           // всё загружено — проверяем, не появились ли новые чаты
 const HISTORY_MAX_FAILURES = 3;         // столько ошибок подряд — чат в этот раз пропускаем
 const HISTORY_SYNC_MARGIN_S = 120;      // запас при сверке удалённого (часы, задержки)
+const HISTORY_AFTER_SEND_MS = 1500;     // после отправки сообщения фон ещё ждёт
+const HISTORY_SEND_POLL_MS = 200;       // как часто фон проверяет, не пора ли продолжить
+const HISTORY_SAVE_DELAY_MS = 800;      // сохранение истории в браузер — не в момент отправки
 const GROW_THRESHOLD_PX = 400;
 // Просим сервер отдавать по частям: чаты — без аватарок (они следом пачками),
 // сообщения — по чату и без содержимого фото/голосовых (веб показывает текст).
@@ -982,6 +985,7 @@ export default function MainContainer({setPage}) {
             const fromId = parseInt(JSON.parse(localStorage.getItem("DC1-USR-ACC"))?.id || 0);
             const chatId = parseInt(selectedChat);
             const sentAt = Math.floor(Date.now() / 1000);
+            lastSendAtRef.current = Date.now(); // фоновая догрузка истории уступит место
             // сразу показываем сообщение в ленте (с часиками), не дожидаясь сервера
             const clientMessageId = `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
             const pending = {
@@ -1026,6 +1030,7 @@ export default function MainContainer({setPage}) {
     const currentChatIdRef = useRef(currentChatId);
     currentChatIdRef.current = currentChatId;
     const pendingRef = useRef(pendingMessages);
+    const lastSendAtRef = useRef(0);
     pendingRef.current = pendingMessages;
     const findPending = useCallback(
         (id) => pendingRef.current.find((m) => m.client_message_id === id),
@@ -1731,8 +1736,16 @@ export default function MainContainer({setPage}) {
                 && !olderDoneRef.current.has(chatId)
                 && (failures.get(chatId) ?? 0) < HISTORY_MAX_FAILURES) ?? null;
         };
+        // своё сообщение ждёт подтверждения (часики) — фон не занимает соединение
+        // и сервер, пока не подтвердят; и ещё немного после отправки
+        const sending = () => pendingRef.current.some((m) => !m.failed)
+            || Date.now() - lastSendAtRef.current < HISTORY_AFTER_SEND_MS;
         (async () => {
             while (alive) {
+                if (sending()) {
+                    await sleep(HISTORY_SEND_POLL_MS);
+                    continue;
+                }
                 const chatId = pick();
                 if (chatId == null) {
                     await sleep(HISTORY_IDLE_MS); // всё загружено — ждём новых чатов
@@ -1804,21 +1817,26 @@ export default function MainContainer({setPage}) {
     // Чат с ещё не состыкованной сохранённой историей не трогаем — иначе
     // затрём её более короткой.
     const savedSigRef = useRef(new Map());
+    // Не сразу, а через HISTORY_SAVE_DELAY_MS после последнего изменения: перебор
+    // всех чатов не должен идти в тот же кадр, что и отправка сообщения.
     useEffect(() => {
-        if (!historyReady || !serverMessagesReady) return;
-        const chatIds = new Set([...olderByChat.keys(), ...messagesByChat.keys()]);
-        for (const chatId of chatIds) {
-            if (parkedRef.current.has(chatId)) continue;
-            const older = olderByChat.get(chatId) ?? NO_MESSAGES;
-            const recent = (messagesByChat.get(chatId) ?? NO_MESSAGES).filter((m) => (Number(m?.id) || 0) > 0);
-            const complete = olderDoneRef.current.has(chatId);
-            const sig = `${older.length}:${older[0]?.id}:${older[older.length - 1]?.id}`
-                + `|${recent.length}:${recent[0]?.id}:${recent[recent.length - 1]?.id}|${complete}`;
-            if (savedSigRef.current.get(chatId) === sig) continue;
-            savedSigRef.current.set(chatId, sig);
-            const firstRecent = minId(recent);
-            saveHistoryChat(chatId, [...older.filter((m) => (Number(m?.id) || 0) < firstRecent), ...recent], complete);
-        }
+        if (!historyReady || !serverMessagesReady) return undefined;
+        const timer = setTimeout(() => {
+            const chatIds = new Set([...olderByChat.keys(), ...messagesByChat.keys()]);
+            for (const chatId of chatIds) {
+                if (parkedRef.current.has(chatId)) continue;
+                const older = olderByChat.get(chatId) ?? NO_MESSAGES;
+                const recent = (messagesByChat.get(chatId) ?? NO_MESSAGES).filter((m) => (Number(m?.id) || 0) > 0);
+                const complete = olderDoneRef.current.has(chatId);
+                const sig = `${older.length}:${older[0]?.id}:${older[older.length - 1]?.id}`
+                    + `|${recent.length}:${recent[0]?.id}:${recent[recent.length - 1]?.id}|${complete}`;
+                if (savedSigRef.current.get(chatId) === sig) continue;
+                savedSigRef.current.set(chatId, sig);
+                const firstRecent = minId(recent);
+                saveHistoryChat(chatId, [...older.filter((m) => (Number(m?.id) || 0) < firstRecent), ...recent], complete);
+            }
+        }, HISTORY_SAVE_DELAY_MS);
+        return () => clearTimeout(timer);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [olderByChat, messagesByChat, historyReady, serverMessagesReady, historyTick]);
 
