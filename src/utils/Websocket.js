@@ -443,4 +443,3 @@ function pemToArrayBuffer(pem) {
 
 
 
-window.__fgPushTmp = pushMessage; // TEMP-TEST
