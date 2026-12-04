@@ -358,6 +358,13 @@
     pointer-events: none;
 }
 
+/* картинка Windows 11 (Fluent) — на всю клетку смайлика, без запаса атласа */
+.emoji-img.is-fluent {
+    width: 28px;
+    height: 28px;
+    background-position: center;
+}
+
 .emoji-cell:hover,
 .emoji-cell:focus-visible {
     background: rgba(143, 233, 207, 0.16);

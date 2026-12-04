@@ -2,12 +2,15 @@
 // слова для поиска. Файлы большие (~700 КБ), поэтому грузим их лениво —
 // только при первом открытии панели, отдельным чанком.
 
+import {emojiUrl} from "./emoji/Emoji";
+
 // Windows 11 (шрифт Segoe UI Emoji) пока рисует смайлики до Emoji 15.0 —
 // более новые показались бы пустыми квадратиками.
 const MAX_EMOJI_VERSION = 15.0;
 
-// Флаги стран Windows не рисует (вместо них — две буквы, напр. «US»),
-// в её собственной панели их тоже нет. Оставляем только флаги-картинки: 🏁 🚩 🏳️‍🌈 …
+// Флаги стран Windows не рисует (вместо них — две буквы, напр. «US»), поэтому
+// у нас для них свои картинки (scripts/build-flag-emoji.js). Флаг без картинки
+// в панель не попадает — на Windows он был бы просто буквами.
 const COUNTRY_FLAG_RE = /[\u{1F1E6}-\u{1F1FF}\u{E0020}-\u{E007F}]/u;
 
 export const CATEGORY_META = {
@@ -39,7 +42,7 @@ export function loadEmojiData() {
                     ...CATEGORY_META[group.slug],
                     emojis: group.emojis
                         .filter((e) => parseFloat(e.emoji_version) <= MAX_EMOJI_VERSION)
-                        .filter((e) => group.slug !== "flags" || !COUNTRY_FLAG_RE.test(e.emoji))
+                        .filter((e) => group.slug !== "flags" || !COUNTRY_FLAG_RE.test(e.emoji) || emojiUrl(e.emoji))
                         .map((e) => ({
                             emoji: e.emoji,
                             name: e.name,

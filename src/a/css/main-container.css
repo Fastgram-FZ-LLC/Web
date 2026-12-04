@@ -585,10 +585,6 @@ body.is-resizing-sidebar * {
     text-overflow: ellipsis;
 }
 
-#ChatTitle #VerifiedIcon {
-    margin-left: 2px;
-}
-
 #ChatStatus {
     display: inline-flex;
     align-items: center;
@@ -713,6 +709,45 @@ body.is-resizing-sidebar * {
     color: rgba(255, 255, 255, 0.92);
 }
 
+/* Поле ввода + «зеркало» со смайликами-картинками поверх него (см. MainContainer.js) */
+.composer-input {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+}
+
+/* полоса прокрутки поля меняла бы ширину строк — у зеркала её нет, прячем и тут */
+.composer-input .MuiInputBase-input {
+    scrollbar-width: none;
+}
+
+.composer-input .MuiInputBase-input::-webkit-scrollbar {
+    display: none;
+}
+
+/* есть смайлики — текст поля прозрачный, его рисует зеркало; курсор остаётся виден */
+.composer-input.has-emoji .MuiInputBase-input {
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    caret-color: rgba(255, 255, 255, 0.92);
+}
+
+.composer-mirror {
+    position: absolute;
+    overflow: hidden;
+    pointer-events: none;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    color: rgba(255, 255, 255, 0.92);
+}
+
+/* тот же символ, что и в поле (ширина совпадает), — прозрачный, с картинкой фоном */
+.composer-mirror-emoji {
+    color: transparent;
+    background: center / contain no-repeat;
+}
+
 .composer-emoji.MuiIconButton-root {
     flex: 0 0 auto;
     width: 44px;
@@ -826,7 +861,6 @@ body.is-resizing-sidebar * {
 .chat-scroll-down .MuiSvgIcon-root {
     font-size: 1.9rem;
 }
-
 @media (prefers-reduced-motion: reduce) {
     .chat-scroll-down {
         transition: opacity 0.15s ease;
@@ -919,13 +953,17 @@ body.is-resizing-sidebar * {
 }
 
 
-/* Время — в конце последней строки, справа. Не помещается — уходит на
-   отдельную строку, но никогда не налезает на текст. */
+/* Время всегда в правом нижнем углу пузыря. Место под него в тексте держит
+   невидимая копия (.message-time-spacer) в конце последней строки: не
+   помещается — уходит на новую строку, и пузырь растёт. Так время никогда не
+   налезает на текст. */
 #TimeMessageFromCompanion, #TimeMessageFromMe {
-    float: right;
-    position: relative;
-    top: 5px;
-    margin: 0 -4px 0 12px;
+    position: absolute;
+    right: 8px;
+    bottom: 7px;
+    display: inline-flex;
+    align-items: center;
+    margin: 0;
     padding: 0;
     line-height: 1.35;
     white-space: nowrap;
@@ -936,6 +974,19 @@ body.is-resizing-sidebar * {
     -webkit-user-select: none;
     font-size: 0.8rem;
     cursor: pointer;
+}
+.message-time-spacer {
+    display: inline-block;
+    visibility: hidden;
+    margin-left: 12px;
+    margin-right: -4px;
+    line-height: 1;
+    white-space: nowrap;
+    font-weight: bold;
+    font-family: "Monospace", serif;
+    font-size: 0.8rem;
+    pointer-events: none;
+    user-select: none;
 }
 
 #MessageFromMeNickname {
@@ -1061,14 +1112,6 @@ body.is-resizing-sidebar * {
     /*opacity: 0.85;*/
 }
 
-#VerifiedIcon {
-    width: 15px;
-    height: 15px;
-    vertical-align: middle;
-    margin-bottom: 3.5px;
-    pointer-events: none;
-    user-select: none;
-}
 
 
 .unread-badge {
@@ -1447,36 +1490,277 @@ padding-top: -50%;
     }
 }
 
-/* Отправляемое сообщение: часики у времени, пока сервер не подтвердил */
-/* Обычно сервер подтверждает за доли секунды — тогда сообщение выглядит
-   отправленным сразу. Часики показываются, только если ждём дольше секунды. */
-.message-status {
-    display: inline-block;
-    margin-left: 4px;
-    vertical-align: -1px;
-}
-.message-status.is-clock {
-    width: 10px;
-    height: 10px;
-    border: 1.5px solid currentColor;
-    border-radius: 50%;
+/* Статус своего сообщения — снаружи, слева от пузыря, по центру его высоты.
+   Маска пузыря с хвостиком оставляет 96px запаса вокруг, так что значок не
+   срезается. */
+.message-pending-clock,
+.message-failed-badge {
+    position: absolute;
+    right: calc(100% + 14px);
+    top: 50%;
     box-sizing: border-box;
-    position: relative;
-    opacity: 0;
-    animation: fg-msg-clock-in .2s ease 1s forwards;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    transform: translateY(-50%);
+    user-select: none;
+    cursor: help;
 }
-@keyframes fg-msg-clock-in { to { opacity: .8; } }
-.message-status.is-clock::after {
+
+/* Отправляется: часики. Обычно сервер подтверждает за доли секунды — тогда
+   их не видно; появляются, только если ждём дольше 500 мс. */
+.message-pending-clock {
+    border: 2px solid rgba(255, 255, 255, .95);
+    background: rgba(8, 33, 28, .55);
+    box-shadow: 0 1px 6px rgba(0, 0, 0, .45);
+    opacity: 0;
+    animation: fg-clock-show .2s ease .5s forwards;
+}
+/* ждёт очереди (анти-флуд) — часики сразу, без задержки */
+.message-pending-clock.is-now {
+    animation-delay: 0s;
+}
+@keyframes fg-clock-show {
+    from { opacity: 0; transform: translateY(-50%) scale(.5); }
+    to { opacity: 1; transform: translateY(-50%) scale(1); }
+}
+/* стрелки: минутная крутится, часовая стоит */
+.message-pending-clock::before,
+.message-pending-clock::after {
     content: "";
     position: absolute;
     left: 50%;
-    top: 1px;
-    width: 1.5px;
-    height: 3.5px;
-    margin-left: -.75px;
-    background: currentColor;
+    bottom: 50%;
+    width: 2px;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: #fff;
     transform-origin: 50% 100%;
+}
+.message-pending-clock::before {
+    height: 6px;
     animation: fg-msg-clock 1s linear infinite;
 }
+.message-pending-clock::after {
+    height: 4px;
+    transform: rotate(90deg);
+}
 @keyframes fg-msg-clock { to { transform: rotate(360deg); } }
-.message.is-failed .message-status { color: #ff5a5a; font-weight: 700; }
+
+/* Не отправлено: белый «!» в ярко-красном кружке */
+.message-failed-badge {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #ff3b30;
+    color: #fff;
+    font: 800 13px/1 system-ui, -apple-system, "Segoe UI", sans-serif;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, .9), 0 2px 8px rgba(255, 59, 48, .6);
+    animation: fg-failed-pop .25s ease-out;
+}
+@keyframes fg-failed-pop {
+    from { transform: translateY(-50%) scale(.4); opacity: 0; }
+}
+
+/* Новое сообщение (отправленное или пришедшее в открытый чат) мягко
+   «вылетает» снизу, со своей стороны; хвостик с аватаркой — вместе с ним. */
+.message.is-new,
+.message-tail.is-new {
+    animation: fg-msg-in 0.46s cubic-bezier(0.3, 0.7, 0.3, 1) both;
+}
+
+/* пузырь и хвостик масштабируются вокруг одной точки — нижнего угла пузыря,
+   где к нему пристыкован хвостик (1px хвостика лежит на месте рамки); иначе
+   при scale между ними открывалась щель — светлая вертикальная полоска */
+.MessageFromMe.is-new {
+    transform-origin: 100% 100%;
+}
+
+.message-tail.is-mine.is-new {
+    transform-origin: 1px 100%;
+}
+
+.MessageFromCompanion.is-new {
+    transform-origin: 0 100%;
+}
+
+.message-tail.is-theirs.is-new {
+    transform-origin: calc(100% - 1px) 100%;
+}
+
+@keyframes fg-msg-in {
+    from {
+        opacity: 0;
+        /* без scale: пузырь и хвостик — разные слои, и при масштабе рамка у их
+           стыка сглаживалась по-разному — была видна вертикальная полоска */
+        transform: translateY(16px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .message.is-new,
+    .message-tail.is-new {
+        animation: fg-msg-fade 0.2s ease both;
+    }
+}
+
+@keyframes fg-msg-fade {
+    from { opacity: 0; }
+}
+
+/* ===== Открытие чата: поле ввода и кнопка «вытекают» каплей =====
+   Как меню ☰ (quick-menu.css): стекло с backdrop-filter не масштабируем (размытие
+   по краям мерцало бы), а раскрываем clip-path. Поле — из маленькой капли в
+   середине: вытягивается на всю высоту, растекается вширь и чуть покачивается.
+   Кнопка — так же и одновременно с ним. В конце clip-path чуть шире элемента (тот же
+   контур, отодвинутый на 40px), чтобы тень проявилась, а не появилась рывком. */
+#ChatComposer.is-dropping #ChatFooter {
+    animation: fg-composer-drop 820ms cubic-bezier(0.33, 0, 0.25, 1) backwards;
+}
+
+#ChatComposer.is-dropping .composer-action {
+    animation: fg-composer-drop-btn 820ms cubic-bezier(0.33, 0, 0.25, 1) backwards;
+}
+
+/* содержимое проявляется, когда капля уже растеклась */
+#ChatComposer.is-dropping #ChatFooter > * {
+    animation: fg-composer-content 320ms ease-out 300ms backwards;
+}
+
+/* У иконок кнопки свои transform (центровка, поворот при смене микрофон ↔
+   отправка) и opacity (видна одна из двух) — их не трогаем: сдвиг через
+   отдельное свойство translate, проявление через filter. Иначе в конце
+   анимации иконка прыгала на место, а скрытая — мелькала. */
+#ChatComposer.is-dropping .composer-action .composer-icon {
+    animation: fg-composer-icon 320ms ease-out 300ms backwards;
+}
+
+@keyframes fg-composer-icon {
+    from { filter: opacity(0); translate: 0 3px; }
+    to   { filter: none; translate: none; }
+}
+
+@keyframes fg-composer-drop {
+    0%   { clip-path: inset(32% calc(50% - 10px) 32% calc(50% - 10px) round 26px); }
+    20%  { clip-path: inset(0% calc(50% - 30px) 0% calc(50% - 30px) round 26px); }  /* капля набухла */
+    46%  { clip-path: inset(5% 0% 5% 0% round 26px); }                              /* растеклась вширь */
+    64%  { clip-path: inset(0% 1.2% 0% 1.2% round 26px); }
+    82%  { clip-path: inset(1.5% 0% 1.5% 0% round 26px); }
+    100% { clip-path: inset(-40px round 66px); }
+}
+
+@keyframes fg-composer-drop-btn {
+    /* те же фазы и время, что у поля: набухает → растекается → покачивается */
+    0%   { clip-path: inset(32% round 50%); }
+    20%  { clip-path: inset(0% 22% 0% 22% round 50%); }   /* капля набухла */
+    46%  { clip-path: inset(5% 0% 5% 0% round 50%); }     /* растеклась */
+    64%  { clip-path: inset(0% 1.2% 0% 1.2% round 50%); }
+    82%  { clip-path: inset(1.5% 0% 1.5% 0% round 50%); }
+    100% { clip-path: inset(-30px round 50%); }
+}
+
+@keyframes fg-composer-content {
+    from { opacity: 0; transform: translateY(3px); }
+    to   { opacity: 1; transform: none; }
+}
+
+/* Число новых сообщений у стрелки «вниз» — пришли, пока листали историю */
+.chat-scroll-down-badge {
+    position: absolute;
+    top: -6px;
+    left: 50%;
+    transform: translateX(-50%);
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    box-sizing: border-box;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #3fe0c2 0%, #17a58c 100%);
+    box-shadow: 0 2px 8px rgba(23, 165, 140, 0.45);
+    color: #ffffff;
+    font: 700 12px/20px system-ui, sans-serif;
+    text-align: center;
+    pointer-events: none;
+    animation: fg-badge-pop 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+
+@keyframes fg-badge-pop {
+    from { transform: translateX(-50%) scale(0.4); opacity: 0; }
+}
+
+/* Только смайлики (до 5 штук): крупно, без пузыря и хвостика. Чем их
+   меньше, тем крупнее; время — стеклянной плашкой под ними. */
+.message.is-jumbo {
+    background: none !important;
+    border-color: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+    padding: 0 0 22px;
+    line-height: 1.1;
+    min-height: 0;
+    -webkit-mask: none;
+    mask: none;
+}
+.message.is-jumbo::before,
+.message.is-jumbo::after {
+    display: none;
+}
+/* каждый следующий смайлик — мельче: 1 → 72px, 5 → 44px */
+.message.is-jumbo.jumbo-1 { font-size: 3.6rem; }
+.message.is-jumbo.jumbo-2 { font-size: 3.1rem; }
+.message.is-jumbo.jumbo-3 { font-size: 2.7rem; }
+.message.is-jumbo.jumbo-4 { font-size: 2.4rem; }
+.message.is-jumbo.jumbo-5 { font-size: 2.2rem; }
+/* ник собеседника — обычного размера */
+.message.is-jumbo #MessageFromCompanionNickname {
+    font-size: 1rem;
+    margin-bottom: 0.25rem;
+}
+.message.is-jumbo .message-time-spacer {
+    display: none;
+}
+.message.is-jumbo #TimeMessageFromMe,
+.message.is-jumbo #TimeMessageFromCompanion {
+    right: 0;
+    bottom: 0;
+    padding: 1px 7px;
+    border-radius: 10px;
+    font-size: 0.72rem;
+    color: rgba(255, 255, 255, 0.85);
+    background: rgba(8, 33, 28, 0.5);
+    -webkit-backdrop-filter: blur(10px) saturate(160%);
+    backdrop-filter: blur(10px) saturate(160%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+/* у собеседника время — слева, ближе к аватарке */
+.message.is-jumbo #TimeMessageFromCompanion {
+    right: auto;
+    left: 0;
+}
+/* хвостик не нужен, аватарка остаётся */
+.message-tail.is-jumbo .message-tail-shape {
+    visibility: hidden;
+}
+
+/* Маленький экран: аватарки у сообщений не показываем — пузыри прижаты
+   к краям (остаётся место только под хвостик) и шире. */
+@media (max-width: 600px) {
+    #ChatContent {
+        --fg-msg-side: 10px;
+        padding-inline: 6px;
+    }
+
+    .message-tail > #AvatarWrapper {
+        display: none;
+    }
+
+    .MessageFromMe,
+    .MessageFromCompanion {
+        max-width: min(84%, 24rem) !important;
+    }
+}

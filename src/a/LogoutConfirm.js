@@ -35,6 +35,10 @@ async function logOut() {
     // Плавно гасим интерфейс и начинаем с чистого листа: после перезагрузки
     // в памяти не остаётся подписок и состояния прошлого аккаунта.
     document.documentElement.classList.add("fg-logging-out");
+    // открытый чат не переносим в следующий вход: адрес — без #id, отметку
+    // «чат был открыт» (по ней чат восстанавливается после обновления) — стираем
+    sessionStorage.removeItem("fg:open-chat"); // OPEN_CHAT_KEY из MainContainer
+    window.history.replaceState(null, "", "/a/");
     setTimeout(() => window.location.reload(), 300);
 }
 

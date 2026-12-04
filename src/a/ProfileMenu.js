@@ -7,6 +7,7 @@ import "./css/profile-menu.css";
 import { avatarSrc } from '../utils/Avatars';
 import { menuItems } from './menuItems';
 import DeveloperMenu from './DeveloperMenu';
+import {EmojiText} from "./emoji/Emoji";
 
 // Подразделы (Devices) свёрстаны на MUI — в тёмной теме они сами берут светлый текст.
 const darkTheme = createTheme({
@@ -151,7 +152,7 @@ export default function ProfileMenu({ greeting, account, openUserMenu, setOpenUs
                                     <span className="profile-menu-online" aria-hidden="true"/>
                                 </span>
                                 <span className="profile-menu-name settings-greeting">
-                                    {callName ? `${greeting}, ${callName}` : greeting}
+                                    <EmojiText text={callName ? `${greeting}, ${callName}` : greeting}/>
                                 </span>
                                 {username && <span className="profile-menu-username">{username}</span>}
                             </div>

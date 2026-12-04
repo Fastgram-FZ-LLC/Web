@@ -2,6 +2,8 @@ import React from "react";
 import CircularProgress from "@mui/material/CircularProgress";
 import dbmgr from "../../utils/IDB";
 import {avatarSrc} from "../../utils/Avatars";
+import VerifiedBadge from "./VerifiedBadge";
+import {EmojiText} from "../emoji/Emoji";
 
 export function SearchHint() {
     return (
@@ -63,7 +65,6 @@ export function SearchResults({
                             removeFromArray(item.chat_id);
                             setSearch("");
                             setCurrChatProfile(item)
-                            window.history.replaceState(null, "", `/a/#${chatId}`);
                             // setCurrChatProfile(item);
                             // await dbmgr('acc1', 'users', 'set', { key: Object.keys(data).find(key => data[key] === item), value: item });
                             await dbmgr('acc1', 'users', 'set', {key: item.id, value: item});
@@ -80,10 +81,10 @@ export function SearchResults({
                             />
                             <div>
                                 <h2 style={{margin: 0, fontSize: "1.2rem", color: "#ffffff"}}>
-                                    {item.first_name} {item.last_name || ""} {item['is_verified'] &&
-                                    <img src="/verified.png" alt="Verified" id="VerifiedIcon"/>}
+                                    <EmojiText text={`${item.first_name ?? ""} ${item.last_name || ""}`.trim()}/> {item['is_verified'] &&
+                                    <VerifiedBadge/>}
                                 </h2>
-                                <p style={{color: "#aaa"}}>{processMessageToChatList(getLastMessage(item.chat_id), item.name)} {isChatInUnread(item.chat_id) && <span className="unread-badge"></span>}</p>
+                                <p style={{color: "#aaa"}}><EmojiText text={processMessageToChatList(getLastMessage(item.chat_id), item.name)}/> {isChatInUnread(item.chat_id) && <span className="unread-badge"></span>}</p>
 
                             </div>
                         </div>

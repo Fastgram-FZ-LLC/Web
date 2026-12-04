@@ -12,14 +12,27 @@ const FONT_PX = 25.6; // = font-size: 1.6rem у .emoji-cell
 const FONT_FAMILY = '"Segoe UI Emoji", "Segoe UI Symbol", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
 const SHEET_COLS = 16;
 const PER_SHEET = SHEET_COLS * SHEET_COLS;
-const SLICE = 24; // смайликов за один подход, чтобы не занимать кадр надолго
+// Новый (ещё не нарисованный браузером) цветной смайлик рисуется ~2–3 мс,
+// поэтому рисуем только в свободное время между кадрами и проверяем остаток
+// перед каждым: раньше рисовали по 24 штуки (50–75 мс) и принудительно раз в
+// 300 мс — при прокрутке сразу после открытия чата лента подёргивалась.
+const IDLE_RESERVE_MS = 4; // столько свободного времени оставляем кадру
+const FALLBACK_PER_TICK = 3; // без requestIdleCallback (Safari) — по 3 за раз
 
 export const ATLAS_SHEET_CSS = SHEET_COLS * ATLAS_TILE; // размер листа в css px
 
+// Ждём свободное время браузера (без принудительного срока). Возвращает
+// функцию «можно ли нарисовать ещё один».
 const idle = () =>
     new Promise((resolve) => {
-        if (window.requestIdleCallback) window.requestIdleCallback(resolve, {timeout: 300});
-        else setTimeout(resolve, 16);
+        if (window.requestIdleCallback) {
+            window.requestIdleCallback((deadline) => resolve(() => deadline.timeRemaining() > IDLE_RESERVE_MS));
+        } else {
+            setTimeout(() => {
+                let left = FALLBACK_PER_TICK;
+                resolve(() => left-- > 0);
+            }, 16);
+        }
     });
 
 const toBlobUrl = (canvas) =>
@@ -43,7 +56,12 @@ export function buildEmojiAtlas(emojis) {
             const chunk = unique.slice(start, start + PER_SHEET);
             const canvas = document.createElement("canvas");
             canvas.width = canvas.height = SHEET_COLS * px;
-            const ctx = canvas.getContext("2d");
+            // Браузер не рисует fillText сразу, а копит и выполняет всё разом
+            // при toBlob — так лист из 256 смайликов «замораживал» страницу на
+            // 0,5–0,7 с. Канвас в памяти (willReadFrequently) и чтение одного
+            // пикселя после каждого смайлика заставляют рисовать сразу, в
+            // свободное время между кадрами.
+            const ctx = canvas.getContext("2d", {willReadFrequently: true});
             ctx.font = `${FONT_PX * dpr}px ${FONT_FAMILY}`;
             ctx.textAlign = "center";
             ctx.textBaseline = "alphabetic";
@@ -52,11 +70,13 @@ export function buildEmojiAtlas(emojis) {
             const m = ctx.measureText("😀");
             const baseline = (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2;
             const sheet = sheets.length;
+            let canDraw = () => false;
             for (let i = 0; i < chunk.length; i++) {
-                if (i % SLICE === 0) await idle();
+                while (!canDraw()) canDraw = await idle();
                 const col = i % SHEET_COLS;
                 const row = Math.floor(i / SHEET_COLS);
                 ctx.fillText(chunk[i], col * px + px / 2, row * px + px / 2 + baseline);
+                ctx.getImageData(col * px, row * px, 1, 1); // нарисовать сейчас, а не при toBlob
                 index.set(chunk[i], {sheet, x: col * ATLAS_TILE, y: row * ATLAS_TILE});
             }
             const url = await toBlobUrl(canvas);

@@ -13,6 +13,7 @@ import {
     rememberRecentEmoji,
     searchEmojis,
 } from "./emojiData";
+import {EMOJI_SHEET_COLS, Emoji, emojiSheetSpot, emojiUrl, warmEmojiSheets} from "./emoji/Emoji";
 import "./css/emoji-picker.css";
 
 const RECENT_SLUG = "recent";
@@ -40,6 +41,7 @@ const preloadListeners = new Set();
 export function preloadEmojiPicker() {
     if (preloadRequested) return;
     preloadRequested = true;
+    warmEmojiSheets();
     loadEmojiData()
         .then((data) => {
             cachedGroups = data;
@@ -91,7 +93,27 @@ function firstRowBelow(rows, y) {
 // Одна строка. memo: при прокрутке React не трогает уже нарисованные строки,
 // только добавляет/убирает крайние.
 // Смайлик картинкой из готового листа, если он там есть, иначе — текстом.
+// Смайлики Windows 11 — с готовых листов (по листу на раздел, public/emoji,
+// см. emoji/Emoji.js); атлас рисуется только для тех, которых в наборе нет.
+const FLUENT_CELL = 28; // css px — размер смайлика в клетке (.emoji-img.is-fluent)
+const hasFluent = (emoji) => Boolean(emojiSheetSpot(emoji) || emojiUrl(emoji));
+
 function EmojiGlyph({emoji, atlas}) {
+    const sheet = emojiSheetSpot(emoji);
+    if (sheet) {
+        return (
+            <span
+                className="emoji-img is-fluent"
+                style={{
+                    backgroundImage: `url(${sheet.url})`,
+                    backgroundSize: `${EMOJI_SHEET_COLS * FLUENT_CELL}px auto`,
+                    backgroundPosition: `-${sheet.col * FLUENT_CELL}px -${sheet.row * FLUENT_CELL}px`,
+                }}
+            />
+        );
+    }
+    const url = emojiUrl(emoji);
+    if (url) return <span className="emoji-img is-fluent" style={{backgroundImage: `url(${url})`, backgroundSize: "contain"}}/>;
     const spot = atlas?.index.get(emoji);
     if (!spot) return emoji;
     return (
@@ -150,7 +172,7 @@ function PreviewFooter({setterRef}) {
         <div className="emoji-picker-footer" aria-hidden="true">
             {item ? (
                 <>
-                    <span className="emoji-picker-preview">{item.emoji}</span>
+                    <span className="emoji-picker-preview"><Emoji emoji={item.emoji}/></span>
                     <span className="emoji-picker-preview-name">{item.name}</span>
                 </>
             ) : (
@@ -229,7 +251,7 @@ export default function EmojiPicker({anchorEl, open, onClose, onSelect}) {
         if (!groups) return undefined;
         if (atlas && atlas.dpr === (window.devicePixelRatio || 1)) return undefined;
         let alive = true;
-        buildEmojiAtlas(groups.flatMap((g) => g.emojis.map((e) => e.emoji)))
+        buildEmojiAtlas(groups.flatMap((g) => g.emojis.map((e) => e.emoji)).filter((e) => !hasFluent(e)))
             .then((next) => {
                 cachedAtlas = next;
                 if (alive) setAtlas(next);
@@ -499,7 +521,7 @@ export default function EmojiPicker({anchorEl, open, onClose, onSelect}) {
                                             onMouseDown={(e) => e.preventDefault()}
                                             onClick={() => jumpTo(s.slug)}
                                         >
-                                            {s.icon}
+                                            <Emoji emoji={s.icon}/>
                                         </button>
                                     );
                                 })}
@@ -529,7 +551,7 @@ export default function EmojiPicker({anchorEl, open, onClose, onSelect}) {
                                         <div className="emoji-picker-state">Loading…</div>
                                     ) : results && !results.length ? (
                                         <div className="emoji-picker-state">
-                                            <span className="emoji-picker-state-icon">🔍</span>
+                                            <span className="emoji-picker-state-icon"><Emoji emoji="🔍"/></span>
                                             Nothing found for “{query.trim()}”
                                         </div>
                                     ) : (

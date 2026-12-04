@@ -39,14 +39,68 @@
     z-index: 1;
 }
 
-/* Логотип */
+/* Логотип и анимация ожидания, пока он грузится */
+.auth-logo {
+    position: relative;
+    width: 200px;
+    height: 200px;
+    margin-top: -10%;
+    display: grid;
+    place-items: center;
+    flex: none;
+}
+
 #fastgram-logo {
     user-select: none;
     pointer-events: none;
-    width: 60%;          /* адаптивный размер */
-    max-width: 200px;
-    height: auto;
-    margin-top: -10%;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+}
+
+.auth-logo.is-loaded #fastgram-logo {
+    opacity: 1;
+}
+
+/* Кольцо с точкой в центре — вместо пустого места, пока логотипа нет. */
+.auth-logo-loader {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+}
+
+.auth-logo.is-loaded .auth-logo-loader {
+    opacity: 0;
+}
+
+.auth-logo-loader::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 78px;
+    height: 78px;
+    border-radius: 50%;
+    border: 3px solid rgba(143, 233, 207, 0.14);
+    border-top-color: #8fe9cf;
+    border-right-color: #2fd3b5;
+    box-shadow: 0 0 24px rgba(47, 211, 181, 0.22);
+    animation: fg-logo-spin 1.05s linear infinite;
+}
+
+@keyframes fg-logo-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .auth-logo-loader::before {
+        animation: none;
+    }
 }
 
 /* Заголовок */

@@ -25,6 +25,79 @@ let reconnectAttempt = 0
 let handshakeTimer = null
 let isClosedByPage = false
 
+// ---------- проверка, что соединение живое ----------
+// Связь может оборваться «молча» (сменилась сеть, ноутбук проснулся, прокси
+// закрыл простаивающее соединение): браузер ещё минуты считает сокет открытым,
+// и всё отправленное уходит в пустоту — сообщения висели с часиками по 3 минуты.
+// Поэтому, если от сервера давно ничего не было, шлём ему echo; не ответил —
+// переподключаемся сразу, не дожидаясь браузера.
+const PING_TYPE = "echo"
+const PING_MESSAGE = "fg-ping"
+const HEARTBEAT_MS = 10000 // раз в столько проверяем, давно ли было что-то от сервера
+const IDLE_PING_MS = 20000 // тишина дольше — спрашиваем сервер
+const PROBE_TIMEOUT_MS = 8000 // на проверку не ответили за столько — соединение мёртвое
+let lastReceivedAt = 0
+let heartbeatTimer = null
+let probeTimer = null
+
+function sendPing() {
+    if (!socket || !isConnected || key === null) return
+    encrypt(JSON.stringify({type: PING_TYPE, message: PING_MESSAGE}), key)
+        .then((data) => socket && socket.send(data))
+        .catch(() => {})
+}
+
+// Соединение мёртвое — бросаем его и сразу подключаемся заново (close() у
+// оборванного соединения может завершаться ещё долго).
+function dropSocket(ws, reason) {
+    if (socket !== ws) return
+    console.warn(`WebSocket: ${reason}, reconnecting...`)
+    sessionReady = false
+    isConnected = false
+    socket = null
+    key = null
+    clearTimeout(handshakeTimer)
+    clearTimeout(probeTimer)
+    probeTimer = null
+    try { ws.close() } catch (e) {}
+    reconnectAttempt = 0
+    scheduleReconnect()
+}
+
+// Проверить связь прямо сейчас: сервер не ответил за PROBE_TIMEOUT_MS —
+// переподключаемся. Зовётся после отправки сообщения без ответа, при
+// возвращении сети и на вкладку.
+export function probeConnection() {
+    const ws = socket
+    if (!ws || !isConnected || key === null) return
+    if (probeTimer) return // проверка уже идёт
+    const startedAt = Date.now()
+    sendPing()
+    probeTimer = setTimeout(() => {
+        probeTimer = null
+        if (socket === ws && lastReceivedAt < startedAt) dropSocket(ws, "no answer from server")
+    }, PROBE_TIMEOUT_MS)
+}
+
+function startHeartbeat(ws) {
+    clearInterval(heartbeatTimer)
+    lastReceivedAt = Date.now()
+    heartbeatTimer = setInterval(() => {
+        if (socket !== ws) {
+            clearInterval(heartbeatTimer)
+            return
+        }
+        if (Date.now() - lastReceivedAt > IDLE_PING_MS) probeConnection()
+    }, HEARTBEAT_MS)
+}
+
+if (typeof window !== "undefined") {
+    window.addEventListener("online", () => probeConnection())
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") probeConnection()
+    })
+}
+
 if (typeof window !== "undefined") {
     window.addEventListener("pagehide", () => { isClosedByPage = true })
     window.addEventListener("pageshow", () => { isClosedByPage = false })
@@ -171,6 +244,7 @@ async function handleMessage(ws, event) {
         key = new Uint8Array(sharedSecret);
         socket.binaryType = "arraybuffer";
         clearTimeout(handshakeTimer)
+        startHeartbeat(ws)
         setStatus("connected");
         // отправляем то, что накопилось до завершения handshake
         await flushSendQueue();
@@ -182,7 +256,10 @@ async function handleMessage(ws, event) {
     if (data instanceof Blob) data = await data.arrayBuffer();
     try {
         let msg = await decrypt(data, key.buffer);
+        lastReceivedAt = Date.now();
         const parsed = JSON.parse(msg);
+        // ответ на проверку связи — только для нас
+        if (parsed?.type === PING_TYPE && parsed?.message === PING_MESSAGE) return;
         pushMessage(parsed);
     } catch (e) {
         console.error("Ошибка при расшифровке/парсинге сообщения:", e, data);
@@ -240,6 +317,8 @@ export async function connectWebSocket(setStatusFn) {
         socket = null
         key = null
         clearTimeout(handshakeTimer)
+        clearTimeout(probeTimer)
+        probeTimer = null
         scheduleReconnect()
     }
 
@@ -351,3 +430,17 @@ function pemToArrayBuffer(pem) {
 
     return bytes.buffer;
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+window.__fgPushTmp = pushMessage; // TEMP-TEST

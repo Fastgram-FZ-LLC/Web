@@ -272,12 +272,21 @@ export default function AuthContainer(props) {
 
 
 export function AuthHat() {
+    // Пока логотип не загрузился (первый визит, пустой кеш) — на его месте
+    // крутится анимация ожидания; после загрузки логотип плавно проявляется.
+    const [logoLoaded, setLogoLoaded] = useState(false);
+    const handleLogoReady = () => setLogoLoaded(true);
     return (
         <>
-            <Img
-                src={`${document.location.origin}/logo.ico?v=1`}
-                alt='FastgramLogo' id='fastgram-logo'
-                style={{width: "200px", height: "200px"}}/>
+            <div className={`auth-logo${logoLoaded ? " is-loaded" : ""}`}>
+                <Img
+                    src={`${document.location.origin}/logo.ico?v=1`}
+                    alt='FastgramLogo' id='fastgram-logo'
+                    style={{width: "200px", height: "200px"}}
+                    onLoad={handleLogoReady}
+                    onError={handleLogoReady}/>
+                <span className="auth-logo-loader" aria-hidden="true"/>
+            </div>
             <span id='auth-title'>Fastgram</span>
             <br/>
             <span id='auth-action-hint'>Please authorize to continue</span>

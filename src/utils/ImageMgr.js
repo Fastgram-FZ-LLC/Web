@@ -60,7 +60,7 @@ function blobToDataUrl(blob) {
     });
 }
 
-export function Img({src, id, alt, style = undefined}) {
+export function Img({src, id, alt, style = undefined, onLoad = undefined, onError = undefined}) {
     const element = useRef(null);
 
     useEffect(() => {
@@ -111,6 +111,8 @@ export function Img({src, id, alt, style = undefined}) {
             ref={element}
             alt={alt}
             id={id}
+            onLoad={onLoad}
+            onError={onError}
         />
     );
 }

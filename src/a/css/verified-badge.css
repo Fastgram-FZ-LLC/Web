@@ -1,0 +1,22 @@
+/* Знак подтверждённого аккаунта (см. components/VerifiedBadge.js) */
+
+.verified-badge {
+    display: inline-flex;
+    flex: none;
+    /* чуть выше заглавных букв ника (их высота ≈ 0.72em) */
+    --vb-size: 0.86em;
+    width: var(--vb-size);
+    height: var(--vb-size);
+    /* перед знаком в разметке стоит пробел — немного «съедаем» его,
+       а затем отступаем на 5px от ника */
+    margin-left: calc(-0.1em + 5px);
+    /* центр знака — на середине заглавных букв, вровень с ником */
+    vertical-align: calc((0.72em - var(--vb-size)) / 2);
+    line-height: 0;
+    user-select: none;
+    filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3));
+}
+
+.verified-badge svg {
+    display: block;
+}

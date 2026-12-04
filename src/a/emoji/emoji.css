@@ -1,0 +1,19 @@
+/* Смайлик Windows 11 картинкой (см. Emoji.js). Символ внутри прозрачный —
+   его видно только при выделении, а копируется он как обычный текст. */
+.fg-emoji {
+    display: inline-block;
+    width: 1.25em;
+    height: 1.25em;
+    /* низ чуть ниже базовой линии — смайлик стоит по центру строчных и заглавных */
+    vertical-align: -0.27em;
+    overflow: hidden;
+    color: transparent;
+    line-height: 1.25em;
+    text-align: center;
+    white-space: nowrap;
+    background: center / contain no-repeat;
+}
+
+.fg-emoji::selection {
+    color: transparent;
+}

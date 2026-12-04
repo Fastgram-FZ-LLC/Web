@@ -7,6 +7,7 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import reportWebVitals from './utils/reportWebVitals';
 import {consoleWarn} from "./utils/DevToolsMgr";
+import {startEmojiCache} from "./utils/EmojiCache";
 
 
 // localStorage.clear();
@@ -20,6 +21,9 @@ root.render(
         <App />
     </BrowserRouter>
 );
+
+// Смайлики Windows 11: в фоне скачиваем все и храним в браузере (даже после выхода)
+startEmojiCache();
 
 // If you want to start measuring performance in your app, pass a function
 // to log results (for example: reportWebVitals(console.log))
