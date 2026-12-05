@@ -73,10 +73,26 @@ export function probeConnection() {
     if (probeTimer) return // проверка уже идёт
     const startedAt = Date.now()
     sendPing()
-    probeTimer = setTimeout(() => {
+    // Пока уходит большой запрос (фото), ответ на проверку стоит в очереди за
+    // ним: это не обрыв. Если отправка за это время продвинулась — ждём ещё.
+    let buffered = ws.bufferedAmount
+    const check = () => {
         probeTimer = null
-        if (socket === ws && lastReceivedAt < startedAt) dropSocket(ws, "no answer from server")
-    }, PROBE_TIMEOUT_MS)
+        if (socket !== ws || lastReceivedAt >= startedAt) return
+        const left = ws.bufferedAmount
+        if (left < buffered) {
+            buffered = left
+            probeTimer = setTimeout(check, PROBE_TIMEOUT_MS)
+            return
+        }
+        dropSocket(ws, "no answer from server")
+    }
+    probeTimer = setTimeout(check, PROBE_TIMEOUT_MS)
+}
+
+// Ещё отдаём серверу отправленное (большое фото на медленной сети).
+export function isUploading() {
+    return Boolean(socket && socket.bufferedAmount > 0)
 }
 
 function startHeartbeat(ws) {

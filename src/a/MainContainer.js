@@ -45,11 +45,11 @@ import SendIcon from '@mui/icons-material/SendRounded';
 import MicIcon from '@mui/icons-material/MicRounded';
 import AttachIcon from '@mui/icons-material/AttachFileRounded';
 import MessagePhotos from "./MessagePhotos";
-import {messagePhotos, preparePhoto, isImageFile, PHOTO_MAX_COUNT} from "../utils/Photos";
+import {messagePhotos, preparePhoto, isImageFile, PHOTO_MAX_COUNT, rememberPhotoSrc} from "../utils/Photos";
 import ScrollDownIcon from '@mui/icons-material/KeyboardArrowDownRounded';
 import ArrowUpIcon from '@mui/icons-material/KeyboardArrowUpRounded';
 import ChatBubbleIcon from '@mui/icons-material/ChatBubbleOutlineRounded';
-import {sendWS, subscribeWS, onWS, isSessionReady, probeConnection} from "../utils/Websocket";
+import {sendWS, subscribeWS, onWS, isSessionReady, probeConnection, isUploading} from "../utils/Websocket";
 import {takeChatCache, writeChatCache} from "../utils/ChatCache";
 import {dropHistoryChat, loadHistory, saveHistoryChat, setHistorySyncedAt} from "../utils/HistoryCache";
 import {avatarSrc} from "../utils/Avatars";
@@ -1240,6 +1240,12 @@ export default function MainContainer({setPage}) {
                 }
                 const r = retries.get(id) ?? {n: 0, at: now};
                 retries.set(id, r);
+                // фото ещё уходит на сервер — ждать ответа рано, а повтор
+                // отправил бы те же мегабайты заново (и так без конца)
+                if (isUploading()) {
+                    r.at = now;
+                    continue;
+                }
                 const wait = SEND_RETRY_MS[Math.min(r.n, SEND_RETRY_MS.length - 1)];
                 if (now - r.at < wait) continue;
                 if (r.n === 0) probeConnection(); // связь могла молча оборваться
@@ -1294,6 +1300,15 @@ export default function MainContainer({setPage}) {
         const cameAfter = (m, since) => (liveAt.get(idKey(m)) ?? 0) > since;
         const goneAfter = (m, since) => (deletedAt.get(idKey(m)) ?? 0) > since;
         const addLive = (msg) => {
+            // своё фото сервер возвращает без содержимого — берём его из
+            // временной копии, чтобы не скачивать то, что только что отправили
+            const mine = msg?.client_message_id != null ? findPending(msg.client_message_id) : null;
+            const local = mine?.contents?.media?.photos;
+            if (local?.length && Number(msg?.id) > 0) {
+                local.forEach((ph, i) => {
+                    if (ph?.data) rememberPhotoSrc(msg?.chat?.id, Number(msg.id), i, `data:${ph.mime || "image/jpeg"};base64,${ph.data}`);
+                });
+            }
             liveAt.set(idKey(msg), ++liveSeq);
             const key = messageKey(msg);
             setUserMessages((prev) => (prev.some((m) => messageKey(m) === key) ? prev : [...prev, msg]));

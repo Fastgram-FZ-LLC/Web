@@ -103,6 +103,12 @@ export function cachedPhotoSrc(chatId, messageId, index) {
     return cache.get(mediaKey(chatId, messageId, index)) ?? null;
 }
 
+// Фото, которое уже есть у нас (только что отправленное), — сразу в кэш.
+export function rememberPhotoSrc(chatId, messageId, index, src) {
+    if (chatId == null || !src) return;
+    remember(mediaKey(chatId, messageId, index), src);
+}
+
 function remember(key, src) {
     cache.delete(key);
     cache.set(key, src);
