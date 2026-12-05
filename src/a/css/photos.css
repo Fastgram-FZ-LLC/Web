@@ -103,6 +103,44 @@
     from { opacity: 0; }
 }
 
+/* ===== Отправка: проявление волной и проценты ===== */
+.msg-photo-img.is-blurred {
+    filter: blur(14px) saturate(1.1) brightness(0.85);
+    transform: scale(1.12);
+    animation: none;
+}
+
+.msg-photo-sharp {
+    animation: none;
+    will-change: clip-path;
+}
+
+.msg-photo-progress {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: 2;
+    min-width: 52px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    transform: translate(-50%, -50%);
+    background: rgba(0, 0, 0, 0.45);
+    color: #fff;
+    font-family: var(--fg-font-mono);
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-align: center;
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    pointer-events: none;
+    transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.msg-photo-progress.is-done {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.85);
+}
+
 .msg-photo-spinner {
     position: absolute;
     left: 50%;

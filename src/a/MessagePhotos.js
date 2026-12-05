@@ -4,6 +4,7 @@ import CloseIcon from "@mui/icons-material/CloseRounded";
 import PrevIcon from "@mui/icons-material/ChevronLeftRounded";
 import NextIcon from "@mui/icons-material/ChevronRightRounded";
 import {cachedPhotoSrc, loadPhoto} from "../utils/Photos";
+import {getUploadProgress, subscribeUploadProgress} from "../utils/UploadProgress";
 
 // Фото в пузыре сообщения. Содержимое есть сразу (только что отправленное или
 // пришедшее событием) — показываем; иначе — размытое превью (thumb), а само
@@ -34,7 +35,73 @@ function usePhotoSrc(photo, chatId, messageId, index, visible) {
     return {src, failed};
 }
 
-function PhotoTile({photo, chatId, messageId, index, single, onOpen}) {
+// Отправляется: фото размыто, и чёткое «натекает» волной слева направо по мере
+// того, как оно уходит на сервер; по центру — проценты. Рисуем сами, кадрами
+// (без перерисовок React): граница волны колышется, а показанный процент
+// плавно догоняет настоящий — даже мгновенная отправка видна как проявление.
+const WAVE_AMP = 4; // % ширины
+const WAVE_STEPS = 24;
+
+function UploadReveal({src, uploadId}) {
+    const imgRef = useRef(null);
+    const labelRef = useRef(null);
+    useEffect(() => {
+        let target = getUploadProgress(uploadId);
+        let shown = 0;
+        let phase = 0;
+        let frame = 0;
+        const off = subscribeUploadProgress(uploadId, (v) => {
+            target = v;
+            if (!frame) frame = requestAnimationFrame(tick);
+        });
+        function draw() {
+            const img = imgRef.current;
+            const label = labelRef.current;
+            if (!img || !label) return;
+            const done = shown >= 0.999;
+            label.textContent = `${Math.round(shown * 100)}%`;
+            label.classList.toggle("is-done", done);
+            if (done) {
+                img.style.clipPath = "none";
+                return;
+            }
+            // край волны: от -A до 100+A, чтобы в начале не было видно ничего,
+            // а в конце — ни одного размытого уголка
+            const edge = shown * (100 + 2 * WAVE_AMP) - WAVE_AMP;
+            const pts = ["0% 0%"];
+            for (let i = 0; i <= WAVE_STEPS; i++) {
+                const y = (i / WAVE_STEPS) * 100;
+                const x = edge + WAVE_AMP * Math.sin((y / 100) * Math.PI * 3 + phase);
+                pts.push(`${x.toFixed(2)}% ${y.toFixed(2)}%`);
+            }
+            pts.push("0% 100%");
+            img.style.clipPath = `polygon(${pts.join(", ")})`;
+        }
+        function tick() {
+            frame = 0;
+            const gap = target - shown;
+            if (gap > 0) shown = Math.min(target, shown + Math.max(gap * 0.08, 0.006));
+            phase += 0.09;
+            draw();
+            if (shown < 0.999) frame = requestAnimationFrame(tick);
+        }
+        draw();
+        frame = requestAnimationFrame(tick);
+        return () => {
+            off();
+            cancelAnimationFrame(frame);
+        };
+    }, [uploadId]);
+    return (
+        <>
+            <img className="msg-photo-img is-blurred" src={src} alt="" aria-hidden="true" draggable={false}/>
+            <img ref={imgRef} className="msg-photo-img msg-photo-sharp" src={src} alt="" draggable={false}/>
+            <span ref={labelRef} className="msg-photo-progress" aria-live="polite">0%</span>
+        </>
+    );
+}
+
+function PhotoTile({photo, chatId, messageId, index, single, onOpen, uploadId}) {
     const ref = useRef(null);
     const [visible, setVisible] = useState(false);
     useEffect(() => {
@@ -71,14 +138,15 @@ function PhotoTile({photo, chatId, messageId, index, single, onOpen}) {
             aria-label="Open photo"
         >
             {thumb && !src && <img className="msg-photo-thumb" src={thumb} alt="" aria-hidden="true"/>}
-            {src && <img className="msg-photo-img" src={src} alt="" draggable={false}/>}
+            {src && uploadId && <UploadReveal src={src} uploadId={uploadId}/>}
+            {src && !uploadId && <img className="msg-photo-img" src={src} alt="" draggable={false}/>}
             {!src && !failed && <span className="msg-photo-spinner" aria-hidden="true"/>}
             {!src && failed && <span className="msg-photo-failed">Photo unavailable</span>}
         </button>
     );
 }
 
-export default function MessagePhotos({photos, chatId, messageId}) {
+export default function MessagePhotos({photos, chatId, messageId, uploadId}) {
     const [viewer, setViewer] = useState(null); // индекс открытого фото
     if (!photos?.length) return null;
     const count = photos.length;
@@ -94,6 +162,7 @@ export default function MessagePhotos({photos, chatId, messageId}) {
                         index={i}
                         single={count === 1}
                         onOpen={setViewer}
+                        uploadId={uploadId}
                     />
                 ))}
             </div>

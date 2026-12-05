@@ -11,6 +11,12 @@ const PHOTO_MAX_SIDE = 1600;
 const PHOTO_QUALITY = 0.82;
 const THUMB_SIDE = 32;
 const THUMB_QUALITY = 0.5;
+const PREVIEW_SIDE = 240;
+
+// То, что уходит на сервер: без нашего превью и служебного размера.
+export function photoForUpload({preview, size, ...photo}) {
+    return photo;
+}
 
 // Фото из сообщения: media.photos (новый вид) или media.photo (старый, один снимок).
 export function messagePhotos(m) {
@@ -72,12 +78,15 @@ export async function preparePhoto(file) {
         const canvas = drawScaled(source, PHOTO_MAX_SIDE);
         const data = canvasToBase64(canvas, PHOTO_QUALITY);
         const thumb = canvasToBase64(drawScaled(canvas, THUMB_SIDE), THUMB_QUALITY);
+        // превью для полосы над полем ввода (только у нас, на сервер не уходит)
+        const preview = drawScaled(canvas, PREVIEW_SIDE).toDataURL("image/jpeg", 0.75);
         return {
             data,
             mime: "image/jpeg",
             width: canvas.width,
             height: canvas.height,
             thumb,
+            preview,
             size: Math.round((data.length * 3) / 4),
         };
     } finally {

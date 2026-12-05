@@ -184,6 +184,33 @@ async function encryptFrames(data, k) {
     return frames
 }
 
+// Отдать кадры в сокет и, если нужно, следить, сколько из них уже ушло в сеть
+// (bufferedAmount — сколько ещё ждёт отправки). Всё, что стояло в сокете до
+// нас, уходит первым, поэтому считаем от этого места.
+const progressFor = new WeakMap() // запрос → onProgress (и в очереди тоже)
+
+function sendFrames(ws, frames, onProgress) {
+    const before = ws.bufferedAmount
+    let total = 0
+    frames.forEach((frame) => {
+        total += frame.byteLength || frame.length || 0
+        ws.send(frame)
+    })
+    if (!onProgress) return
+    const all = before + total
+    const report = () => {
+        const left = Math.max(0, ws.bufferedAmount)
+        const done = all > 0 ? Math.min(total, Math.max(0, all - left - before)) / (total || 1) : 1
+        onProgress(done)
+        return left === 0 || done >= 1
+    }
+    if (report()) return
+    const timer = setInterval(() => {
+        // соединение сменилось — отправка начнётся заново, со своим отсчётом
+        if (socket !== ws || ws.readyState !== WebSocket.OPEN || report()) clearInterval(timer)
+    }, 80)
+}
+
 async function flushSendQueue() {
     if (!socket || !isConnected || key === null) return
 
@@ -198,7 +225,7 @@ async function flushSendQueue() {
             const ws = socket
             const frames = await encryptFrames(msg, key)
             if (socket !== ws || ws.readyState !== WebSocket.OPEN) break
-            frames.forEach((frame) => ws.send(frame))
+            sendFrames(ws, frames, progressFor.get(msg))
             sendQueue.shift()
         } catch (e) {
             // соединение оборвалось — оставляем сообщение в очереди,
@@ -372,7 +399,9 @@ export async function connectWebSocket(setStatusFn) {
 }
 
 
-export async function sendWS(data) {
+// onProgress(0…1) — сколько запроса уже ушло в сеть (для фото).
+export async function sendWS(data, {onProgress} = {}) {
+    if (onProgress) progressFor.set(data, onProgress)
     if (!socket || !isConnected || key === null) {
         sendQueue.push(data)
         return
@@ -388,7 +417,7 @@ export async function sendWS(data) {
             sendQueue.push(data)
             return
         }
-        frames.forEach((frame) => ws.send(frame))
+        sendFrames(ws, frames, onProgress)
     } catch (e) {
         console.error("WebSocket send failed, queued for retry:", e)
         sendQueue.push(data)

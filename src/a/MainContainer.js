@@ -45,11 +45,12 @@ import SendIcon from '@mui/icons-material/SendRounded';
 import MicIcon from '@mui/icons-material/MicRounded';
 import AttachIcon from '@mui/icons-material/AttachFileRounded';
 import MessagePhotos from "./MessagePhotos";
-import {messagePhotos, preparePhoto, isImageFile, PHOTO_MAX_COUNT, rememberPhotoSrc} from "../utils/Photos";
+import {messagePhotos, preparePhoto, photoForUpload, isImageFile, PHOTO_MAX_COUNT, rememberPhotoSrc} from "../utils/Photos";
 import ScrollDownIcon from '@mui/icons-material/KeyboardArrowDownRounded';
 import ArrowUpIcon from '@mui/icons-material/KeyboardArrowUpRounded';
 import ChatBubbleIcon from '@mui/icons-material/ChatBubbleOutlineRounded';
 import {sendWS, subscribeWS, onWS, isSessionReady, probeConnection, isUploading} from "../utils/Websocket";
+import {setUploadProgress} from "../utils/UploadProgress";
 import {takeChatCache, writeChatCache} from "../utils/ChatCache";
 import {dropHistoryChat, loadHistory, saveHistoryChat, setHistorySyncedAt} from "../utils/HistoryCache";
 import {avatarSrc} from "../utils/Avatars";
@@ -104,7 +105,10 @@ function sendPendingMessage(p) {
             datetime: p.info.sent_at,
         },
         token: localStorage.getItem("DC1-DEVICE-TOKEN"),
-    });
+    }, p.contents.media ? {
+        // фото: пузырь показывает, сколько уже ушло (проявление волной и %)
+        onProgress: (done) => setUploadProgress(p.client_message_id, done),
+    } : undefined);
 }
 // Анти-флуд: в один чат — до SEND_BURST сообщений подряд, дальше по одному
 // раз в SEND_REFILL_MS. Лишние сразу видны в ленте с часиками и уходят по
@@ -1063,7 +1067,9 @@ export default function MainContainer({setPage}) {
             const list = attachments;
             const text = message;
             try {
-                const photos = (await Promise.all(list.map((a) => a.promise.catch(() => null)))).filter(Boolean);
+                const photos = (await Promise.all(list.map((a) => a.promise.catch(() => null))))
+                    .filter(Boolean)
+                    .map(photoForUpload);
                 if (!photos.length) {
                     showTopHint("Couldn't read these photos", 3500);
                     return;
@@ -1101,7 +1107,7 @@ export default function MainContainer({setPage}) {
             const id = `ph-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
             const promise = preparePhoto(file);
             promise.then(
-                () => setAttachments((prev) => prev.map((a) => (a.id === id ? {...a, ready: true} : a))),
+                (photo) => setAttachments((prev) => prev.map((a) => (a.id === id ? {...a, ready: true, preview: photo.preview} : a))),
                 () => setAttachments((prev) => prev.map((a) => (a.id === id ? {...a, failed: true} : a))),
             );
             return {id, url: URL.createObjectURL(file), promise, ready: false};
@@ -3487,7 +3493,7 @@ export default function MainContainer({setPage}) {
                                                     )}
 
                                                     {photos.length > 0 && (
-                                                        <MessagePhotos photos={photos} chatId={item?.chat?.id} messageId={item?.id}/>
+                                                        <MessagePhotos photos={photos} chatId={item?.chat?.id} messageId={item?.id} uploadId={item.pending && !item.failed ? item.client_message_id : null}/>
                                                     )}
                                                     <EmojiText text={item?.contents?.text ?? ""}/>
                                                     {/* Невидимая копия времени в конце текста: держит для него место.
@@ -3580,7 +3586,15 @@ export default function MainContainer({setPage}) {
                         <div className="composer-attachments" role="list" aria-label="Photos to send">
                             {attachments.map((a) => (
                                 <div key={a.id} className={`composer-attachment${a.ready ? " is-ready" : ""}${a.failed ? " is-failed" : ""}`} role="listitem">
-                                    <img src={a.url} alt=""/>
+                                    {/* своё превью (готово через миг) — его покажет любой браузер;
+                                        до него — сам файл, если браузер умеет его показать */}
+                                    {(a.preview || !a.broken) && (
+                                        <img
+                                            src={a.preview || a.url}
+                                            alt=""
+                                            onError={a.preview ? undefined : () => setAttachments((prev) => prev.map((x) => (x.id === a.id ? {...x, broken: true} : x)))}
+                                        />
+                                    )}
                                     {!a.ready && !a.failed && <span className="msg-photo-spinner" aria-hidden="true"/>}
                                     <button
                                         type="button"
