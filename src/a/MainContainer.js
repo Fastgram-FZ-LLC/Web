@@ -4,6 +4,7 @@ import EmojiPicker, {preloadEmojiPicker} from "./EmojiPicker";
 import {Fragment, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback} from "react";
 import MenuIcon from "@mui/icons-material/Menu";
 import IconButton from "@mui/material/IconButton";
+import CircularProgress from "@mui/material/CircularProgress";
 import Popover from "@mui/material/Popover";
 import Dialog from "@mui/material/Dialog";
 import ContentCopyIcon from "@mui/icons-material/ContentCopyRounded";
@@ -42,6 +43,7 @@ import EmojiIcon from '@mui/icons-material/SentimentSatisfiedAltRounded';
 import SendIcon from '@mui/icons-material/SendRounded';
 import MicIcon from '@mui/icons-material/MicRounded';
 import ScrollDownIcon from '@mui/icons-material/KeyboardArrowDownRounded';
+import ArrowUpIcon from '@mui/icons-material/KeyboardArrowUpRounded';
 import ChatBubbleIcon from '@mui/icons-material/ChatBubbleOutlineRounded';
 import {sendWS, subscribeWS, onWS, isSessionReady, probeConnection} from "../utils/Websocket";
 import {takeChatCache, writeChatCache} from "../utils/ChatCache";
@@ -191,6 +193,11 @@ const HISTORY_AFTER_SEND_MS = 1500;     // после отправки сооб�
 const HISTORY_SEND_POLL_MS = 200;       // как часто фон проверяет, не пора ли продолжить
 const HISTORY_SAVE_DELAY_MS = 800;      // сохранение истории в браузер — не в момент отправки
 const GROW_THRESHOLD_PX = 400;
+// поиск по сообщениям чата
+const EMPTY_CHAT_SEARCH = {query: "", results: [], hasMore: false, loading: false, error: false};
+const CHAT_SEARCH_DEBOUNCE_MS = 300;
+const CHAT_SEARCH_PAGE = 50;
+const SEARCH_HIT_MS = 1800; // сколько подсвечено сообщение, к которому перешли
 // Просим сервер отдавать по частям: чаты — без аватарок (они следом пачками),
 // сообщения — по чату и без содержимого фото/голосовых (веб показывает текст).
 // chunked — список частями, самые свежие чаты первыми (старый сервер шлёт целиком)
@@ -548,7 +555,17 @@ export default function MainContainer({setPage}) {
     const [chatDays, setChatDays] = useState(() => new Map()); // чат -> Map(день -> {first_id, count})
     const [loadingDay, setLoadingDay] = useState(null);
     const [olderByChat, setOlderByChat] = useState(() => new Map()); // чат -> [сообщения]
-    const [jumpTarget, setJumpTarget] = useState(null); // {chatId, day}
+    const [jumpTarget, setJumpTarget] = useState(null); // {chatId, day} или {chatId, messageId}
+    // Поиск по сообщениям открытого чата (лупа в шапке)
+    const [chatSearchOpen, setChatSearchOpen] = useState(false);
+    const [chatSearchQuery, setChatSearchQuery] = useState("");
+    const [chatSearchRes, setChatSearchRes] = useState(EMPTY_CHAT_SEARCH);
+    const [chatSearchIdx, setChatSearchIdx] = useState(-1); // текущий результат (0 — самый новый)
+    const [chatSearchListOpen, setChatSearchListOpen] = useState(false);
+    const [chatSearchJumping, setChatSearchJumping] = useState(false);
+    const [searchHit, setSearchHit] = useState(null); // {chatId, id} — подсветка найденного сообщения
+    const chatSearchSeq = useRef(0);
+    const chatSearchInputRef = useRef(null);
     const menuButtonRef = useRef(null);
 
     // Чат начинается с поиска собеседника — ставим курсор в поиск
@@ -1983,6 +2000,134 @@ export default function MainContainer({setPage}) {
         setJumpTarget({chatId, day: dayKey});
     };
 
+    // ===== Поиск по сообщениям чата =====
+    // Ищет сервер (по всей переписке, не только загруженной), от новых к старым.
+    useEffect(() => {
+        if (!chatSearchOpen) return undefined;
+        const query = chatSearchQuery.trim();
+        const chatId = Number(currentChatId);
+        const seq = ++chatSearchSeq.current;
+        if (!query || !Number.isFinite(chatId) || chatId <= 0) {
+            setChatSearchRes({...EMPTY_CHAT_SEARCH, query});
+            setChatSearchIdx(-1);
+            return undefined;
+        }
+        setChatSearchRes((r) => ({...r, loading: true}));
+        const timer = setTimeout(async () => {
+            const reqId = `chat-search-${seq}`;
+            try {
+                const res = await askWS("search_chat_messages", {
+                    chat_id: chatId, query, limit: CHAT_SEARCH_PAGE, req_id: reqId,
+                }, (p) => p.req_id === reqId, 10000);
+                if (seq !== chatSearchSeq.current) return;
+                setChatSearchRes({
+                    query,
+                    results: res.is_ok ? (res.results ?? []) : [],
+                    hasMore: Boolean(res.has_more),
+                    loading: false,
+                    error: !res.is_ok,
+                });
+                setChatSearchIdx(-1);
+                setChatSearchListOpen(true);
+            } catch {
+                if (seq === chatSearchSeq.current) setChatSearchRes({...EMPTY_CHAT_SEARCH, query, error: true});
+            }
+        }, CHAT_SEARCH_DEBOUNCE_MS);
+        return () => clearTimeout(timer);
+    }, [chatSearchOpen, chatSearchQuery, currentChatId]);
+
+    // подсветка найденного сообщения гаснет сама
+    useEffect(() => {
+        if (!searchHit) return undefined;
+        const timer = setTimeout(() => setSearchHit(null), SEARCH_HIT_MS);
+        return () => clearTimeout(timer);
+    }, [searchHit]);
+
+    const openChatSearch = () => {
+        setChatSearchOpen(true);
+        setTimeout(() => chatSearchInputRef.current?.focus(), 0);
+    };
+
+    const closeChatSearch = () => {
+        chatSearchSeq.current += 1;
+        setChatSearchOpen(false);
+        setChatSearchQuery("");
+        setChatSearchRes(EMPTY_CHAT_SEARCH);
+        setChatSearchIdx(-1);
+        setChatSearchListOpen(false);
+    };
+
+    // Ctrl/Cmd+F в открытом чате — поиск по нему, а не по странице
+    useEffect(() => {
+        const onKey = (e) => {
+            if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f"
+                && currentChatIdRef.current != null && chatInUrl) {
+                e.preventDefault();
+                openChatSearch();
+            }
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [chatInUrl]);
+
+    // следующая страница совпадений (более старые)
+    const loadMoreChatSearch = async () => {
+        const {query, results} = chatSearchRes;
+        const last = results[results.length - 1];
+        const chatId = Number(currentChatId);
+        if (!last || !Number.isFinite(chatId)) return results;
+        const reqId = `chat-msg-search-more-${Date.now()}`;
+        try {
+            const res = await askWS("search_chat_messages", {
+                chat_id: chatId, query, before_id: last.id, limit: CHAT_SEARCH_PAGE, req_id: reqId,
+            }, (p) => p.req_id === reqId, 10000);
+            if (!res.is_ok || query !== chatSearchRes.query) return results;
+            const merged = [...results, ...(res.results ?? [])];
+            setChatSearchRes((r) => (r.query === query ? {...r, results: merged, hasMore: Boolean(res.has_more)} : r));
+            return merged;
+        } catch {
+            return results;
+        }
+    };
+
+    // Перейти к i-му результату: нет его в загруженной истории — догружаем до него.
+    const goToChatSearchResult = async (i, list = chatSearchRes.results) => {
+        const hit = list[i];
+        if (!hit || chatSearchJumping) return;
+        const chatId = currentChatId;
+        setChatSearchIdx(i);
+        setChatSearchListOpen(false);
+        if (!currChatMessagesRef.current.some((m) => Number(m?.id) === hit.id)) {
+            setChatSearchJumping(true);
+            try {
+                await loadOlderUntil(chatId, hit.id);
+            } catch {
+                // нет ответа — покажем, что успели загрузить
+            }
+            setChatSearchJumping(false);
+        }
+        if (currentChatIdRef.current !== chatId) return;
+        setJumpTarget({chatId, messageId: hit.id});
+    };
+
+    // ↑ / Enter — к более старому совпадению, ↓ / Shift+Enter — к более новому
+    const stepChatSearch = async (direction) => {
+        const {results, hasMore} = chatSearchRes;
+        if (!results.length) return;
+        if (direction > 0) {
+            const next = chatSearchIdx + 1;
+            if (next < results.length) return goToChatSearchResult(next);
+            if (hasMore) {
+                const merged = await loadMoreChatSearch();
+                if (merged.length > next) return goToChatSearchResult(next, merged);
+            }
+            return undefined;
+        }
+        if (chatSearchIdx > 0) return goToChatSearchResult(chatSearchIdx - 1);
+        return undefined;
+    };
+
     // Профиль открытого чата берётся при открытии (иногда ещё из кэша) — когда
     // с сервера приходит свежий список, обновляем и его: username, телефон,
     // блокировка, имя контакта. Аватарку, если в новом списке её пока нет, оставляем.
@@ -2121,6 +2266,11 @@ export default function MainContainer({setPage}) {
         setCalendar(null);
         setProfileCardOpen(false);
         setLoadingDay(null);
+        setChatSearchOpen(false);
+        setChatSearchQuery("");
+        setChatSearchRes(EMPTY_CHAT_SEARCH);
+        setChatSearchIdx(-1);
+        setChatSearchListOpen(false);
     }, [currentChatId]);
 
     // Переход к дню: расширяем окно отрисовки до этого дня, затем ставим его
@@ -2128,6 +2278,34 @@ export default function MainContainer({setPage}) {
     useLayoutEffect(() => {
         if (!jumpTarget) return;
         if (jumpTarget.chatId !== currentChatId) {
+            setJumpTarget(null);
+            return;
+        }
+        // переход к сообщению (из поиска): оно — по центру ленты и подсвечено
+        if (jumpTarget.messageId != null) {
+            const targetId = jumpTarget.messageId;
+            const at = currChatMessages.findIndex((m) => Number(m?.id) === targetId);
+            if (at === -1) {
+                setJumpTarget(null);
+                showTopHint("Message not found", 2500);
+                return;
+            }
+            const needCount = Math.min(currChatMessages.length, currChatMessages.length - at + 10);
+            if (needCount > renderCount) {
+                setRenderWindow({chatId: currentChatId, count: needCount});
+                return;
+            }
+            const content = document.getElementById("ChatContent");
+            const el = content?.querySelector(`.message[data-msg-id="${targetId}"]`);
+            if (content && el) {
+                const box = content.getBoundingClientRect();
+                const rect = el.getBoundingClientRect();
+                content.scrollTop += rect.top + rect.height / 2 - (box.top + box.height / 2);
+            }
+            // сначала гасим прежнюю подсветку — к тому же сообщению вспышка повторится
+            const hitChat = currentChatId;
+            setSearchHit(null);
+            requestAnimationFrame(() => setSearchHit({chatId: hitChat, id: targetId}));
             setJumpTarget(null);
             return;
         }
@@ -2877,9 +3055,26 @@ export default function MainContainer({setPage}) {
                                 {!isSavedChat && (
                                     <IconButton className="chat-head-btn" aria-label="Call" onClick={handleCall}><CallIcon/></IconButton>
                                 )}
-                                <IconButton className="chat-head-btn" aria-label="Search in chat"><SearchIcon/></IconButton>
+                                <IconButton className="chat-head-btn" aria-label="Search in chat" onClick={openChatSearch}><SearchIcon/></IconButton>
                                 <IconButton className="chat-head-btn" aria-label="More"><ChatMenuIcon/></IconButton>
                             </div>
+                            {chatSearchOpen && (
+                                <ChatSearchBar
+                                    inputRef={chatSearchInputRef}
+                                    query={chatSearchQuery}
+                                    onQuery={(v) => setChatSearchQuery(v)}
+                                    state={chatSearchRes}
+                                    index={chatSearchIdx}
+                                    jumping={chatSearchJumping}
+                                    listOpen={chatSearchListOpen}
+                                    onListOpen={setChatSearchListOpen}
+                                    onPick={(i) => goToChatSearchResult(i)}
+                                    onStep={stepChatSearch}
+                                    onClose={closeChatSearch}
+                                    peerName={isSavedChat ? "" : currChatProfile?.name}
+                                    myId={myAccount?.id}
+                                />
+                            )}
                         </div>
                     </>
                 )}
@@ -2938,7 +3133,8 @@ export default function MainContainer({setPage}) {
                                         return (
                                             <Fragment key={rowKey(item)}>
                                                 <div
-                                                    className={`message ${messageAuthor}${jumboClass}${isSeriesEnd ? " has-tail" : ""}${item.pending ? " is-pending" : ""}${item.failed ? " is-failed" : ""}${isNew ? " is-new" : ""}`}
+                                                    className={`message ${messageAuthor}${jumboClass}${isSeriesEnd ? " has-tail" : ""}${item.pending ? " is-pending" : ""}${item.failed ? " is-failed" : ""}${isNew ? " is-new" : ""}${searchHit && searchHit.chatId === currentChatId && Number(item.id) === searchHit.id ? " is-search-hit" : ""}`}
+                                                    data-msg-id={Number(item.id) > 0 ? item.id : undefined}
                                                     onContextMenu={(event) => openMessageMenu(event, item)}
                                                 >
                                                     {isSeriesStart && (
@@ -3351,6 +3547,131 @@ function MessageTicks({read, className = ""}) {
                 <path d="M8.6 9.2l.5.5L15.5 3" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>
             )}
         </svg>
+    );
+}
+
+// Кусок текста вокруг совпадения, совпадение выделено.
+function SearchSnippet({text, query}) {
+    const source = String(text || "").replace(/\s+/g, " ");
+    const at = query ? source.toLowerCase().indexOf(query.toLowerCase()) : -1;
+    if (at === -1) return <EmojiText text={source}/>;
+    const start = Math.max(0, at - 24);
+    const before = (start > 0 ? "…" : "") + source.slice(start, at);
+    const match = source.slice(at, at + query.length);
+    const after = source.slice(at + query.length);
+    return (
+        <>
+            <EmojiText text={before}/>
+            <mark className="chat-msg-search-mark"><EmojiText text={match}/></mark>
+            <EmojiText text={after}/>
+        </>
+    );
+}
+
+function searchResultDate(sentAt) {
+    if (!sentAt) return "";
+    const d = new Date(sentAt * 1000);
+    const now = new Date();
+    if (d.toDateString() === now.toDateString()) {
+        return d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+    }
+    return d.toLocaleDateString([], d.getFullYear() === now.getFullYear()
+        ? {day: "numeric", month: "short"}
+        : {day: "numeric", month: "short", year: "numeric"});
+}
+
+// Строка поиска поверх шапки чата и список совпадений под ней.
+function ChatSearchBar({
+    inputRef, query, onQuery, state, index, jumping, listOpen, onListOpen,
+    onPick, onStep, onClose, peerName, myId,
+}) {
+    const {results, loading, hasMore, error} = state;
+    const typed = query.trim();
+    const total = results.length;
+    let status = "";
+    if (typed && !loading) {
+        if (error) status = "Search failed";
+        else if (!total) status = "No results";
+        else if (index >= 0) status = `${index + 1} of ${total}${hasMore ? "+" : ""}`;
+        else status = `${total}${hasMore ? "+" : ""} found`;
+    }
+    const onKeyDown = (e) => {
+        if (e.key === "Escape") {
+            e.preventDefault();
+            if (listOpen && total) onListOpen(false);
+            else onClose();
+        } else if (e.key === "Enter") {
+            e.preventDefault();
+            onStep(e.shiftKey ? -1 : 1);
+        } else if (e.key === "ArrowUp" && !listOpen) {
+            e.preventDefault();
+            onStep(1);
+        } else if (e.key === "ArrowDown" && !listOpen) {
+            e.preventDefault();
+            onStep(-1);
+        }
+    };
+    return (
+        <div className="chat-msg-search" role="search">
+            <div className="chat-msg-search-row">
+                <SearchIcon className="chat-msg-search-glyph"/>
+                <input
+                    ref={inputRef}
+                    className="chat-msg-search-input"
+                    type="text"
+                    placeholder="Search messages"
+                    value={query}
+                    autoComplete="off"
+                    spellCheck={false}
+                    maxLength={100}
+                    onChange={(e) => onQuery(e.target.value)}
+                    onFocus={() => total && onListOpen(true)}
+                    onKeyDown={onKeyDown}
+                    aria-label="Search messages in this chat"
+                />
+                {(loading || jumping) && <CircularProgress size={16} thickness={5} className="chat-msg-search-spinner"/>}
+                {!loading && !jumping && status && <span className="chat-msg-search-status">{status}</span>}
+                <IconButton
+                    className="chat-head-btn"
+                    aria-label="Older match"
+                    disabled={!total || (index >= total - 1 && !hasMore)}
+                    onClick={() => onStep(1)}
+                ><ArrowUpIcon/></IconButton>
+                <IconButton
+                    className="chat-head-btn"
+                    aria-label="Newer match"
+                    disabled={!total || index <= 0}
+                    onClick={() => onStep(-1)}
+                ><ScrollDownIcon/></IconButton>
+                <IconButton className="chat-head-btn" aria-label="Close search" onClick={onClose}><CloseIcon/></IconButton>
+            </div>
+            {listOpen && total > 0 && (
+                <div className="chat-msg-search-results" role="listbox" aria-label="Search results">
+                    {results.map((r, i) => (
+                        <button
+                            type="button"
+                            role="option"
+                            aria-selected={i === index}
+                            key={r.id}
+                            className={`chat-msg-search-result${i === index ? " is-current" : ""}`}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => onPick(i)}
+                        >
+                            <span className="chat-msg-search-result-head">
+                                <span className="chat-msg-search-result-from">
+                                    {Number(r.from_user_id) === Number(myId) ? "You" : <EmojiText text={peerName || "You"}/>}
+                                </span>
+                                <span className="chat-msg-search-result-date">{searchResultDate(r.sent_at)}</span>
+                            </span>
+                            <span className="chat-msg-search-result-text">
+                                <SearchSnippet text={r.text} query={state.query}/>
+                            </span>
+                        </button>
+                    ))}
+                    {hasMore && <div className="chat-msg-search-more">Press ↑ to see older matches</div>}
+                </div>
+            )}
+        </div>
     );
 }
 

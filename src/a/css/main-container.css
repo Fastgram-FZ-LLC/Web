@@ -2273,3 +2273,191 @@ padding-top: -50%;
 .message-ticks.chat-list-ticks.is-read {
     color: #5fe6cc;
 }
+
+/* ===== Поиск по сообщениям чата =====
+   Строка поиска ложится поверх шапки чата (того же цвета), совпадения —
+   списком под ней. */
+.chat-msg-search {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    padding-top: env(safe-area-inset-top);
+    background: inherit;
+    background:
+        radial-gradient(120% 160% at 0% 0%, rgba(47, 211, 181, 0.13) 0%, rgba(47, 211, 181, 0) 55%),
+        linear-gradient(180deg, #11392f 0%, #0c2c25 100%);
+}
+
+.chat-msg-search-row {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 8px 0 16px;
+    min-width: 0;
+}
+
+.chat-msg-search-glyph.MuiSvgIcon-root {
+    flex-shrink: 0;
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 1.3rem;
+    margin-right: 6px;
+}
+
+.chat-msg-search-input {
+    flex: 1;
+    min-width: 0;
+    height: 38px;
+    border: none;
+    outline: none;
+    background: none;
+    color: #fff;
+    font: inherit;
+    font-size: 1rem;
+}
+
+.chat-msg-search-input::placeholder {
+    color: rgba(255, 255, 255, 0.4);
+}
+
+.chat-msg-search-status {
+    flex-shrink: 0;
+    margin: 0 6px;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 0.82rem;
+    white-space: nowrap;
+}
+
+.chat-msg-search-spinner.MuiCircularProgress-root {
+    flex-shrink: 0;
+    margin: 0 8px;
+    color: #5fe6cc;
+}
+
+.chat-msg-search .chat-head-btn.Mui-disabled {
+    opacity: 0.35;
+}
+
+.chat-msg-search-results {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    max-height: min(420px, 55vh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 4px 0;
+    background: #0c2c25;
+    border-bottom: 1px solid rgba(143, 233, 207, 0.18);
+    box-shadow: 0 14px 28px rgba(0, 0, 0, 0.4);
+}
+
+.chat-msg-search-result {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+    padding: 8px 18px;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.chat-msg-search-result:hover,
+.chat-msg-search-result:focus-visible {
+    background: rgba(255, 255, 255, 0.05);
+    outline: none;
+}
+
+.chat-msg-search-result.is-current {
+    background: rgba(95, 230, 204, 0.1);
+}
+
+.chat-msg-search-result-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.chat-msg-search-result-from {
+    color: #5fe6cc;
+    font-size: 0.85rem;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.chat-msg-search-result-date {
+    flex-shrink: 0;
+    color: rgba(255, 255, 255, 0.45);
+    font-size: 0.78rem;
+}
+
+.chat-msg-search-result-text {
+    color: rgba(255, 255, 255, 0.8);
+    font-size: 0.9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.chat-msg-search-mark {
+    background: rgba(95, 230, 204, 0.28);
+    color: #fff;
+    border-radius: 3px;
+    padding: 0 1px;
+}
+
+.chat-msg-search-more {
+    padding: 8px 18px 6px;
+    color: rgba(255, 255, 255, 0.4);
+    font-size: 0.78rem;
+}
+
+.chat-msg-search-results::-webkit-scrollbar {
+    width: 8px;
+}
+
+.chat-msg-search-results::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+    background-color: rgba(143, 233, 207, 0.3);
+}
+
+/* сообщение, к которому перешли из поиска, — короткая вспышка */
+.message.is-search-hit {
+    animation: fg-search-hit 1.8s ease-out;
+}
+
+@keyframes fg-search-hit {
+    0%, 35% {
+        box-shadow: 0 0 0 3px rgba(95, 230, 204, 0.75), 0 0 22px rgba(95, 230, 204, 0.35);
+    }
+    100% {
+        box-shadow: 0 0 0 3px rgba(95, 230, 204, 0), 0 0 22px rgba(95, 230, 204, 0);
+    }
+}
+
+@media (max-width: 768px) {
+    .chat-msg-search-row {
+        padding: 0 2px 0 12px;
+        gap: 0;
+    }
+
+    .chat-msg-search-input {
+        font-size: 16px; /* меньше — iPhone приближает страницу */
+    }
+
+    .chat-msg-search-status {
+        margin: 0 4px;
+        font-size: 0.75rem;
+    }
+}
