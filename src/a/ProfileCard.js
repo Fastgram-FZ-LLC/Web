@@ -18,7 +18,7 @@ import {avatarSrc} from "../utils/Avatars";
 import "./css/profile-card.css";
 
 const COPIED_MS = 1400;
-const CLOSE_MS = 300; // = анимация закрытия в profile-card.css
+const CLOSE_MS = 130; // = анимация закрытия в profile-card.css
 const NAME_MAX = 64; // = CONTACT_NAME_MAX на сервере
 
 function formatPhone(phone) {
@@ -94,6 +94,7 @@ function initialContactName(profile) {
 export default function ProfileCard({
     open, onClose, profile, statusText, statusClass, onMessage,
     canManage, onCall, onSetBlocked, onSaveContact,
+    isSelf = false, // своя карточка: без звонка и «написать»
 }) {
     // окно остаётся на экране, пока доигрывает анимация закрытия
     const [mounted, setMounted] = useState(open);
@@ -194,7 +195,7 @@ export default function ProfileCard({
                         <div className="profile-card-bar">
                             <span className="profile-card-title" id="ProfileCardTitle">{title}</span>
                             <div className="profile-card-bar-buttons">
-                                {view === "main" && (
+                                {view === "main" && !isSelf && (
                                     <button
                                         type="button"
                                         className="profile-card-close"
@@ -241,9 +242,11 @@ export default function ProfileCard({
                                 <div className="profile-card-sep"/>
                                 <div className="profile-card-group">
                                     {/* курсор в поле — когда окно уже закрылось */}
-                                    <ActionRow icon={<ChatIcon/>} autoFocus onClick={() => closeThen(onMessage)}>
-                                        Send Message
-                                    </ActionRow>
+                                    {!isSelf && (
+                                        <ActionRow icon={<ChatIcon/>} autoFocus onClick={() => closeThen(onMessage)}>
+                                            Send Message
+                                        </ActionRow>
+                                    )}
                                     {canContact && (
                                         <ActionRow icon={isContact ? <EditIcon/> : <AddContactIcon/>} onClick={openContactForm}>
                                             {isContact ? "Edit Contact" : "Add to Contacts"}

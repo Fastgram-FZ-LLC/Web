@@ -1228,13 +1228,9 @@ export function FinishRegVerifyEmail(
                 autoComplete="off"
                 value={RegEmailCode}
                 onChange={(event) => {
-                    setRegEmailCode(event.target.value);
-                    if (event.target.value.length > RegVerifyEmailCodeLength) {
-                        setRegEmailCodeErr(`Code is too long (${event.target.value.length} of ${RegVerifyEmailCodeLength})`)
-                    }
-                    if (event.target.value.length < RegVerifyEmailCodeLength + 1) {
-                        setRegEmailCodeErr(undefined)
-                    }
+                    // как код из СМС: только цифры и не длиннее кода
+                    handleVerificationCodeChange(event, RegVerifyEmailCodeLength, setRegEmailCode);
+                    setRegEmailCodeErr(undefined);
                 }}
                 onKeyDown={(e) => {
                     const allowedKeys = [

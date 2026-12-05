@@ -209,10 +209,12 @@ export const handlePhoneChange = (
 };
 
 
+// Поле кода (из СМС и с почты): только цифры и не длиннее кода. Вставленный
+// текст («Code: 123 456») очищается от лишнего, а не отбрасывается целиком.
 export function handleVerificationCodeChange(event, VerificationCodeMaxLen, setVerificationCode) {
-    if (event.target.value.length <= VerificationCodeMaxLen) {
-        setVerificationCode(event.target.value);
-    }
+    const digits = String(event.target.value || "").replace(/\D/g, "");
+    const max = Number(VerificationCodeMaxLen) > 0 ? Number(VerificationCodeMaxLen) : digits.length;
+    setVerificationCode(digits.slice(0, max));
 }
 
 

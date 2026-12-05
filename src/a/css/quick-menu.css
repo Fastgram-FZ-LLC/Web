@@ -49,7 +49,7 @@
     border-radius: 12px;
     background: transparent;
     color: rgba(255, 255, 255, 0.92);
-    font-family: "SansThai", sans-serif;
+    font-family: var(--fg-font-ui);
     font-size: 0.95rem;
     font-weight: 600;
     letter-spacing: 0.01em;
@@ -86,35 +86,35 @@
    clip-path: сначала узкой каплей вниз, потом растекается вширь и чуть
    покачивается. Тень под ним только проявляется, когда капля растеклась. */
 .quick-menu-drop.is-in .quick-menu {
-    animation: fg-drop-clip-in 900ms cubic-bezier(0.33, 0, 0.25, 1) backwards;
+    animation: fg-drop-clip-in 260ms cubic-bezier(0.33, 0, 0.25, 1) backwards;
 }
 
 .quick-menu-drop.is-out .quick-menu {
-    animation: fg-drop-clip-out 380ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
+    animation: fg-drop-clip-out 140ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
 }
 
 .quick-menu-drop.is-in::before {
-    animation: fg-drop-shadow-in 900ms cubic-bezier(0.33, 0, 0.25, 1) backwards;
+    animation: fg-drop-shadow-in 260ms cubic-bezier(0.33, 0, 0.25, 1) backwards;
 }
 
 .quick-menu-drop.is-out::before {
-    animation: fg-drop-shadow-out 380ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
+    animation: fg-drop-shadow-out 140ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
 }
 
 /* пункты проявляются, когда капля уже растеклась */
 .quick-menu-drop.is-in .quick-menu-item,
 .quick-menu-drop.is-in .quick-menu-sep {
-    animation: fg-drop-content 360ms ease-out backwards;
-    animation-delay: 300ms;
+    animation: fg-drop-content 150ms ease-out backwards;
+    animation-delay: 80ms;
 }
 
 .quick-menu-drop.is-in .quick-menu-item:nth-of-type(2) {
-    animation-delay: 360ms;
+    animation-delay: 100ms;
 }
 
 .quick-menu-drop.is-in .quick-menu-sep,
 .quick-menu-drop.is-in .quick-menu-item:nth-of-type(3) {
-    animation-delay: 420ms;
+    animation-delay: 120ms;
 }
 
 @keyframes fg-drop-clip-in {

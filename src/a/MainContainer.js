@@ -217,6 +217,29 @@ function messageKey(m) {
     return `${m?.chat?.id}|${m?.user_data?.from_user?.id}|${m?.info?.sent_at}|${m?.contents?.text ?? ""}`;
 }
 
+// Статус собеседника под именем: в сети / был(а) N минут, часов, дней назад.
+// last_seen — секунды (время последней активности), nowMs — «сейчас» в мс.
+function presenceLabel(profile, nowMs) {
+    if (!profile) return "";
+    if (profile.is_service_account) return "Service";
+    if (profile.is_online) return "online";
+    const at = Number(profile.last_seen) || 0;
+    if (!at) return "last seen recently";
+    const sec = Math.max(0, Math.floor(nowMs / 1000) - at);
+    if (sec < 60) return "last seen just now";
+    const ago = (n, unit) => `last seen ${n} ${unit}${n === 1 ? "" : "s"} ago`;
+    const min = Math.floor(sec / 60);
+    if (min < 60) return ago(min, "minute");
+    const hours = Math.floor(min / 60);
+    if (hours < 24) return ago(hours, "hour");
+    return ago(Math.floor(hours / 24), "day");
+}
+
+const PRESENCE_PING_MS = 10000; // сервер считает «в сети» 25 с после последнего действия
+const TYPING_SEND_EVERY_MS = 3000; // «печатаю» — не чаще раза в столько
+const TYPING_IDLE_MS = 4000; // перестал набирать — через столько «больше не печатаю»
+const TYPING_SHOW_MS = 6000; // «печатает» у собеседника гаснет сам, если не продлили
+
 // Имя пользователя для меню/карточек: сначала display name, потом имя и фамилия.
 function userDisplayName(user) {
     if (!user) return "";
@@ -551,6 +574,13 @@ export default function MainContainer({setPage}) {
     const [calendar, setCalendar] = useState(null); // {anchorEl, day}
     // карточка собеседника (нажатие на аватарку или имя в шапке чата)
     const [profileCardOpen, setProfileCardOpen] = useState(false);
+    // чья карточка открыта: собеседника (шапка, его аватарка и ник) или моя (моя аватарка)
+    const [profileCardWho, setProfileCardWho] = useState("peer");
+    // кто сейчас печатает: id переписки → true (гаснет сам через TYPING_SHOW_MS)
+    const [typingChats, setTypingChats] = useState(() => new Map());
+    const typingTimersRef = useRef(new Map());
+    // подписи «был в сети N минут назад» перерисовываются раз в 30 с (и по событиям)
+    const [, setPresenceNow] = useState(() => Date.now());
     const chatHeadAvatarRef = useRef(null);
     const [chatDays, setChatDays] = useState(() => new Map()); // чат -> Map(день -> {first_id, count})
     const [loadingDay, setLoadingDay] = useState(null);
@@ -838,7 +868,7 @@ export default function MainContainer({setPage}) {
         async function fetchProfile() {
             if (selectedChat && !currChatProfile) {
                 const profile = await dbmgr("acc1", "users", "get", {key: selectedChat});
-                setCurrChatProfile(profile);
+                if (profile) setCurrChatProfile(profile);
             }
         }
 
@@ -1009,7 +1039,10 @@ export default function MainContainer({setPage}) {
 
     // Send message
     function sendMessage() {
-        if (sendText(message)) setMessage("");
+        if (sendText(message)) {
+            setMessage("");
+            stopMyTyping();
+        }
     }
 
     // Отправить текст в открытый чат (поле ввода, кнопка приветствия в пустом чате).
@@ -1366,6 +1399,25 @@ export default function MainContainer({setPage}) {
                 setCurrChatProfile((p) => (p && p.chat_id === chatId ? {...p, ...fields} : p));
                 return;
             }
+            // собеседник в сети / вышел (с временем последней активности)
+            if (type === "presence_status") {
+                const userId = Number(data['user_id']);
+                const isOnline = Boolean(data['is_online']);
+                const lastSeen = data['last_seen'] != null ? Number(data['last_seen']) : null;
+                const apply = (c) => {
+                    if (!c || Number(c.user_id) !== userId || c.is_saved_messages) return c;
+                    return {...c, is_online: isOnline, last_seen: isOnline ? c.last_seen : (lastSeen ?? c.last_seen)};
+                };
+                setUserChats((prev) => prev.map(apply));
+                setCurrChatProfile(apply);
+                setPresenceNow(Date.now());
+                return;
+            }
+            // собеседник печатает (или перестал)
+            if (type === "typing_status") {
+                setPeerTyping(Number(data['chat_id']), Boolean(data['is_typing']));
+                return;
+            }
             // собеседник прочитал — у моих сообщений до этого номера две галочки
             if (type === "messages_read") {
                 const chatId = Number(data['chat_id']);
@@ -1402,6 +1454,7 @@ export default function MainContainer({setPage}) {
             // одно и то же событие приходит дважды (напрямую и из журнала событий) —
             // второй раз ни прокрутки, ни счёта
             const seenBefore = liveAt.has(idKey(msg));
+            if (type === "receive_message") setPeerTyping(msg['chat']?.['id'], false);
             addLive(msg);
             if (seenBefore) return;
             const isOpenChat = msg['chat']?.['id'] === currentChatIdRef.current;
@@ -2160,6 +2213,7 @@ export default function MainContainer({setPage}) {
         currChatProfile.is_blocked || currChatProfile.is_blocked_by_peer || currChatProfile.is_service_account
     ));
     const isSavedChat = Boolean(currChatProfile?.is_saved_messages);
+    const peerIsTyping = currentChatId != null && Boolean(typingChats.get(currentChatId));
 
     // Прочитал: чат открыт и виден — сообщаем серверу номер последнего сообщения
     // собеседника. Сервер запомнит и пришлёт собеседнику «прочитано» (две галочки).
@@ -2260,6 +2314,137 @@ export default function MainContainer({setPage}) {
         });
         showTopHint(contact ? "Contact saved" : "Contact deleted");
     };
+
+    // ===== Статус собеседника: «печатает» =====
+    function setPeerTyping(chatId, isTyping) {
+        if (chatId == null || Number.isNaN(chatId)) return;
+        const timers = typingTimersRef.current;
+        clearTimeout(timers.get(chatId));
+        timers.delete(chatId);
+        if (isTyping) {
+            timers.set(chatId, setTimeout(() => setPeerTyping(chatId, false), TYPING_SHOW_MS));
+        }
+        setTypingChats((prev) => {
+            if (Boolean(prev.get(chatId)) === isTyping) return prev;
+            const next = new Map(prev);
+            if (isTyping) next.set(chatId, true);
+            else next.delete(chatId);
+            return next;
+        });
+    }
+
+    // Я печатаю — сообщаем собеседнику не чаще раза в TYPING_SEND_EVERY_MS;
+    // перестал набирать (или отправил) — «больше не печатаю».
+    const myTypingRef = useRef({chatId: null, sentAt: 0, idleTimer: 0});
+    function sendTyping(chatId, isTyping) {
+        if (chatId == null || !isSessionReady()) return;
+        sendWS({type: "typing", chat_id: chatId, is_typing: isTyping, token: localStorage.getItem("DC1-DEVICE-TOKEN")});
+    }
+    function stopMyTyping() {
+        const t = myTypingRef.current;
+        clearTimeout(t.idleTimer);
+        if (t.chatId != null) sendTyping(t.chatId, false);
+        myTypingRef.current = {chatId: null, sentAt: 0, idleTimer: 0};
+    }
+    function noteMyTyping(text) {
+        const chatId = currentChatIdRef.current;
+        if (chatId == null || isSavedChat || !text.trim()) {
+            stopMyTyping();
+            return;
+        }
+        const t = myTypingRef.current;
+        if (t.chatId != null && t.chatId !== chatId) stopMyTyping();
+        const now = Date.now();
+        const cur = myTypingRef.current;
+        if (cur.chatId !== chatId || now - cur.sentAt >= TYPING_SEND_EVERY_MS) {
+            sendTyping(chatId, true);
+            cur.chatId = chatId;
+            cur.sentAt = now;
+        }
+        clearTimeout(cur.idleTimer);
+        cur.idleTimer = setTimeout(stopMyTyping, TYPING_IDLE_MS);
+    }
+
+    // шапка чата: открыть/закрыть карточку собеседника
+    function toggleHeadProfileCard() {
+        if (isSavedChat) return;
+        if (profileCardOpen && profileCardWho === "peer") {
+            setProfileCardOpen(false);
+            return;
+        }
+        setProfileCardWho("peer");
+        setProfileCardOpen(true);
+    }
+
+    // аватарка или ник у сообщения — карточка того, кто его написал
+    function openAuthorProfileCard(mine) {
+        if (!mine && isSavedChat) return;
+        setProfileCardWho(mine ? "me" : "peer");
+        setProfileCardOpen(true);
+    }
+
+    // Пока вкладка открыта и видна — раз в PRESENCE_PING_MS даём серверу знать,
+    // что я здесь (любое сообщение с токеном продлевает «в сети»). Вкладка в
+    // фоне — не пингуем: через полминуты собеседники увидят «был(а) в сети».
+    useEffect(() => {
+        const offEcho = onWS("echo", () => {});
+        const offTyping = onWS("typing", () => {});
+        const ping = () => {
+            if (document.visibilityState !== "visible" || !isSessionReady()) return;
+            sendWS({type: "echo", message: "presence", token: localStorage.getItem("DC1-DEVICE-TOKEN")});
+        };
+        ping();
+        const timer = setInterval(ping, PRESENCE_PING_MS);
+        const onVisible = () => {
+            if (document.visibilityState === "visible") ping();
+        };
+        document.addEventListener("visibilitychange", onVisible);
+        window.addEventListener("fg:session-ready", ping);
+        const clock = setInterval(() => setPresenceNow(Date.now()), 30000);
+        return () => {
+            offEcho();
+            offTyping();
+            clearInterval(timer);
+            clearInterval(clock);
+            document.removeEventListener("visibilitychange", onVisible);
+            window.removeEventListener("fg:session-ready", ping);
+        };
+    }, []);
+
+    // Телефон: чат занимает ровно видимую часть экрана — над клавиатурой
+    // (см. «Телефон: экранная клавиатура» в main-container.css).
+    useEffect(() => {
+        const vv = window.visualViewport;
+        if (!vv) return undefined;
+        const root = document.documentElement;
+        let frame = 0;
+        const update = () => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(() => {
+                if (vv.scale > 1.01) return; // увеличили пальцами — раскладку не трогаем
+                root.style.setProperty("--fg-vv-h", `${Math.round(vv.height)}px`);
+                root.style.setProperty("--fg-vv-top", `${Math.round(vv.offsetTop)}px`);
+                // заметно меньше окна — открыта клавиатура
+                root.classList.toggle("fg-keyboard-open", window.innerHeight - vv.height > 120);
+            });
+        };
+        update();
+        vv.addEventListener("resize", update);
+        vv.addEventListener("scroll", update);
+        return () => {
+            cancelAnimationFrame(frame);
+            vv.removeEventListener("resize", update);
+            vv.removeEventListener("scroll", update);
+            root.style.removeProperty("--fg-vv-h");
+            root.style.removeProperty("--fg-vv-top");
+            root.classList.remove("fg-keyboard-open");
+        };
+    }, []);
+
+    // другой чат — «печатаю» в прежнем гасим
+    useEffect(() => () => stopMyTyping(),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [currentChatId]);
 
     // другой чат — календарь и карточку профиля закрываем
     useEffect(() => {
@@ -2798,20 +2983,32 @@ export default function MainContainer({setPage}) {
                                 onInviteFriend={handleInviteFriend}
                                 onOpenSettings={handleOpenSettings}
                             />
+                            {profileCardWho === "me" ? (
+                            <ProfileCard
+                                open={profileCardOpen && Boolean(chatInUrl)}
+                                onClose={() => setProfileCardOpen(false)}
+                                profile={myAccount}
+                                statusText="Online"
+                                statusClass="is-online"
+                                isSelf
+                                canManage={false}
+                            />
+                            ) : (
                             <ProfileCard
                                 open={profileCardOpen && Boolean(chatInUrl)}
                                 onClose={() => setProfileCardOpen(false)}
                                 profile={currChatProfile}
-                                statusText={currChatProfile?.is_service_account ? "Service" : (currChatProfile?.status ?? "Offline")}
+                                statusText={peerIsTyping && !currChatProfile?.is_service_account ? "typing…" : presenceLabel(currChatProfile, Date.now())}
                                 statusClass={currChatProfile?.is_service_account
                                     ? "is-service"
-                                    : String(currChatProfile?.status ?? "").toLowerCase() === "online" ? "is-online" : undefined}
+                                    : currChatProfile?.is_online || peerIsTyping ? "is-online" : undefined}
                                 onMessage={() => messageInputRef.current?.focus()}
                                 canManage={currChatProfile?.chat_id != null && !currChatProfile?.is_saved_messages}
                                 onCall={handleCall}
                                 onSetBlocked={setPeerBlocked}
                                 onSaveContact={savePeerContact}
                             />
+                            )}
                             <ChatCalendar
                                 anchorEl={calendar?.anchorEl ?? null}
                                 open={Boolean(calendar)}
@@ -2837,7 +3034,6 @@ export default function MainContainer({setPage}) {
                                     "& .MuiInput-underline:before": {borderBottomColor: "white"},
                                     "&:hover .MuiInput-underline:before": {borderBottomColor: "white !important"},
                                     "& .MuiInput-underline:after": {borderBottomColor: "white"},
-                                    "& .MuiSvgIcon-root": {color: "white"},
                                     alignSelf: "center",
                                 }}
                                 onChange={(e) => {
@@ -2939,6 +3135,7 @@ export default function MainContainer({setPage}) {
                                                             {/* В компактном режиме текста нет — непрочитанное
                                                                 показываем точкой на аватарке. */}
                                                             {isChatInUnread(chat.chat_id) && <span className="chat-item-unread-dot"/>}
+                                                            <OnlineDot online={Boolean(chat.is_online) && !chat.is_saved_messages && !chat.is_service_account}/>
                                                         </div>
                                                         <div className="chat-item-text" style={{width: "100%", minWidth: 0}}>
                                                             <h2 style={{margin: 0, fontSize: "1.2rem", color: "#ffffff"}}>
@@ -2951,8 +3148,12 @@ export default function MainContainer({setPage}) {
                                                             <p style={{
                                                                 color: "#aaa",
                                                                 width: "100%"
-                                                            }}><ChatListTicks message={getLastMessage(chat.chat_id)} myId={myAccount?.id} isRead={isReadByPeer}/>
+                                                            }}>{typingChats.get(chat.chat_id) && !chat.is_saved_messages ? (
+                                                                <span className="chat-item-typing">typing<span className="typing-dots" aria-hidden="true"><i/><i/><i/></span></span>
+                                                            ) : (<>
+                                                                <ChatListTicks message={getLastMessage(chat.chat_id)} myId={myAccount?.id} isRead={isReadByPeer}/>
                                                                 <EmojiText text={processMessageToChatList(getLastMessage(chat.chat_id), chat.name, chat.is_saved_messages)}/>
+                                                            </>)}
                                                                 {isChatInUnread(chat.chat_id) && <span className="unread-badge"></span>}</p>
                                                         </div>
                                                     </div>
@@ -3016,11 +3217,11 @@ export default function MainContainer({setPage}) {
                                 role="button"
                                 tabIndex={0}
                                 aria-label="Open profile"
-                                onClick={() => setProfileCardOpen((v) => !v && !isSavedChat)}
+                                onClick={() => toggleHeadProfileCard()}
                                 onKeyDown={(e) => {
                                     if (e.key === "Enter" || e.key === " ") {
                                         e.preventDefault();
-                                        setProfileCardOpen((v) => !v && !isSavedChat);
+                                        toggleHeadProfileCard();
                                     }
                                 }}
                             >
@@ -3030,11 +3231,11 @@ export default function MainContainer({setPage}) {
                                     className="user-avatar"
                                 />
                             </div>
-                            <div id="ChatInfoContainer" className="chat-head-profile" onClick={() => setProfileCardOpen((v) => !v && !isSavedChat)}>
+                            <div id="ChatInfoContainer" className="chat-head-profile" onClick={() => toggleHeadProfileCard()}>
                                 <h1 id="ChatTitle">
                                     <EmojiText text={currChatProfile
                                         ? currChatProfile.name ? currChatProfile.name : `${currChatProfile.first_name}${currChatProfile.last_name ? ' ' + currChatProfile.last_name : ''}`
-                                        : 'Unknown User'}/> {currChatProfile['is_verified'] &&
+                                        : 'Unknown User'}/> {currChatProfile?.['is_verified'] &&
                                     <VerifiedBadge/>}
                                 </h1>
                                 {!isSavedChat && (
@@ -3042,11 +3243,13 @@ export default function MainContainer({setPage}) {
                                     id="ChatStatus"
                                     className={currChatProfile?.is_service_account
                                         ? 'is-service'
-                                        : String(currChatProfile?.status ?? '').toLowerCase() === 'online' ? 'is-online' : undefined}
+                                        : peerIsTyping ? 'is-typing'
+                                            : currChatProfile?.is_online ? 'is-online' : undefined}
+                                    aria-live="polite"
                                 >
-                                    {currChatProfile?.is_service_account
-                                        ? 'Service'
-                                        : (currChatProfile?.status ?? 'Offline')}
+                                    {peerIsTyping && !currChatProfile?.is_service_account
+                                        ? <>typing<span className="typing-dots" aria-hidden="true"><i/><i/><i/></span></>
+                                        : presenceLabel(currChatProfile, Date.now())}
                                 </span>
                                 )}
                             </div>
@@ -3111,7 +3314,7 @@ export default function MainContainer({setPage}) {
                                     {entries.map(({item, idx}) => {
                                         // в «Saved Messages» (чат с собой) все сообщения — мои
                                         let messageAuthor =
-                                            !isSavedChat && item['user_data']['from_user']['id'] === selectedChat
+                                            !isSavedChat && item?.user_data?.from_user?.id === selectedChat
                                                 ? "MessageFromCompanion"
                                                 : "MessageFromMe";
                                         // Аватарка — только у последнего сообщения в серии от одного
@@ -3119,13 +3322,13 @@ export default function MainContainer({setPage}) {
                                         const nextItem = visibleMessages[idx + 1];
                                         const isSeriesEnd = !nextItem
                                             || nextItem['user_data']?.['from_user']?.['id'] !== item['user_data']?.['from_user']?.['id']
-                                            || formatDate(nextItem['info']['sent_at']) !== formatDate(item['info']['sent_at']);
+                                            || formatDate(nextItem?.info?.sent_at ?? 0) !== formatDate(item?.info?.sent_at ?? 0);
                                         // Ник — только у первого сообщения серии (начало серии — тоже
                                         // смена отправителя или нового дня).
                                         const prevItem = visibleMessages[idx - 1];
                                         const isSeriesStart = !prevItem
                                             || prevItem['user_data']?.['from_user']?.['id'] !== item['user_data']?.['from_user']?.['id']
-                                            || formatDate(prevItem['info']['sent_at']) !== formatDate(item['info']['sent_at']);
+                                            || formatDate(prevItem?.info?.sent_at ?? 0) !== formatDate(item?.info?.sent_at ?? 0);
                                         const isNew = isNewRow(item, idx);
                                         // только смайлики (до 5) — крупно и без пузыря
                                         const jumbo = emojiOnlyCount(item['contents']?.['text']);
@@ -3138,24 +3341,37 @@ export default function MainContainer({setPage}) {
                                                     onContextMenu={(event) => openMessageMenu(event, item)}
                                                 >
                                                     {isSeriesStart && (
-                                                        <div id={`${messageAuthor}Nickname`}>
-                                                            <EmojiText text={currChatProfile.name}/> {currChatProfile['is_verified'] &&
+                                                        <div
+                                                            id={`${messageAuthor}Nickname`}
+                                                            className="message-author-link"
+                                                            role="button"
+                                                            tabIndex={0}
+                                                            title="Open profile"
+                                                            onClick={() => openAuthorProfileCard(messageAuthor === "MessageFromMe")}
+                                                            onKeyDown={(e) => {
+                                                                if (e.key === "Enter" || e.key === " ") {
+                                                                    e.preventDefault();
+                                                                    openAuthorProfileCard(messageAuthor === "MessageFromMe");
+                                                                }
+                                                            }}
+                                                        >
+                                                            <EmojiText text={currChatProfile?.name}/> {currChatProfile?.['is_verified'] &&
                                                             <VerifiedBadge/>}
                                                         </div>
                                                     )}
 
-                                                    <EmojiText text={item['contents']['text']}/>
+                                                    <EmojiText text={item?.contents?.text ?? ""}/>
                                                     {/* Невидимая копия времени в конце текста: держит для него место.
                                                         Само время закреплено в правом нижнем углу пузыря. */}
                                                     <small className="message-time-spacer" aria-hidden="true">
-                                                        {new Date(item['info']['sent_at'] * 1000)
+                                                        {new Date((item?.info?.sent_at ?? 0) * 1000)
                                                             .toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}
                                                         {messageAuthor === "MessageFromMe" && !item.pending && !item.failed && (
                                                             <MessageTicks read={false}/>
                                                         )}
                                                     </small>
                                                     <small id={`Time${messageAuthor}`}>
-                                                        {new Date(item['info']['sent_at'] * 1000)
+                                                        {new Date((item?.info?.sent_at ?? 0) * 1000)
                                                             .toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}
                                                         {/* одна галочка — доставлено на сервер, две — прочитано */}
                                                         {messageAuthor === "MessageFromMe" && !item.pending && !item.failed && (
@@ -3178,14 +3394,26 @@ export default function MainContainer({setPage}) {
                                                 {isSeriesEnd && (
                                                     <span
                                                         className={`message-tail ${messageAuthor === "MessageFromMe" ? "is-mine" : "is-theirs"}${jumbo ? " is-jumbo" : ""}${isNew ? " is-new" : ""}`}
-                                                        aria-hidden="true"
                                                     >
-                                                        <span className="message-tail-shape">
+                                                        <span className="message-tail-shape" aria-hidden="true">
                                                             <svg viewBox="0 0 11 20" width="11" height="20" focusable="false">
                                                                 <path d="M0 0C0.6 10 5 16.5 10.5 19.1Q11.6 19.5 10.4 20H0"/>
                                                             </svg>
                                                         </span>
-                                                        <span id="AvatarWrapper">
+                                                        <span
+                                                            id="AvatarWrapper"
+                                                            role="button"
+                                                            tabIndex={0}
+                                                            title="Open profile"
+                                                            aria-label="Open profile"
+                                                            onClick={() => openAuthorProfileCard(messageAuthor === "MessageFromMe")}
+                                                            onKeyDown={(e) => {
+                                                                if (e.key === "Enter" || e.key === " ") {
+                                                                    e.preventDefault();
+                                                                    openAuthorProfileCard(messageAuthor === "MessageFromMe");
+                                                                }
+                                                            }}
+                                                        >
                                                             <img
                                                                 id="Avatar"
                                                                 src={avatarSrc(messageAuthor === "MessageFromMe" ? myAccount : currChatProfile)}
@@ -3264,6 +3492,7 @@ export default function MainContainer({setPage}) {
                                 const fixed = normalizeEmojiText(value, selectionStart ?? value.length);
                                 if (fixed.text !== value) pendingCaretRef.current = fixed.caret;
                                 setMessage(fixed.text);
+                                noteMyTyping(fixed.text);
                             }}
                             // запоминаем курсор, когда фокус уходит (например, в поиск смайликов)
                             onBlur={(event) => {
@@ -3519,10 +3748,11 @@ export default function MainContainer({setPage}) {
 function groupMessagesByDay(messages, formatDate) {
     const groups = [];
     messages.forEach((item, idx) => {
-        const day = formatDate(item['info']['sent_at']);
+        const at = item?.info?.sent_at ?? 0;
+        const day = formatDate(at);
         const last = groups[groups.length - 1];
         if (last && last.day === day) last.entries.push({item, idx});
-        else groups.push({day, dayKey: localDayKey(item['info']['sent_at']), entries: [{item, idx}]});
+        else groups.push({day, dayKey: localDayKey(at), entries: [{item, idx}]});
     });
     return groups;
 }
@@ -3530,6 +3760,33 @@ function groupMessagesByDay(messages, formatDate) {
 // Пустой чат: по центру живая «капля» — стеклянное пятно, которое медленно
 // меняет форму, с аватаркой собеседника (в «Saved Messages» — облако) и
 // парой строк о чате.
+// Зелёная точка «в сети» на аватарке в списке чатов. Появляется с лёгким
+// «выскакиванием», а когда человек выходит — «лопается»: точка ещё
+// ONLINE_DOT_POP_MS на экране, пока играет анимация, и только потом убирается.
+const ONLINE_DOT_POP_MS = 420;
+function OnlineDot({online}) {
+    const [state, setState] = useState(online ? "on" : "off"); // on | popping | off
+    useEffect(() => {
+        if (online) {
+            setState("on");
+            return undefined;
+        }
+        if (state === "off") return undefined;
+        setState("popping");
+        const timer = setTimeout(() => setState("off"), ONLINE_DOT_POP_MS);
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [online]);
+    if (state === "off") return null;
+    return (
+        <span
+            className={`chat-item-online-dot${state === "popping" ? " is-popping" : ""}`}
+            title={state === "on" ? "online" : undefined}
+            aria-hidden="true"
+        />
+    );
+}
+
 // Статус моего сообщения у времени: одна галочка — отправлено, две внахлёст — прочитано.
 function MessageTicks({read, className = ""}) {
     return (

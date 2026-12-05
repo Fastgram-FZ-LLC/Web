@@ -5,21 +5,42 @@
     font-style: normal;
 }
 
-/* Playpen Sans Thai — рукописный шрифт, им же набран интерфейс чата. */
-@font-face {
-    font-family: "SansThai";
-    src: url("../../../public/fonts/SansThai.ttf") format("truetype");
-    font-weight: normal;
-    font-style: normal;
-    font-display: swap;
+:root {
+    --fg-font-ui: "Manrope", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    --fg-font-display: "Unbounded", "Manrope", "Segoe UI", system-ui, sans-serif;
+    --fg-font-mono: "JetBrains Mono", Consolas, "SFMono-Regular", Menlo, monospace;
 }
 
 * {
     user-select: none;
-    font-family: "Segoe UI", serif;
+    font-family: var(--fg-font-ui);
     box-sizing: border-box;
     margin: 0;
     padding: 0;
+}
+
+/* Компоненты MUI ставят свой шрифт (Roboto) — им тоже наш */
+.MuiTypography-root,
+.MuiInputBase-root,
+.MuiInputBase-input,
+.MuiButtonBase-root,
+.MuiMenuItem-root,
+.MuiFormLabel-root,
+.MuiFormHelperText-root,
+.MuiTooltip-tooltip,
+.MuiChip-root {
+    font-family: var(--fg-font-ui) !important;
+}
+
+/* Заголовки — широким Unbounded */
+#ChatTitle,
+.chat-greeting-title,
+.profile-card-name,
+.settings-title,
+.logout-confirm-title,
+.swal2-container .swal2-title {
+    font-family: var(--fg-font-display) !important;
+    letter-spacing: -0.01em;
 }
 
 /* Фон экрана входа рисует компонент AuthBackground,
@@ -117,7 +138,7 @@
 #auth-action-hint {
     font-weight: normal;
     font-size: clamp(1rem, 1.9vw, 1.25rem);
-    font-family: "SansThai", "Segoe UI", sans-serif;
+    font-family: var(--fg-font-display);
     line-height: 1.35;
     letter-spacing: 0.02em;
     text-align: center;

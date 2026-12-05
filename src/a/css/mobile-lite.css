@@ -32,6 +32,13 @@
         background-color: rgb(12, 38, 32) !important;
     }
 
+    /* исключение: лёгкое размытие под полем ввода — один небольшой слой,
+       без него сообщения резко «обрываются» под полем */
+    .chat-edge-blur {
+        -webkit-backdrop-filter: blur(3px) !important;
+        backdrop-filter: blur(3px) !important;
+    }
+
     /* маска краёв у прокручиваемого списка — лишний слой на каждый кадр прокрутки */
     #ChatList {
         -webkit-mask-image: none;

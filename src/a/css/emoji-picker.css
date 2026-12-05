@@ -63,26 +63,26 @@
 
 .emoji-picker-drop.is-in .emoji-picker,
 .emoji-picker-drop.is-in .emoji-picker-glass {
-    animation: fg-drop-up-clip-in 900ms cubic-bezier(0.33, 0, 0.25, 1) backwards;
+    animation: fg-drop-up-clip-in 260ms cubic-bezier(0.33, 0, 0.25, 1) backwards;
 }
 
 .emoji-picker-drop.is-out .emoji-picker,
 .emoji-picker-drop.is-out .emoji-picker-glass {
-    animation: fg-drop-up-clip-out 380ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
+    animation: fg-drop-up-clip-out 140ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
 }
 
 /* тени — те же ключевые кадры, что у меню ☰ (quick-menu.css) */
 .emoji-picker-drop.is-in::before {
-    animation: fg-drop-shadow-in 900ms cubic-bezier(0.33, 0, 0.25, 1) backwards;
+    animation: fg-drop-shadow-in 260ms cubic-bezier(0.33, 0, 0.25, 1) backwards;
 }
 
 .emoji-picker-drop.is-out::before {
-    animation: fg-drop-shadow-out 380ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
+    animation: fg-drop-shadow-out 140ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
 }
 
 /* содержимое проявляется, когда капля уже растеклась */
 .emoji-picker-drop.is-in .emoji-picker > * {
-    animation: fg-drop-up-content 360ms ease-out 300ms backwards;
+    animation: fg-drop-up-content 150ms ease-out 90ms backwards;
 }
 
 @keyframes fg-drop-up-clip-in {

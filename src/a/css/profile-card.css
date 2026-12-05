@@ -60,7 +60,7 @@
         inset 0 1px 0 rgba(255, 255, 255, 0.3),
         inset 0 -1px 0 rgba(255, 255, 255, 0.05);
     color: rgba(255, 255, 255, 0.92);
-    font-family: "SansThai", sans-serif;
+    font-family: var(--fg-font-ui);
     scrollbar-width: none;
 }
 
@@ -257,37 +257,37 @@
 /* Открытие: фон проявляется, окно «каплей» растекается из центра;
    закрытие — наоборот. Масштаб не трогаем: на стекле он мерцает. */
 .profile-modal.is-in .profile-modal-backdrop {
-    animation: fg-modal-fade 260ms ease backwards;
+    animation: fg-modal-fade 120ms ease backwards;
 }
 
 .profile-modal.is-out .profile-modal-backdrop {
-    animation: fg-modal-fade 300ms ease reverse forwards;
+    animation: fg-modal-fade 130ms ease reverse forwards;
 }
 
 .profile-modal.is-in .profile-card {
-    animation: fg-card-clip-in 620ms cubic-bezier(0.33, 0, 0.25, 1) backwards;
+    animation: fg-card-clip-in 220ms cubic-bezier(0.33, 0, 0.25, 1) backwards;
 }
 
 .profile-modal.is-out .profile-card {
-    animation: fg-card-clip-out 300ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
+    animation: fg-card-clip-out 130ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
 }
 
 .profile-modal.is-in .profile-card-drop::before {
-    animation: fg-card-shadow-in 620ms ease backwards;
+    animation: fg-card-shadow-in 220ms ease backwards;
 }
 
 .profile-modal.is-out .profile-card-drop::before {
-    animation: fg-card-shadow-out 300ms ease forwards;
+    animation: fg-card-shadow-out 130ms ease forwards;
 }
 
 .profile-modal.is-in .profile-card-bar,
 .profile-modal.is-in .profile-card-head,
 .profile-modal.is-in .profile-card-group {
-    animation: fg-card-content 340ms ease-out 220ms backwards;
+    animation: fg-card-content 140ms ease-out 70ms backwards;
 }
 
 .profile-modal.is-in .profile-card-group {
-    animation-delay: 280ms;
+    animation-delay: 90ms;
 }
 
 @keyframes fg-modal-fade {

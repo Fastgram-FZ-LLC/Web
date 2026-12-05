@@ -1,8 +1,3 @@
-@font-face {
-    font-family: "SansThai";
-    src: url("../../../public/fonts/SansThai.ttf") format("truetype");
-}
-
 #main-container {
     position: relative;
     display: flex;
@@ -235,8 +230,7 @@ body.is-resizing-sidebar * {
     padding: 12px 22px;
     border-radius: 12px;
     color: #ffffff;
-    /* обычный широкий шрифт — фирменный SansThai в мелком размере слишком узкий */
-    font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    font-family: var(--fg-font-ui);
     font-size: 1rem;
     font-weight: 600;
     letter-spacing: 0.02em;
@@ -265,9 +259,24 @@ body.is-resizing-sidebar * {
     }
 }
 
+/* поле в покое — приглушённое, в фокусе — белое */
 #ChatSearch::placeholder {
     color: white;
-    opacity: 0.8;
+    opacity: 0.5;
+    transition: opacity 0.15s ease;
+}
+
+#ChatSearch:focus::placeholder {
+    opacity: 1;
+}
+
+#LeftSideBarHead .chat-search .MuiInputAdornment-root .MuiSvgIcon-root {
+    color: rgba(255, 255, 255, 0.5);
+    transition: color 0.15s ease;
+}
+
+#LeftSideBarHead .chat-search .Mui-focused .MuiInputAdornment-root .MuiSvgIcon-root {
+    color: white;
 }
 
 #ChatSearch:hover {
@@ -326,7 +335,7 @@ body.is-resizing-sidebar * {
     padding: 10px 20px;
     border-radius: 999px;
     /* фон/рамка/тень — общий стеклянный стиль выше */
-    font-family: "SansThai", sans-serif;
+    font-family: var(--fg-font-ui);
     font-size: 1rem;
     font-weight: 600;
     letter-spacing: 0.01em;
@@ -449,9 +458,6 @@ body.is-resizing-sidebar * {
 #StartNewChatSign .start-chat-icon {
     font-size: 1.2rem;
     color: #2fd3b5;
-    /* у SansThai высокий верхний вынос, буквы сидят ниже центра строки —
-       опускаем иконку, чтобы её верх и низ совпали с заглавными и базовой линией */
-    transform: translateY(1.5px);
 }
 
 #MenuButton {
@@ -1003,6 +1009,123 @@ body.is-resizing-sidebar * {
     box-shadow: 0 0 6px rgba(47, 211, 181, 0.8);
 }
 
+/* печатает — мятный, с бегущими точками */
+#ChatStatus.is-typing,
+.chat-item-typing {
+    color: #5fe6cc;
+}
+
+.chat-item-typing {
+    font-style: normal;
+}
+
+.typing-dots {
+    display: inline-flex;
+    gap: 2px;
+    margin-left: 3px;
+    vertical-align: middle;
+}
+
+.typing-dots i {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: currentColor;
+    animation: fg-typing-dot 1.2s ease-in-out infinite;
+}
+
+.typing-dots i:nth-child(2) {
+    animation-delay: 0.15s;
+}
+
+.typing-dots i:nth-child(3) {
+    animation-delay: 0.3s;
+}
+
+@keyframes fg-typing-dot {
+    0%, 60%, 100% { opacity: 0.3; transform: translateY(0); }
+    30% { opacity: 1; transform: translateY(-2px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .typing-dots i { animation: none; opacity: 0.8; }
+}
+
+/* в сети — зелёная точка справа снизу на аватарке в списке чатов */
+.chat-item-online-dot {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: #22d17a;
+    box-shadow: 0 0 0 2.5px #08211c, 0 0 8px rgba(34, 209, 122, 0.55);
+    pointer-events: none;
+    animation: fg-online-in 0.32s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+/* вышел из сети — точка «лопается»: раздувается и исчезает, а от неё
+   разлетается кольцо и брызги */
+.chat-item-online-dot.is-popping {
+    animation: fg-online-pop 0.42s ease-out forwards;
+}
+
+.chat-item-online-dot.is-popping::before,
+.chat-item-online-dot.is-popping::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+}
+
+/* кольцо */
+.chat-item-online-dot.is-popping::before {
+    border: 2px solid #22d17a;
+    animation: fg-online-ring 0.42s ease-out forwards;
+}
+
+/* брызги — четыре капли по диагоналям */
+.chat-item-online-dot.is-popping::after {
+    background:
+        radial-gradient(circle, #22d17a 0 1.6px, transparent 2px) 0 0 / 50% 50% no-repeat,
+        radial-gradient(circle, #22d17a 0 1.6px, transparent 2px) 100% 0 / 50% 50% no-repeat,
+        radial-gradient(circle, #22d17a 0 1.6px, transparent 2px) 0 100% / 50% 50% no-repeat,
+        radial-gradient(circle, #22d17a 0 1.6px, transparent 2px) 100% 100% / 50% 50% no-repeat;
+    animation: fg-online-splash 0.42s ease-out forwards;
+}
+
+@keyframes fg-online-in {
+    from { transform: scale(0); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+}
+
+@keyframes fg-online-pop {
+    0% { transform: scale(1); background: #22d17a; }
+    35% { transform: scale(1.35); background: #22d17a; box-shadow: 0 0 0 2.5px #08211c, 0 0 12px rgba(34, 209, 122, 0.8); }
+    55% { background: transparent; box-shadow: none; }
+    100% { transform: scale(1.35); background: transparent; box-shadow: none; }
+}
+
+@keyframes fg-online-ring {
+    0%, 40% { transform: scale(0.8); opacity: 0; }
+    50% { opacity: 1; }
+    100% { transform: scale(2.2); opacity: 0; }
+}
+
+@keyframes fg-online-splash {
+    0%, 40% { transform: scale(0.6); opacity: 0; }
+    50% { opacity: 1; }
+    100% { transform: scale(2.6); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .chat-item-online-dot { animation: none; }
+    .chat-item-online-dot.is-popping { animation: fg-lite-fade 0.2s ease reverse forwards; }
+    .chat-item-online-dot.is-popping::before,
+    .chat-item-online-dot.is-popping::after { display: none; }
+}
+
 /* Дополнительно: анимация появления */
 @keyframes fadeIn {
     from { opacity: 0; transform: translateY(-4px); }
@@ -1361,7 +1484,7 @@ body.is-resizing-sidebar * {
     color: black;
     overflow-wrap: break-word;
     font-size: 1.03rem;
-    font-family: Tahoma, serif;
+    font-family: var(--fg-font-ui);
 
 }
 
@@ -1390,7 +1513,7 @@ body.is-resizing-sidebar * {
     line-height: 1.35;
     white-space: nowrap;
     font-weight: bold;
-    font-family: "Monospace", serif;
+    font-family: var(--fg-font-mono);
     user-select: none;
     -moz-user-select: none;
     -webkit-user-select: none;
@@ -1405,7 +1528,7 @@ body.is-resizing-sidebar * {
     line-height: 1;
     white-space: nowrap;
     font-weight: bold;
-    font-family: "Monospace", serif;
+    font-family: var(--fg-font-mono);
     font-size: 0.8rem;
     pointer-events: none;
     user-select: none;
@@ -1422,9 +1545,10 @@ body.is-resizing-sidebar * {
 
 #MessageFromCompanionNickname, #MessageFromMeNickname {
     font-weight: bold;
-    margin-bottom: 0.5rem;
-    font-size: 1rem;
-    font-family: Georgia, serif;
+    margin-bottom: 2px;
+    line-height: 1.25;
+    font-size: 0.82rem;
+    font-family: var(--fg-font-display);
     color: #5fe6cc;
 }
 
@@ -1469,6 +1593,32 @@ body.is-resizing-sidebar * {
     right: 15px;
 }
 
+/* аватарка и ник у сообщения открывают карточку автора */
+#AvatarWrapper {
+    pointer-events: auto; /* сам хвостик клики пропускает */
+    cursor: pointer;
+    transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+#AvatarWrapper:hover,
+#AvatarWrapper:focus-visible {
+    border-color: rgba(255, 255, 255, 0.7);
+    transform: scale(1.06);
+    outline: none;
+}
+
+/* ник — отдельной строкой над текстом; кликается только сам ник */
+.message-author-link {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    cursor: pointer;
+}
+
+.message-author-link:focus-visible {
+    outline: none;
+}
+
 #Avatar {
     display: block;
     width: 100%;
@@ -1490,7 +1640,7 @@ body.is-resizing-sidebar * {
     border-radius: 14px;
     font-size: 1.03rem;
     line-height: 1.35;
-    font-family: Tahoma, serif;
+    font-family: var(--fg-font-ui);
     position: relative;
     /* переносы строк из сообщения сохраняем, длинные слова и ссылки переносим */
     white-space: pre-wrap;
@@ -2301,7 +2451,7 @@ padding-top: -50%;
 
 .chat-msg-search-glyph.MuiSvgIcon-root {
     flex-shrink: 0;
-    color: rgba(255, 255, 255, 0.5);
+    color: #fff;
     font-size: 1.3rem;
     margin-right: 6px;
 }
@@ -2319,7 +2469,8 @@ padding-top: -50%;
 }
 
 .chat-msg-search-input::placeholder {
-    color: rgba(255, 255, 255, 0.4);
+    color: #fff;
+    opacity: 1;
 }
 
 .chat-msg-search-status {
@@ -2459,5 +2610,23 @@ padding-top: -50%;
     .chat-msg-search-status {
         margin: 0 4px;
         font-size: 0.75rem;
+    }
+}
+
+/* ===== Телефон: экранная клавиатура =====
+   Высота 100dvh клавиатуру не учитывает (iPhone, Chrome по умолчанию): она
+   наезжает на низ чата и обрезает поле ввода. Поэтому чат занимает ровно
+   видимую часть экрана — её размер и сдвиг ставит MainContainer.js
+   (--fg-vv-h, --fg-vv-top из window.visualViewport). */
+@media (max-width: 768px) {
+    #ChatContainer {
+        top: var(--fg-vv-top, 0px);
+        bottom: auto;
+        height: var(--fg-vv-h, 100dvh);
+    }
+
+    /* клавиатура открыта — вырез «домой» снизу закрыт ею, лишний отступ не нужен */
+    .fg-keyboard-open #ChatViewport {
+        --fg-composer-gap: 8px;
     }
 }
