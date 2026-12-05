@@ -442,6 +442,11 @@ export default function MainContainer({setPage}) {
     const [userChats, setUserChats] = useState([]);
     // до какого сообщения собеседник прочитал переписку (события messages_read)
     const [peerReadByChat, setPeerReadByChat] = useState(() => new Map());
+    // то же из списка чатов (сервер присылает peer_last_read_message_id)
+    const peerReadFromChats = useMemo(
+        () => new Map(userChats.map((c) => [c.chat_id, Number(c.peer_last_read_message_id) || 0])),
+        [userChats],
+    );
     // Уведомления в браузер: нет разрешения — над списком чатов плашка «Allow»
     const [notifPermission, setNotifPermission] = useState(notificationPermission);
     const [GeneralChatId, setGeneralChatId] = useState(null);
@@ -1664,6 +1669,9 @@ export default function MainContainer({setPage}) {
                 after_limit: 0,
                 without_media: true,
                 background,
+                // загрузка истории — ещё не чтение: прочитанное сайт отмечает сам
+                // (mark-chat-read), тогда и собеседник видит две галочки
+                no_mark_read: true,
                 req_id: reqId,
             }, (p) => p.req_id === reqId || (p.req_id == null && p.chat_id === chatId));
             if (!res.is_ok) return {got: [], hasOlder: false, failed: true};
@@ -2005,6 +2013,43 @@ export default function MainContainer({setPage}) {
     ));
     const isSavedChat = Boolean(currChatProfile?.is_saved_messages);
 
+    // Прочитал: чат открыт и виден — сообщаем серверу номер последнего сообщения
+    // собеседника. Сервер запомнит и пришлёт собеседнику «прочитано» (две галочки).
+    const latestIncomingId = useMemo(() => {
+        const myId = Number(myAccount?.id);
+        let latest = 0;
+        for (const m of currChatMessages) {
+            const id = Number(m?.id) || 0;
+            if (id > latest && Number(m?.user_data?.from_user?.id) !== myId) latest = id;
+        }
+        return latest;
+    }, [currChatMessages, myAccount]);
+    const markedReadRef = useRef(new Map());
+    useEffect(() => onWS("mark-chat-read", () => {}), []); // ответ не нужен
+    useEffect(() => {
+        const chatId = Number(currentChatId);
+        if (!Number.isFinite(chatId) || chatId <= 0 || isSavedChat || latestIncomingId <= 0) return undefined;
+        const markRead = () => {
+            if (document.visibilityState !== "visible" || (isMobile && showSidebar) || !isSessionReady()) return;
+            if (latestIncomingId <= (markedReadRef.current.get(chatId) ?? 0)) return;
+            markedReadRef.current.set(chatId, latestIncomingId);
+            sendWS({
+                type: "mark-chat-read",
+                token: localStorage.getItem("DC1-DEVICE-TOKEN"),
+                chat_id: chatId,
+                last_read_message_id: latestIncomingId,
+            });
+        };
+        const timer = setTimeout(markRead, 300);
+        document.addEventListener("visibilitychange", markRead);
+        window.addEventListener("fg:session-ready", markRead);
+        return () => {
+            clearTimeout(timer);
+            document.removeEventListener("visibilitychange", markRead);
+            window.removeEventListener("fg:session-ready", markRead);
+        };
+    }, [currentChatId, latestIncomingId, isSavedChat, isMobile, showSidebar]);
+
     // Поиск: свой аккаунт в выдаче заменяем на «Saved Messages» (чат с самим
     // собой). Он же находится по словам «saved messages» и «cloud».
     const searchItems = useMemo(() => {
@@ -2202,7 +2247,10 @@ export default function MainContainer({setPage}) {
     function isReadByPeer(m) {
         const id = Number(m?.id) || 0;
         if (id <= 0) return false;
-        return Boolean(m?.info?.read_by_peer) || (peerReadByChat.get(m?.chat?.id) ?? 0) >= id;
+        const chatId = m?.chat?.id;
+        return Boolean(m?.info?.read_by_peer)
+            || (peerReadByChat.get(chatId) ?? 0) >= id
+            || (peerReadFromChats.get(chatId) ?? 0) >= id;
     }
 
     function getLastMessage(chatId) {
@@ -2722,7 +2770,8 @@ export default function MainContainer({setPage}) {
                                                             <p style={{
                                                                 color: "#aaa",
                                                                 width: "100%"
-                                                            }}><EmojiText text={processMessageToChatList(getLastMessage(chat.chat_id), chat.name, chat.is_saved_messages)}/>
+                                                            }}><ChatListTicks message={getLastMessage(chat.chat_id)} myId={myAccount?.id} isRead={isReadByPeer}/>
+                                                                <EmojiText text={processMessageToChatList(getLastMessage(chat.chat_id), chat.name, chat.is_saved_messages)}/>
                                                                 {isChatInUnread(chat.chat_id) && <span className="unread-badge"></span>}</p>
                                                         </div>
                                                     </div>
@@ -3283,10 +3332,10 @@ function groupMessagesByDay(messages, formatDate) {
 // меняет форму, с аватаркой собеседника (в «Saved Messages» — облако) и
 // парой строк о чате.
 // Статус моего сообщения у времени: одна галочка — отправлено, две внахлёст — прочитано.
-function MessageTicks({read}) {
+function MessageTicks({read, className = ""}) {
     return (
         <svg
-            className={`message-ticks${read ? " is-read" : ""}`}
+            className={`message-ticks${read ? " is-read" : ""}${className ? ` ${className}` : ""}`}
             viewBox="0 0 20 12"
             width="18"
             height="11"
@@ -3300,6 +3349,13 @@ function MessageTicks({read}) {
             )}
         </svg>
     );
+}
+
+// В списке чатов: последнее сообщение моё — перед текстом его галочки.
+function ChatListTicks({message, myId, isRead}) {
+    if (!message || myId == null || Number(message?.user_data?.from_user?.id) !== Number(myId)) return null;
+    if ((Number(message.id) || 0) <= 0) return null;
+    return <MessageTicks read={isRead(message)} className="chat-list-ticks"/>;
 }
 
 export function EmptyChatGreeting({saved = false, canWrite = false, profile}) {

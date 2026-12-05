@@ -2262,3 +2262,14 @@ padding-top: -50%;
 .message.is-jumbo .message-ticks.is-read {
     color: #8ff0dc;
 }
+
+/* галочки в списке чатов — перед текстом последнего сообщения */
+.message-ticks.chat-list-ticks {
+    margin: 0 4px 0 0;
+    vertical-align: -1px;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+.message-ticks.chat-list-ticks.is-read {
+    color: #5fe6cc;
+}
