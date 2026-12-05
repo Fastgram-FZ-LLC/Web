@@ -100,6 +100,7 @@ export function isImageFile(file) {
 
 // ----- догрузка фото с сервера -----
 const MAX_PARALLEL = 3;
+const LOAD_RETRY_MS = [1500, 4000, 10000];
 const CACHE_LIMIT = 120;
 const cache = new Map(); // ключ → data: URL (последние CACHE_LIMIT)
 const inflight = new Map(); // ключ → Promise
@@ -169,14 +170,22 @@ export function loadPhoto(chatId, messageId, index) {
     if (inflight.has(key)) return inflight.get(key);
     const promise = new Promise((resolve, reject) => {
         queue.push(async () => {
-            if (!isSessionReady()) await waitSession();
-            try {
-                const src = await askMedia(chatId, messageId, index);
-                remember(key, src);
-                resolve(src);
-            } catch (e) {
-                reject(e);
+            // Только что отправленное сервер мог ещё не дописать в базу, а связь —
+            // оборваться посреди ответа: пробуем ещё несколько раз, с паузами
+            let lastError = null;
+            for (let attempt = 0; attempt <= LOAD_RETRY_MS.length; attempt++) {
+                if (attempt > 0) await new Promise((r) => setTimeout(r, LOAD_RETRY_MS[attempt - 1]));
+                if (!isSessionReady()) await waitSession();
+                try {
+                    const src = await askMedia(chatId, messageId, index, attempt === 0 ? 15000 : 30000);
+                    remember(key, src);
+                    resolve(src);
+                    return;
+                } catch (e) {
+                    lastError = e;
+                }
             }
+            reject(lastError);
         });
         pump();
     }).finally(() => inflight.delete(key));

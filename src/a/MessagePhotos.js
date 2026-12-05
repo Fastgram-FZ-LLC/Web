@@ -18,12 +18,13 @@ function usePhotoSrc(photo, chatId, messageId, index, visible) {
     const canFetch = !direct && Number(messageId) > 0 && chatId != null;
     const [src, setSrc] = useState(() => direct || (canFetch ? cachedPhotoSrc(chatId, Number(messageId), index) : null));
     const [failed, setFailed] = useState(false);
+    const [attempt, setAttempt] = useState(0);
     useEffect(() => {
         if (direct) {
             setSrc(direct);
             return undefined;
         }
-        if (!canFetch || !visible || src) return undefined;
+        if (!canFetch || !visible || src || failed) return undefined;
         let alive = true;
         loadPhoto(Number(chatId), Number(messageId), index)
             .then((url) => alive && setSrc(url))
@@ -31,8 +32,13 @@ function usePhotoSrc(photo, chatId, messageId, index, visible) {
         return () => {
             alive = false;
         };
-    }, [direct, canFetch, visible, src, chatId, messageId, index]);
-    return {src, failed};
+    }, [direct, canFetch, visible, src, failed, attempt, chatId, messageId, index]);
+    // не загрузилось — по нажатию пробуем снова
+    const retry = useCallback(() => {
+        setFailed(false);
+        setAttempt((n) => n + 1);
+    }, []);
+    return {src, failed, retry};
 }
 
 // Отправляется: фото размыто, и чёткое «натекает» волной слева направо по мере
@@ -120,7 +126,7 @@ function PhotoTile({photo, chatId, messageId, index, single, onOpen, uploadId}) 
         io.observe(el);
         return () => io.disconnect();
     }, [visible]);
-    const {src, failed} = usePhotoSrc(photo, chatId, messageId, index, visible);
+    const {src, failed, retry} = usePhotoSrc(photo, chatId, messageId, index, visible);
     const thumb = thumbSrc(photo);
     const w = Number(photo?.width) || 0;
     const h = Number(photo?.height) || 0;
@@ -133,15 +139,16 @@ function PhotoTile({photo, chatId, messageId, index, single, onOpen, uploadId}) 
             style={style}
             onClick={(e) => {
                 e.stopPropagation();
-                onOpen(index);
+                if (failed && !src) retry();
+                else onOpen(index);
             }}
-            aria-label="Open photo"
+            aria-label={failed && !src ? "Retry loading photo" : "Open photo"}
         >
             {thumb && !src && <img className="msg-photo-thumb" src={thumb} alt="" aria-hidden="true"/>}
             {src && uploadId && <UploadReveal src={src} uploadId={uploadId}/>}
             {src && !uploadId && <img className="msg-photo-img" src={src} alt="" draggable={false}/>}
             {!src && !failed && <span className="msg-photo-spinner" aria-hidden="true"/>}
-            {!src && failed && <span className="msg-photo-failed">Photo unavailable</span>}
+            {!src && failed && <span className="msg-photo-failed">Photo unavailable<br/>Tap to retry</span>}
         </button>
     );
 }

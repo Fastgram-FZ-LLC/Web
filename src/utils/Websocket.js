@@ -80,7 +80,10 @@ export function probeConnection() {
         probeTimer = null
         if (socket !== ws || lastReceivedAt >= startedAt) return
         const left = ws.bufferedAmount
-        if (left < buffered) {
+        // браузер отдаёт данные системе быстро, а та досылает их по медленной
+        // сети ещё долго (bufferedAmount уже 0) — после большой отправки ждём
+        // ответа дольше: по времени, за которое она дойдёт даже на 3G
+        if (left < buffered || uploadGraceMs() > 0) {
             buffered = left
             probeTimer = setTimeout(check, PROBE_TIMEOUT_MS)
             return
@@ -92,7 +95,7 @@ export function probeConnection() {
 
 // Ещё отдаём серверу отправленное (большое фото на медленной сети).
 export function isUploading() {
-    return Boolean(socket && socket.bufferedAmount > 0)
+    return Boolean(socket && socket.bufferedAmount > 0) || uploadGraceMs() > 0
 }
 
 function startHeartbeat(ws) {
@@ -189,6 +192,19 @@ async function encryptFrames(data, k) {
 // нас, уходит первым, поэтому считаем от этого места.
 const progressFor = new WeakMap() // запрос → onProgress (и в очереди тоже)
 
+// Недавняя большая отправка (фото): сколько байт и когда.
+const BIG_SEND_BYTES = 64 * 1024
+const SLOW_UPLINK_BYTES_PER_S = 24 * 1024
+const UPLOAD_GRACE_MAX_MS = 180000
+let recentUpload = {at: 0, bytes: 0}
+
+// Сколько ещё может идти отправленное (по медленной сети), мс от сейчас.
+export function uploadGraceMs() {
+    const since = Date.now() - recentUpload.at
+    const need = Math.min(UPLOAD_GRACE_MAX_MS, (recentUpload.bytes / SLOW_UPLINK_BYTES_PER_S) * 1000)
+    return Math.max(0, need - since)
+}
+
 function sendFrames(ws, frames, onProgress) {
     const before = ws.bufferedAmount
     let total = 0
@@ -196,6 +212,11 @@ function sendFrames(ws, frames, onProgress) {
         total += frame.byteLength || frame.length || 0
         ws.send(frame)
     })
+    if (total >= BIG_SEND_BYTES) {
+        const now = Date.now()
+        const carry = uploadGraceMs() > 0 ? recentUpload.bytes : 0
+        recentUpload = {at: now, bytes: carry + total}
+    }
     if (!onProgress) return
     const all = before + total
     const report = () => {

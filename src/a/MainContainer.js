@@ -67,6 +67,7 @@ const SENT_SYNC_MS = 1500;
 // Сервер не подтвердил отправку — через столько отправляем снова (повтор
 // сервер узнаёт по client_message_id и не сохраняет второй раз), потом реже.
 const SEND_RETRY_MS = [2500, 5000, 9000, 15000];
+const MEDIA_RETRY_MS = [30000, 60000, 120000];
 
 // Отправить сообщение на сервер. Токен берём в момент отправки: при
 // переподключении он меняется. client_message_id тот же — повторную отправку
@@ -107,7 +108,9 @@ function sendPendingMessage(p) {
         token: localStorage.getItem("DC1-DEVICE-TOKEN"),
     }, p.contents.media ? {
         // фото: пузырь показывает, сколько уже ушло (проявление волной и %)
-        onProgress: (done) => setUploadProgress(p.client_message_id, done),
+        // ушло из браузера — ещё не значит, что дошло: последние проценты —
+        // когда сервер подтвердит (см. «send-message»)
+        onProgress: (done) => setUploadProgress(p.client_message_id, done * 0.95),
     } : undefined);
 }
 // Анти-флуд: в один чат — до SEND_BURST сообщений подряд, дальше по одному
@@ -1252,9 +1255,12 @@ export default function MainContainer({setPage}) {
                     r.at = now;
                     continue;
                 }
-                const wait = SEND_RETRY_MS[Math.min(r.n, SEND_RETRY_MS.length - 1)];
+                // фото: повтор — это снова все мегабайты, поэтому ждём дольше;
+                // при обрыве связи оно и так уйдёт заново после переподключения
+                const schedule = p.contents?.media ? MEDIA_RETRY_MS : SEND_RETRY_MS;
+                const wait = schedule[Math.min(r.n, schedule.length - 1)];
                 if (now - r.at < wait) continue;
-                if (r.n === 0) probeConnection(); // связь могла молча оборваться
+                if (r.n === 0 && !p.contents?.media) probeConnection(); // связь могла молча оборваться
                 r.n += 1;
                 r.at = now;
                 sendPendingMessage(p);
@@ -1443,7 +1449,10 @@ export default function MainContainer({setPage}) {
                 return;
             }
             const msg = payload['message'];
-            if (msg?.client_message_id != null) sendStartedAt.delete(msg.client_message_id);
+            if (msg?.client_message_id != null) {
+                sendStartedAt.delete(msg.client_message_id);
+                setUploadProgress(msg.client_message_id, 1);
+            }
             // Первое сообщение в новый чат (в том числе в «Saved Messages»): сервер
             // только что создал переписку. Открытый чат и ещё не подтверждённые
             // сообщения переходят на её id, а список чатов освежаем — она в нём появится.
