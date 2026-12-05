@@ -56,8 +56,9 @@ let unreadChats = [];
 const NO_MESSAGES = [];
 // после ответа сервера на отправку ждём событие о сообщении столько, потом перезапрашиваем
 const SENT_SYNC_MS = 1500;
-// сервер не подтвердил отправку за столько — проверяем, живо ли соединение
-const SEND_PROBE_MS = 4000;
+// Сервер не подтвердил отправку — через столько отправляем снова (повтор
+// сервер узнаёт по client_message_id и не сохраняет второй раз), потом реже.
+const SEND_RETRY_MS = [2500, 5000, 9000, 15000];
 
 // Отправить сообщение на сервер. Токен берём в момент отправки: при
 // переподключении он меняется. client_message_id тот же — повторную отправку
@@ -134,7 +135,7 @@ function sendOrQueue(p, getPending) {
 
 // Сервер ответил «слишком часто» — сообщение снова ждёт (с часиками) на своём
 // месте в очереди, а этот чат молчит, сколько сервер попросил.
-function deferSend(p, retryMs, getPending) {
+function deferSend(p, retryMs, getPending, keepResend = false) {
     const now = Date.now();
     const b = sendBuckets.get(p.target_id) ?? {tokens: 0, at: now};
     b.tokens = 0;
@@ -142,7 +143,8 @@ function deferSend(p, retryMs, getPending) {
     b.pausedUntil = Math.max(b.pausedUntil || 0, now + Math.max(100, Number(retryMs) || 1000));
     sendBuckets.set(p.target_id, b);
     // не отправлено — значит, и не повтор: сервер не будет искать его в базе
-    sendStartedAt.delete(p.client_message_id);
+    // (сбой на сервере — повтор: сообщение могло успеть сохраниться)
+    if (!keepResend) sendStartedAt.delete(p.client_message_id);
     if (!sendQueue.includes(p.client_message_id)) {
         const at = sendQueue.findIndex((id) => (getPending(id)?.seq ?? Infinity) > (p.seq ?? 0));
         sendQueue.splice(at === -1 ? sendQueue.length : at, 0, p.client_message_id);
@@ -190,7 +192,8 @@ const HISTORY_SAVE_DELAY_MS = 800;      // сохранение истории �
 const GROW_THRESHOLD_PX = 400;
 // Просим сервер отдавать по частям: чаты — без аватарок (они следом пачками),
 // сообщения — по чату и без содержимого фото/голосовых (веб показывает текст).
-const CHATS_REQUEST = {stream: true};
+// chunked — список частями, самые свежие чаты первыми (старый сервер шлёт целиком)
+const CHATS_REQUEST = {stream: true, chunked: true};
 const MESSAGES_REQUEST = {stream: true, without_media: true};
 const DATA_RETRY_MS = 6000; // нет ответа на запрос чатов/сообщений — переспрашиваем
 const DATA_RETRY_LIMIT = 3;
@@ -1010,13 +1013,6 @@ export default function MainContainer({setPage}) {
             if (!sendOrQueue(pending, findPending)) pending.throttled = true;
             setPendingMessages((prev) => [...prev, pending]);
             scrollChatToEnd();
-            // подтверждения долго нет — проверяем связь: если она молча оборвалась,
-            // переподключаемся и отправляем заново, а не ждём минутами
-            setTimeout(() => {
-                if (pendingRef.current.some((m) => m.client_message_id === clientMessageId && !m.failed && !isSendQueued(m))) {
-                    probeConnection();
-                }
-            }, SEND_PROBE_MS);
             return true;
         }
         return false;
@@ -1045,6 +1041,37 @@ export default function MainContainer({setPage}) {
         });
         window.addEventListener("fg:session-ready", resend);
         return () => window.removeEventListener("fg:session-ready", resend);
+    }, []);
+
+    // Подтверждения нет — не ждём бесконечно: проверяем связь и отправляем
+    // снова через SEND_RETRY_MS (ответ или его запрос мог потеряться). Сервер
+    // узнаёт повтор по client_message_id и просто подтверждает уже сохранённое.
+    useEffect(() => {
+        const retries = new Map(); // client_message_id → {n, at}
+        const timer = setInterval(() => {
+            const now = Date.now();
+            const alive = new Set();
+            for (const p of pendingRef.current) {
+                const id = p.client_message_id;
+                if (p.failed || p.target_id == null) continue;
+                alive.add(id);
+                // ещё в очереди анти-флуда или сессии нет — ждать нечего
+                if (isSendQueued(p) || !sendStartedAt.has(id) || !isSessionReady()) {
+                    retries.delete(id);
+                    continue;
+                }
+                const r = retries.get(id) ?? {n: 0, at: now};
+                retries.set(id, r);
+                const wait = SEND_RETRY_MS[Math.min(r.n, SEND_RETRY_MS.length - 1)];
+                if (now - r.at < wait) continue;
+                if (r.n === 0) probeConnection(); // связь могла молча оборваться
+                r.n += 1;
+                r.at = now;
+                sendPendingMessage(p);
+            }
+            for (const id of retries.keys()) if (!alive.has(id)) retries.delete(id);
+        }, 500);
+        return () => clearInterval(timer);
     }, []);
 
     // Как только сообщение пришло с сервера — убираем его временную копию.
@@ -1108,17 +1135,34 @@ export default function MainContainer({setPage}) {
 
         // Список чатов приходит сразу без аватарок (has_avatar), сами аватарки —
         // следом пачками chat_avatars. Пока их нет — оставляем прежние (из кэша).
+        const withOldAvatars = (chats, prev) => {
+            const oldAvatars = new Map(prev.map((c) => [c.chat_id, c.avatar_base64]));
+            return chats.map((c) => (c.has_avatar && !c.avatar_base64 && oldAvatars.get(c.chat_id)
+                ? {...c, avatar_base64: oldAvatars.get(c.chat_id)}
+                : c));
+        };
+        // Частями (partial): каждая часть сразу заменяет свои чаты в списке, ещё не
+        // пришедшие остаются из кэша; последний ответ (done) говорит, какие чаты
+        // есть вообще, — лишние убираем. Старый сервер присылает список целиком.
         const offChats = onWS("get_chats", (payload) => {
             if (!payload.is_ok) return;
             waiting.chats = false;
             serverDataRef.current.chats = true;
             const chats = payload['chats'] ?? [];
-            setUserChats((prev) => {
-                const oldAvatars = new Map(prev.map((c) => [c.chat_id, c.avatar_base64]));
-                return chats.map((c) => (c.has_avatar && !c.avatar_base64 && oldAvatars.get(c.chat_id)
-                    ? {...c, avatar_base64: oldAvatars.get(c.chat_id)}
-                    : c));
-            });
+            if (payload['partial']) {
+                const ids = new Set(chats.map((c) => c.chat_id));
+                setUserChats((prev) => [
+                    ...withOldAvatars(chats, prev),
+                    ...prev.filter((c) => !ids.has(c.chat_id)),
+                ]);
+                return;
+            }
+            if (payload['done']) {
+                const ids = new Set(payload['chat_ids'] ?? []);
+                setUserChats((prev) => prev.filter((c) => ids.has(c.chat_id)));
+                return;
+            }
+            setUserChats((prev) => withOldAvatars(chats, prev));
         });
         const offAvatars = onWS("chat_avatars", (payload) => {
             const avatars = payload['avatars'] || {};
@@ -1170,11 +1214,13 @@ export default function MainContainer({setPage}) {
                 // именно это сообщение; старый ответ без client_message_id — самое
                 // старое неподтверждённое
                 const failedId = payload['client_message_id'];
-                // слишком часто — не ошибка: ждём с часиками и отправляем снова
-                if (payload.error === "Too many messages" && failedId) {
+                // слишком часто или сбой на сервере — не ошибка: ждём с часиками
+                // и отправляем снова
+                const retryLater = payload.error === "Too many messages" || payload.error === "Try again";
+                if (retryLater && failedId) {
                     const p = findPending(failedId);
                     if (p && !p.failed) {
-                        deferSend(p, payload.retry_after_ms, findPending);
+                        deferSend(p, payload.retry_after_ms, findPending, payload.error === "Try again");
                         if (!p.throttled) {
                             setPendingMessages((prev) => prev.map((m) => (
                                 m.client_message_id === failedId ? {...m, throttled: true} : m
@@ -1366,6 +1412,25 @@ export default function MainContainer({setPage}) {
         }
         return {messagesByChat: byChat, lastMessageByChat: last};
     }, [userMessages]);
+    // Список чатов — сверху те, где писали последними (в том числе только что
+    // отправленное с часиками). Время — из последнего известного сообщения или
+    // из списка чатов, что новее.
+    const sortedChats = useMemo(() => {
+        const pendingAt = new Map();
+        for (const p of pendingMessages) {
+            const id = p?.chat?.id;
+            if (id != null && !p.failed) pendingAt.set(id, Math.max(pendingAt.get(id) ?? 0, Number(p.info?.sent_at) || 0));
+        }
+        const timeOf = (chat) => Math.max(
+            Number(chat.last_message_time) || 0,
+            Number(lastMessageByChat.get(chat.chat_id)?.info?.sent_at) || 0,
+            pendingAt.get(chat.chat_id) ?? 0,
+        );
+        return userChats
+            .map((chat, i) => ({chat, i, t: timeOf(chat)}))
+            .sort((a, b) => (b.t - a.t) || (a.i - b.i))
+            .map((x) => x.chat);
+    }, [userChats, lastMessageByChat, pendingMessages]);
     const currChatMessages = useMemo(() => {
         const recent = messagesByChat.get(currentChatId) ?? NO_MESSAGES;
         // подгруженная календарём история — перед последними сообщениями
@@ -2530,8 +2595,8 @@ export default function MainContainer({setPage}) {
                                     )}
                                 </>
                             ) : (
-                                userChats.length > 0 ? (
-                                        userChats.map((chat) => (
+                                sortedChats.length > 0 ? (
+                                        sortedChats.map((chat) => (
                                             <div id="parent-chatlist-item-container" key={chat.user_id}>
                                                 <div className={`search-result-item${selectedChat === chat.user_id ? " is-selected" : ""}`} style={{cursor: "pointer", width: "100%"}}
                                                      onClick={
@@ -3038,7 +3103,7 @@ export default function MainContainer({setPage}) {
                         </div>
                         <div className="forward-dialog-snippet">{forwarding.message?.contents?.text}</div>
                         <div className="forward-dialog-list" role="listbox" aria-label="Choose a chat">
-                            {userChats.length > 0 ? userChats.map((chat) => (
+                            {sortedChats.length > 0 ? sortedChats.map((chat) => (
                                 <button
                                     type="button"
                                     role="option"

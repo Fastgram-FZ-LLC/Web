@@ -340,8 +340,17 @@ export async function sendWS(data) {
         return
     }
 
+    // соединение и его ключ — на момент вызова: пока шифруем, связь могла
+    // переподключиться с другим ключом, и сервер такое сообщение не прочтёт
+    const ws = socket
+    const k = key
     try {
-        await socket.send(await encrypt(JSON.stringify(data), key))
+        const encrypted = await encrypt(JSON.stringify(data), k)
+        if (socket !== ws || ws.readyState !== WebSocket.OPEN) {
+            sendQueue.push(data)
+            return
+        }
+        ws.send(encrypted)
     } catch (e) {
         console.error("WebSocket send failed, queued for retry:", e)
         sendQueue.push(data)
@@ -430,6 +439,7 @@ function pemToArrayBuffer(pem) {
 
     return bytes.buffer;
 }
+
 
 
 

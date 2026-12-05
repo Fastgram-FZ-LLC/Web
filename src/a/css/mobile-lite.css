@@ -1,0 +1,150 @@
+/* ===== Телефоны и планшеты: облегчённые анимации =====
+   Слабой видеокарте телефона тяжелее всего «стекло» (backdrop-filter: каждый
+   кадр размывает всё, что под панелью), раскрытие «каплей» через clip-path и
+   бесконечные декоративные анимации. Здесь всё это заменено простым и дешёвым:
+   плотный фон вместо размытия, короткое проявление (opacity/transform — их
+   считает видеокарта без перерисовки) вместо капли.
+   Файл подключается последним, поэтому правила с !important. */
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+    /* --- стекло без размытия: фон плотнее, чтобы текст читался так же --- */
+    :root {
+        --fg-glass-bg:
+            linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 45%, rgba(255, 255, 255, 0.04) 100%),
+            rgba(10, 36, 31, 0.94);
+        --fg-glass-blur: none;
+    }
+
+    *,
+    *::before,
+    *::after {
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+    }
+
+    .quick-menu,
+    .message-menu-paper.MuiPaper-root,
+    .fg-glass-dialog.MuiPaper-root,
+    .chat-calendar,
+    .chat-history-loader,
+    .profile-card,
+    .emoji-picker-glass,
+    .swal2-container .swal2-popup {
+        background-color: rgb(12, 38, 32) !important;
+    }
+
+    /* маска краёв у прокручиваемого списка — лишний слой на каждый кадр прокрутки */
+    #ChatList {
+        -webkit-mask-image: none;
+        mask-image: none;
+    }
+
+    /* фон входа: огромные размытые пятна, которые всё время плывут */
+    .fg-auth-orb {
+        filter: none !important;
+        will-change: auto;
+        animation: none !important;
+    }
+
+    /* --- окна и меню: вместо капли — быстрое проявление --- */
+    .quick-menu-drop.is-in .quick-menu,
+    .emoji-picker-drop.is-in .emoji-picker-glass,
+    .chat-calendar-drop.is-in .chat-calendar,
+    .profile-modal.is-in .profile-card {
+        animation: fg-lite-in 160ms ease-out backwards !important;
+    }
+
+    .quick-menu-drop.is-in::before,
+    .emoji-picker-drop.is-in::before,
+    .chat-calendar-drop.is-in::before,
+    .profile-modal.is-in .profile-card-drop::before,
+    .profile-modal.is-in .profile-modal-backdrop {
+        animation: fg-lite-fade 160ms ease-out backwards !important;
+    }
+
+    /* содержимое — вместе с окном, без отдельной задержки */
+    .quick-menu-drop.is-in .quick-menu-item,
+    .quick-menu-drop.is-in .quick-menu-sep,
+    .emoji-picker-drop.is-in .emoji-picker > *,
+    .chat-calendar-drop.is-in .chat-calendar-grid,
+    .profile-modal.is-in .profile-card-group {
+        animation: none !important;
+    }
+
+    /* Закрытие: те же анимации (по их окончании окно убирается — см.
+       DropTransition.js), только короткие. */
+    .quick-menu-drop.is-out .quick-menu {
+        animation: fg-drop-clip-out 140ms ease-in forwards !important;
+    }
+
+    .emoji-picker-drop.is-out .emoji-picker-glass {
+        animation: fg-drop-up-clip-out 140ms ease-in forwards !important;
+    }
+
+    .chat-calendar-drop.is-out .chat-calendar {
+        animation: fg-cal-clip-out 140ms ease-in forwards !important;
+    }
+
+    .profile-modal.is-out .profile-card {
+        animation: fg-card-clip-out 140ms ease-in forwards !important;
+    }
+
+    .quick-menu-drop.is-out::before,
+    .emoji-picker-drop.is-out::before,
+    .chat-calendar-drop.is-out::before,
+    .profile-modal.is-out .profile-card-drop::before,
+    .profile-modal.is-out .profile-modal-backdrop {
+        animation: fg-lite-fade 140ms ease-in reverse forwards !important;
+    }
+
+    .swal2-container .swal2-popup.swal2-show {
+        animation: fg-lite-in 180ms ease-out !important;
+    }
+
+    .swal2-container .swal2-popup.swal2-hide {
+        animation: fg-lite-fade 140ms ease-in reverse forwards !important;
+    }
+
+    /* поле ввода при открытии чата — просто проявляется */
+    #ChatComposer.is-dropping #ChatFooter,
+    #ChatComposer.is-dropping .composer-action {
+        animation: fg-lite-fade 180ms ease-out backwards !important;
+    }
+
+    #ChatComposer.is-dropping #ChatFooter > *,
+    #ChatComposer.is-dropping .composer-action .composer-icon {
+        animation: none !important;
+    }
+
+    /* новое сообщение — короче */
+    .message.is-new,
+    .message-tail.is-new {
+        animation-duration: 0.22s !important;
+    }
+
+    /* приветствие пустого чата: без вечного «дыхания» формы и кольца */
+    .chat-greeting-blob,
+    .chat-greeting-avatar,
+    .chat-greeting-avatar::before,
+    .chat-greeting-avatar::after {
+        animation: none !important;
+    }
+
+    /* переход «список ↔ чат»: заранее свой слой у обеих панелей */
+    #LeftSideBar,
+    #ChatContainer {
+        will-change: transform;
+    }
+}
+
+@keyframes fg-lite-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px) scale(0.98);
+    }
+}
+
+@keyframes fg-lite-fade {
+    from {
+        opacity: 0;
+    }
+}
