@@ -2187,79 +2187,78 @@ padding-top: -50%;
     }
 }
 
-/* ===== Плашка «Enable notifications» над списком чатов ===== */
+/* ===== Строка «Notifications are off» над списком чатов =====
+   Спокойная, как служебная строка в списке: без градиентов и свечения. */
 .notif-banner {
     display: flex;
     align-items: center;
-    gap: 12px;
-    margin: 12px 12px 4px;
-    padding: 12px 12px 12px 14px;
-    border-radius: 16px;
-    border: 1px solid rgba(95, 230, 204, 0.35);
-    background:
-        linear-gradient(135deg, rgba(95, 230, 204, 0.16) 0%, rgba(22, 86, 143, 0.14) 100%),
-        rgba(8, 33, 28, 0.6);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 6px 18px rgba(0, 0, 0, 0.25);
-    color: #fff;
-    animation: fg-search-in 0.25s ease both;
+    gap: 10px;
+    margin: 10px 12px 2px;
+    padding: 8px 6px 8px 12px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 0.88rem;
 }
 
 .notif-banner-icon {
     flex-shrink: 0;
-    display: grid;
-    place-items: center;
-    width: 38px;
-    height: 38px;
-    border-radius: 50%;
-    background: linear-gradient(135deg, #34d9b9, #159aa0);
-    color: #fff;
-    box-shadow: 0 2px 8px rgba(21, 154, 160, 0.45);
+    color: rgba(255, 255, 255, 0.5);
 }
 
 .notif-banner-text {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
     flex: 1;
-    font-size: 0.8rem;
-    line-height: 1.3;
-    color: rgba(255, 255, 255, 0.7);
-}
-
-.notif-banner-text strong {
-    font-size: 0.95rem;
-    color: #fff;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .notif-banner-btn {
     flex-shrink: 0;
-    padding: 8px 16px;
+    padding: 5px 8px;
     border: none;
-    border-radius: 999px;
-    background: #5fe6cc;
-    color: #062a24;
+    border-radius: 6px;
+    background: none;
+    color: #5fe6cc;
     font: inherit;
-    font-size: 0.85rem;
-    font-weight: 700;
+    font-weight: 600;
     cursor: pointer;
-    transition: background-color 0.15s ease, transform 0.15s ease;
 }
 
 .notif-banner-btn:hover {
-    background: #8ff0dc;
-}
-
-.notif-banner-btn:active {
-    transform: scale(0.96);
+    background: rgba(95, 230, 204, 0.1);
 }
 
 .notif-banner-btn:focus-visible {
-    outline: 2px solid #fff;
-    outline-offset: 2px;
+    outline: 2px solid #5fe6cc;
+    outline-offset: 1px;
 }
 
-/* узкий сайдбар (одни аватарки) — плашке там не место */
+/* узкий сайдбар (одни аватарки) — строке там не место */
 #LeftSideBar.is-compact .notif-banner {
     display: none;
+}
+
+/* ===== Галочки у времени моего сообщения =====
+   Одна — сообщение принято сервером, две внахлёст — собеседник прочитал. */
+.message-ticks {
+    flex-shrink: 0;
+    margin-left: 4px;
+    margin-bottom: 1px;
+    color: rgba(255, 255, 255, 0.6);
+    vertical-align: middle;
+}
+
+.message-ticks.is-read {
+    color: #5fe6cc;
+}
+
+.message.is-jumbo .message-ticks {
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.message.is-jumbo .message-ticks.is-read {
+    color: #8ff0dc;
 }

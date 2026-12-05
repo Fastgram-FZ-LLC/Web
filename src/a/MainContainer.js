@@ -440,6 +440,8 @@ export default function MainContainer({setPage}) {
     // списка — поэтому они появляются, как только он загрузился
     const [currentChatId, setCurrentChatId] = useState(null);
     const [userChats, setUserChats] = useState([]);
+    // до какого сообщения собеседник прочитал переписку (события messages_read)
+    const [peerReadByChat, setPeerReadByChat] = useState(() => new Map());
     // Уведомления в браузер: нет разрешения — над списком чатов плашка «Allow»
     const [notifPermission, setNotifPermission] = useState(notificationPermission);
     const [GeneralChatId, setGeneralChatId] = useState(null);
@@ -1339,6 +1341,18 @@ export default function MainContainer({setPage}) {
                 setCurrChatProfile((p) => (p && p.chat_id === chatId ? {...p, ...fields} : p));
                 return;
             }
+            // собеседник прочитал — у моих сообщений до этого номера две галочки
+            if (type === "messages_read") {
+                const chatId = Number(data['chat_id']);
+                const upTo = Number(data['last_read_message_id']) || 0;
+                setPeerReadByChat((prev) => {
+                    if ((prev.get(chatId) ?? 0) >= upTo) return prev;
+                    const next = new Map(prev);
+                    next.set(chatId, upTo);
+                    return next;
+                });
+                return;
+            }
             if (type === "message_deleted" && msg) {
                 const gone = {chat: {id: msg.chat?.id ?? data['chat_id']}, id: msg.id};
                 const goneKey = idKey(gone);
@@ -2183,6 +2197,14 @@ export default function MainContainer({setPage}) {
     //     });
     // }
 
+    // Моё сообщение прочитано собеседником: так сказал сервер при загрузке
+    // (read_by_peer) или пришло событие о прочтении.
+    function isReadByPeer(m) {
+        const id = Number(m?.id) || 0;
+        if (id <= 0) return false;
+        return Boolean(m?.info?.read_by_peer) || (peerReadByChat.get(m?.chat?.id) ?? 0) >= id;
+    }
+
     function getLastMessage(chatId) {
         return lastMessageByChat.get(chatId) ?? null;
     }
@@ -2609,17 +2631,14 @@ export default function MainContainer({setPage}) {
                         <div id="ChatList">
                             {!search && (notifPermission === "default" || notifPermission === "denied") && (
                                 <div className="notif-banner" role="status">
-                                    <span className="notif-banner-icon" aria-hidden="true">
-                                        <svg viewBox="0 0 24 24" width="20" height="20">
-                                            <path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-1.7 1.7A1 1 0 0 0 4 19h16a1 1 0 0 0 .7-1.7L19 16Z"/>
-                                        </svg>
-                                    </span>
-                                    <span className="notif-banner-text">
-                                        <strong>Enable notifications</strong>
-                                        <span>Get notified about new messages, even when Fastgram is closed.</span>
-                                    </span>
+                                    <svg className="notif-banner-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                                        <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"/>
+                                        <path d="M10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/>
+                                        <path d="M4 4l16 16" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/>
+                                    </svg>
+                                    <span className="notif-banner-text">Notifications are off</span>
                                     <button type="button" className="notif-banner-btn" onClick={enableNotifications}>
-                                        Allow
+                                        Turn on
                                     </button>
                                 </div>
                             )}
@@ -2883,10 +2902,17 @@ export default function MainContainer({setPage}) {
                                                     <small className="message-time-spacer" aria-hidden="true">
                                                         {new Date(item['info']['sent_at'] * 1000)
                                                             .toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}
+                                                        {messageAuthor === "MessageFromMe" && !item.pending && !item.failed && (
+                                                            <MessageTicks read={false}/>
+                                                        )}
                                                     </small>
                                                     <small id={`Time${messageAuthor}`}>
                                                         {new Date(item['info']['sent_at'] * 1000)
                                                             .toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}
+                                                        {/* одна галочка — доставлено на сервер, две — прочитано */}
+                                                        {messageAuthor === "MessageFromMe" && !item.pending && !item.failed && (
+                                                            <MessageTicks read={isReadByPeer(item)}/>
+                                                        )}
                                                     </small>
                                                     {/* Статус снаружи, слева от пузыря: часики, пока сервер не
                                                         подтвердил (видны, только если ждём дольше 500 мс), и
@@ -3223,7 +3249,7 @@ export default function MainContainer({setPage}) {
                             </div>
                             <div className="message-info-row">
                                 <span>Status</span>
-                                <strong>{infoIsOwn ? (infoMessage.info?.read_by_peer ? "Read" : "Delivered") : "Received"}</strong>
+                                <strong>{infoIsOwn ? (isReadByPeer(infoMessage) ? "Read" : "Delivered") : "Received"}</strong>
                             </div>
                             <div className="message-info-row">
                                 <span>Type</span>
@@ -3256,6 +3282,26 @@ function groupMessagesByDay(messages, formatDate) {
 // Пустой чат: по центру живая «капля» — стеклянное пятно, которое медленно
 // меняет форму, с аватаркой собеседника (в «Saved Messages» — облако) и
 // парой строк о чате.
+// Статус моего сообщения у времени: одна галочка — отправлено, две внахлёст — прочитано.
+function MessageTicks({read}) {
+    return (
+        <svg
+            className={`message-ticks${read ? " is-read" : ""}`}
+            viewBox="0 0 20 12"
+            width="18"
+            height="11"
+            role="img"
+            aria-label={read ? "Read" : "Sent"}
+        >
+            <title>{read ? "Read" : "Sent"}</title>
+            <path d="M1.5 6.5l3.2 3.2L11 3" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>
+            {read && (
+                <path d="M8.6 9.2l.5.5L15.5 3" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>
+            )}
+        </svg>
+    );
+}
+
 export function EmptyChatGreeting({saved = false, canWrite = false, profile}) {
     const firstName = String(profile?.first_name || profile?.name || "").trim().split(/\s+/)[0];
     let title;
