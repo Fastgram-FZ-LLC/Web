@@ -1,4 +1,5 @@
 import dbmgr from "./IDB";
+import {withoutMediaData} from "./Photos";
 
 // Кэш чатов и сообщений в IndexedDB: при открытии приложения список чатов и
 // переписка показываются сразу из кэша, а свежие данные с сервера заменяют их,
@@ -49,6 +50,8 @@ let timer = 0;
 export function writeChatCache(patch) {
     const key = cacheKey();
     if (!key) return;
+    // содержимое фото (мегабайты base64) в кэш не кладём — догрузится с сервера
+    if (patch?.messages) patch = {...patch, messages: withoutMediaData(patch.messages)};
     pending = {...(pending ?? {}), ...patch};
     clearTimeout(timer);
     timer = setTimeout(async () => {

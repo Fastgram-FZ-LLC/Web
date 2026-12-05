@@ -1,0 +1,371 @@
+/* ===== Фото в сообщениях ===== */
+
+/* пузырь с фото — шире текстового, фото во всю его ширину */
+.message.has-photo {
+    width: min(300px, 72vw) !important;
+    max-width: min(300px, 72vw) !important;
+    padding: 4px 12px 8px;
+}
+
+/* подпись — обычный текст пузыря с его отступами, а фото почти во всю ширину */
+.message.has-photo .msg-photos {
+    margin: 0 -8px 6px;
+}
+
+.message.has-photo #MessageFromCompanionNickname {
+    margin-top: 4px;
+}
+
+/* только фото, без подписи — время поверх снимка, на тёмной плашке */
+.message.is-photo-only {
+    padding-bottom: 4px;
+}
+
+.message.is-photo-only .message-time-spacer {
+    display: none;
+}
+
+.message.is-photo-only #TimeMessageFromMe,
+.message.is-photo-only #TimeMessageFromCompanion {
+    right: 10px;
+    bottom: 10px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.45);
+    color: #fff;
+    z-index: 2;
+}
+
+.msg-photos {
+    display: grid;
+    gap: 3px;
+    border-radius: 11px;
+    overflow: hidden;
+}
+
+.message.has-photo.is-photo-only .msg-photos {
+    margin-bottom: 0;
+}
+
+.msg-photos.count-1 {
+    grid-template-columns: 1fr;
+}
+
+.msg-photos.count-2,
+.msg-photos.count-4 {
+    grid-template-columns: 1fr 1fr;
+}
+
+.msg-photos.count-3,
+.msg-photos.is-many {
+    grid-template-columns: 1fr 1fr 1fr;
+}
+
+.msg-photo {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    padding: 0;
+    border: none;
+    background: rgba(255, 255, 255, 0.06);
+    overflow: hidden;
+    cursor: zoom-in;
+}
+
+/* одно фото — в своих пропорциях, но не выше 360px и не уже полосы */
+.msg-photos.count-1 .msg-photo {
+    aspect-ratio: 4 / 3;
+    max-height: 360px;
+    min-height: 120px;
+}
+
+.msg-photo-img,
+.msg-photo-thumb {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.msg-photo-thumb {
+    filter: blur(10px);
+    transform: scale(1.15);
+}
+
+.msg-photo-img {
+    animation: fg-photo-in 0.25s ease both;
+}
+
+@keyframes fg-photo-in {
+    from { opacity: 0; }
+}
+
+.msg-photo-spinner {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 26px;
+    height: 26px;
+    margin: -13px 0 0 -13px;
+    border-radius: 50%;
+    border: 2.5px solid rgba(255, 255, 255, 0.25);
+    border-top-color: #fff;
+    animation: fg-photo-spin 0.8s linear infinite;
+}
+
+.msg-photo-spinner.is-big {
+    width: 40px;
+    height: 40px;
+    margin: -20px 0 0 -20px;
+    border-width: 3px;
+}
+
+@keyframes fg-photo-spin {
+    to { transform: rotate(360deg); }
+}
+
+.msg-photo-failed {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.8rem;
+    color: rgba(255, 255, 255, 0.7);
+    background: rgba(0, 0, 0, 0.35);
+}
+
+/* ===== Выбранные фото — полоса над полем ввода ===== */
+.composer-attachments {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 8px);
+    display: flex;
+    gap: 8px;
+    max-width: 100%;
+    padding: 8px;
+    overflow-x: auto;
+    border-radius: 16px;
+    background: var(--fg-glass-bg);
+    border: var(--fg-glass-border);
+    -webkit-backdrop-filter: var(--fg-glass-blur);
+    backdrop-filter: var(--fg-glass-blur);
+    box-shadow: var(--fg-glass-shadow);
+    scrollbar-width: none;
+    animation: fg-lite-in 0.16s ease-out;
+}
+
+.composer-attachments::-webkit-scrollbar {
+    display: none;
+}
+
+.composer-attachment {
+    position: relative;
+    flex: 0 0 auto;
+    width: 72px;
+    height: 72px;
+    border-radius: 10px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.composer-attachment img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    opacity: 0.6;
+    transition: opacity 0.2s ease;
+}
+
+.composer-attachment.is-ready img {
+    opacity: 1;
+}
+
+.composer-attachment.is-failed {
+    outline: 2px solid #ff6b6b;
+}
+
+.composer-attachment .msg-photo-spinner {
+    width: 20px;
+    height: 20px;
+    margin: -10px 0 0 -10px;
+}
+
+.composer-attachment-remove {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 22px;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.55);
+    color: #fff;
+    cursor: pointer;
+}
+
+.composer-attachment-remove .MuiSvgIcon-root {
+    font-size: 16px;
+}
+
+.composer-attachment-remove:hover {
+    background: rgba(0, 0, 0, 0.75);
+}
+
+/* скрепка — справа в поле ввода */
+.composer-attach.MuiIconButton-root {
+    flex: 0 0 auto;
+    width: 44px;
+    height: 44px;
+    margin-bottom: 3px;
+    color: rgba(255, 255, 255, 0.6);
+    transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.composer-attach.MuiIconButton-root:hover {
+    color: #fff;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.composer-attach .MuiSvgIcon-root {
+    transform: rotate(45deg);
+    font-size: 1.45rem;
+}
+
+/* перетаскивают фото в чат */
+#ChatViewport.is-drop-target::after {
+    content: "Drop photos to send";
+    position: absolute;
+    inset: 12px;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px dashed rgba(95, 230, 204, 0.7);
+    border-radius: 18px;
+    background: rgba(8, 33, 28, 0.72);
+    color: #5fe6cc;
+    font-family: var(--fg-font-display);
+    font-size: 1.1rem;
+    pointer-events: none;
+}
+
+/* ===== Просмотр на весь экран ===== */
+.photo-viewer {
+    position: fixed;
+    inset: 0;
+    z-index: 20000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(3, 14, 12, 0.92);
+    animation: fg-lite-fade 0.15s ease-out;
+}
+
+.photo-viewer-bar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+    color: rgba(255, 255, 255, 0.8);
+    font-size: 0.95rem;
+    z-index: 1;
+}
+
+.photo-viewer-btn,
+.photo-viewer-nav {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.photo-viewer-btn {
+    width: 42px;
+    height: 42px;
+}
+
+.photo-viewer-btn:hover,
+.photo-viewer-nav:hover {
+    background: rgba(255, 255, 255, 0.2);
+}
+
+.photo-viewer-nav {
+    position: absolute;
+    top: 50%;
+    width: 48px;
+    height: 48px;
+    margin-top: -24px;
+    z-index: 1;
+}
+
+.photo-viewer-nav.is-prev {
+    left: 14px;
+}
+
+.photo-viewer-nav.is-next {
+    right: 14px;
+}
+
+.photo-viewer-nav .MuiSvgIcon-root {
+    font-size: 2rem;
+}
+
+.photo-viewer-stage {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    padding: 64px 16px;
+    box-sizing: border-box;
+}
+
+.photo-viewer-img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    border-radius: 6px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+    animation: fg-lite-in 0.18s ease-out;
+    user-select: none;
+}
+
+.photo-viewer-img.is-thumb {
+    width: min(80vw, 600px);
+    filter: blur(14px);
+}
+
+@media (max-width: 768px) {
+    .photo-viewer-nav {
+        width: 40px;
+        height: 40px;
+        margin-top: -20px;
+    }
+
+    .photo-viewer-stage {
+        padding: 60px 0;
+    }
+
+    .photo-viewer-img {
+        border-radius: 0;
+    }
+}

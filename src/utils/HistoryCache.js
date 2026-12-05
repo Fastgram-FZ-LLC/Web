@@ -1,4 +1,5 @@
 import dbmgr from "./IDB";
+import {withoutMediaData} from "./Photos";
 
 // История чатов, сохранённая в браузере (IndexedDB): всё, что загружено с
 // сервера, — последние сообщения и догруженные ранние (прокруткой, календарём
@@ -80,7 +81,7 @@ function schedule() {
 export function saveHistoryChat(chatId, messages, complete) {
     const id = accountId();
     if (id == null || chatId == null) return;
-    pending.set(`${chatPrefix(id)}${chatId}`, messages?.length ? {messages, complete: Boolean(complete)} : null);
+    pending.set(`${chatPrefix(id)}${chatId}`, messages?.length ? {messages: withoutMediaData(messages), complete: Boolean(complete)} : null);
     schedule();
 }
 

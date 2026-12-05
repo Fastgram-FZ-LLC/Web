@@ -1,5 +1,6 @@
 import "./css/main-container.css";
 import "./css/message-context-menu.css";
+import "./css/photos.css";
 import EmojiPicker, {preloadEmojiPicker} from "./EmojiPicker";
 import {Fragment, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback} from "react";
 import MenuIcon from "@mui/icons-material/Menu";
@@ -42,6 +43,9 @@ import NotificationIcon from '@mui/icons-material/NotificationsNone';
 import EmojiIcon from '@mui/icons-material/SentimentSatisfiedAltRounded';
 import SendIcon from '@mui/icons-material/SendRounded';
 import MicIcon from '@mui/icons-material/MicRounded';
+import AttachIcon from '@mui/icons-material/AttachFileRounded';
+import MessagePhotos from "./MessagePhotos";
+import {messagePhotos, preparePhoto, isImageFile, PHOTO_MAX_COUNT} from "../utils/Photos";
 import ScrollDownIcon from '@mui/icons-material/KeyboardArrowDownRounded';
 import ArrowUpIcon from '@mui/icons-material/KeyboardArrowUpRounded';
 import ChatBubbleIcon from '@mui/icons-material/ChatBubbleOutlineRounded';
@@ -87,6 +91,11 @@ function sendPendingMessage(p) {
         type: "send-message",
         message: {
             text: p.contents.text,
+            // фото: сервер берёт их из contents.media.photos
+            ...(p.contents.media ? {
+                content_type: "photo",
+                contents: {type: "photo", text: p.contents.text, media: p.contents.media},
+            } : {}),
             client_message_id: p.client_message_id,
             ...(isResend ? {is_resend: true} : {}),
             from_user: {id: p.user_data.from_user.id},
@@ -997,7 +1006,14 @@ export default function MainContainer({setPage}) {
         return () => document.removeEventListener("keydown", onKeyDown, true);
     }, [isChatOpen]);
 
-    const hasMessageText = message.trim().length > 0;
+    // фото к сообщению (см. «Фото к сообщению» ниже)
+    const [attachments, setAttachments] = useState([]); // {id, url, promise, ready}
+    const attachmentsRef = useRef(attachments);
+    attachmentsRef.current = attachments;
+    const sendingPhotosRef = useRef(false);
+    const photoInputRef = useRef(null);
+    const [dropActive, setDropActive] = useState(false);
+    const hasMessageText = message.trim().length > 0 || attachments.length > 0;
 
     // Смайлики в поле ввода — тоже картинками Windows 11. В textarea картинку не
     // вставить, поэтому поверх неё лежит «зеркало» с тем же текстом: обычные
@@ -1038,16 +1054,79 @@ export default function MainContainer({setPage}) {
     }, [messageHasEmoji, message, syncMirror]);
 
     // Send message
-    function sendMessage() {
+    async function sendMessage() {
+        // выбраны фото — ждём, пока все сожмутся, и отправляем одним сообщением,
+        // текст из поля — подписью
+        if (attachments.length) {
+            if (sendingPhotosRef.current) return;
+            sendingPhotosRef.current = true;
+            const list = attachments;
+            const text = message;
+            try {
+                const photos = (await Promise.all(list.map((a) => a.promise.catch(() => null)))).filter(Boolean);
+                if (!photos.length) {
+                    showTopHint("Couldn't read these photos", 3500);
+                    return;
+                }
+                if (sendText(text, photos)) {
+                    setMessage("");
+                    clearAttachments();
+                    stopMyTyping();
+                }
+            } finally {
+                sendingPhotosRef.current = false;
+            }
+            return;
+        }
         if (sendText(message)) {
             setMessage("");
             stopMyTyping();
         }
     }
 
-    // Отправить текст в открытый чат (поле ввода, кнопка приветствия в пустом чате).
-    function sendText(message) {
-        if (message.trim().length > 0 && selectedChat) {
+    // ===== Фото к сообщению =====
+    // Выбранные (кнопкой, вставкой, перетаскиванием) лежат полосой над полем
+    // ввода и сразу сжимаются; «отправить» шлёт их одним сообщением.
+
+    function addPhotoFiles(fileList) {
+        const files = Array.from(fileList || []).filter(isImageFile);
+        if (!files.length) return false;
+        const room = PHOTO_MAX_COUNT - attachmentsRef.current.length;
+        if (room <= 0) {
+            showTopHint(`Up to ${PHOTO_MAX_COUNT} photos in one message`, 3000);
+            return true;
+        }
+        if (files.length > room) showTopHint(`Up to ${PHOTO_MAX_COUNT} photos in one message`, 3000);
+        const added = files.slice(0, room).map((file) => {
+            const id = `ph-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+            const promise = preparePhoto(file);
+            promise.then(
+                () => setAttachments((prev) => prev.map((a) => (a.id === id ? {...a, ready: true} : a))),
+                () => setAttachments((prev) => prev.map((a) => (a.id === id ? {...a, failed: true} : a))),
+            );
+            return {id, url: URL.createObjectURL(file), promise, ready: false};
+        });
+        setAttachments((prev) => [...prev, ...added]);
+        messageInputRef.current?.focus();
+        return true;
+    }
+
+    function removeAttachment(id) {
+        setAttachments((prev) => {
+            const gone = prev.find((a) => a.id === id);
+            if (gone) URL.revokeObjectURL(gone.url);
+            return prev.filter((a) => a.id !== id);
+        });
+    }
+
+    function clearAttachments() {
+        attachmentsRef.current.forEach((a) => URL.revokeObjectURL(a.url));
+        setAttachments([]);
+    }
+
+    // Отправить текст (и фото) в открытый чат (поле ввода, кнопка приветствия в пустом чате).
+    function sendText(message, photos = []) {
+        if ((message.trim().length > 0 || photos.length > 0) && selectedChat) {
             const fromId = parseInt(JSON.parse(localStorage.getItem("DC1-USR-ACC"))?.id || 0);
             const chatId = parseInt(selectedChat);
             const sentAt = Math.floor(Date.now() / 1000);
@@ -1064,7 +1143,9 @@ export default function MainContainer({setPage}) {
                 target_id: chatId, // кому — сервер ждёт id собеседника
                 user_data: {from_user: {id: fromId}},
                 info: {sent_at: sentAt},
-                contents: {text: message},
+                contents: photos.length
+                    ? {type: "photo", text: message.trim(), media: {photos}}
+                    : {text: message},
                 // после какого сообщения с сервера отправлено — там и стоит в ленте,
                 // даже если не отправилось, а после него уже пришли новые
                 after_id: Number(lastMessageByChat.get(currentChatId)?.id) || 0,
@@ -2441,6 +2522,13 @@ export default function MainContainer({setPage}) {
         };
     }, []);
 
+    // другой чат — выбранные фото не переносим
+    useEffect(() => {
+        clearAttachments();
+        setDropActive(false);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [currentChatId, selectedChat]);
+
     // другой чат — «печатаю» в прежнем гасим
     useEffect(() => () => stopMyTyping(),
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2667,7 +2755,10 @@ export default function MainContainer({setPage}) {
             }
 
             // Определяем текст
-            if (message.contents?.text) {
+            const photoCount = messagePhotos(message).length;
+            if (photoCount) {
+                msg = message.contents?.text || (photoCount > 1 ? `${photoCount} photos` : "Photo");
+            } else if (message.contents?.text) {
                 msg = message.contents.text;
             } else if (message.contents?.photo) {
                 msg = "Photo";
@@ -3283,7 +3374,26 @@ export default function MainContainer({setPage}) {
                 )}
                 {/* Лента и поле ввода в одной обёртке: сообщения уезжают под поле, а
                     у поля — размытая полоса (см. .chat-edge-blur). */}
-                <div id="ChatViewport" ref={chatViewportRef}>
+                <div
+                    id="ChatViewport"
+                    ref={chatViewportRef}
+                    className={dropActive ? "is-drop-target" : undefined}
+                    onDragOver={(event) => {
+                        if (messagingRestricted || !selectedChat || !Array.from(event.dataTransfer?.types || []).includes("Files")) return;
+                        event.preventDefault();
+                        event.dataTransfer.dropEffect = "copy";
+                        if (!dropActive) setDropActive(true);
+                    }}
+                    onDragLeave={(event) => {
+                        if (!event.currentTarget.contains(event.relatedTarget)) setDropActive(false);
+                    }}
+                    onDrop={(event) => {
+                        if (!dropActive) return;
+                        event.preventDefault();
+                        setDropActive(false);
+                        addPhotoFiles(event.dataTransfer?.files);
+                    }}
+                >
                 <div id="ChatContent">
                     {/* догружаем более ранние сообщения (прокрутка вверх) */}
                     {chatInUrl && loadingOlder && (
@@ -3331,12 +3441,13 @@ export default function MainContainer({setPage}) {
                                             || formatDate(prevItem?.info?.sent_at ?? 0) !== formatDate(item?.info?.sent_at ?? 0);
                                         const isNew = isNewRow(item, idx);
                                         // только смайлики (до 5) — крупно и без пузыря
-                                        const jumbo = emojiOnlyCount(item['contents']?.['text']);
+                                        const photos = messagePhotos(item);
+                                        const jumbo = photos.length ? 0 : emojiOnlyCount(item['contents']?.['text']);
                                         const jumboClass = jumbo ? ` is-jumbo jumbo-${jumbo}` : "";
                                         return (
                                             <Fragment key={rowKey(item)}>
                                                 <div
-                                                    className={`message ${messageAuthor}${jumboClass}${isSeriesEnd ? " has-tail" : ""}${item.pending ? " is-pending" : ""}${item.failed ? " is-failed" : ""}${isNew ? " is-new" : ""}${searchHit && searchHit.chatId === currentChatId && Number(item.id) === searchHit.id ? " is-search-hit" : ""}`}
+                                                    className={`message ${messageAuthor}${jumboClass}${isSeriesEnd ? " has-tail" : ""}${photos.length ? " has-photo" : ""}${photos.length && !item?.contents?.text ? " is-photo-only" : ""}${item.pending ? " is-pending" : ""}${item.failed ? " is-failed" : ""}${isNew ? " is-new" : ""}${searchHit && searchHit.chatId === currentChatId && Number(item.id) === searchHit.id ? " is-search-hit" : ""}`}
                                                     data-msg-id={Number(item.id) > 0 ? item.id : undefined}
                                                     onContextMenu={(event) => openMessageMenu(event, item)}
                                                 >
@@ -3360,6 +3471,9 @@ export default function MainContainer({setPage}) {
                                                         </div>
                                                     )}
 
+                                                    {photos.length > 0 && (
+                                                        <MessagePhotos photos={photos} chatId={item?.chat?.id} messageId={item?.id}/>
+                                                    )}
                                                     <EmojiText text={item?.contents?.text ?? ""}/>
                                                     {/* Невидимая копия времени в конце текста: держит для него место.
                                                         Само время закреплено в правом нижнем углу пузыря. */}
@@ -3447,6 +3561,25 @@ export default function MainContainer({setPage}) {
                     (display: none), оно меряет высоту как 0 и текст съезжает вниз. */}
                 {selectedChat && (
                 <div id="ChatComposer" ref={composerRef}>
+                    {attachments.length > 0 && !messagingRestricted && (
+                        <div className="composer-attachments" role="list" aria-label="Photos to send">
+                            {attachments.map((a) => (
+                                <div key={a.id} className={`composer-attachment${a.ready ? " is-ready" : ""}${a.failed ? " is-failed" : ""}`} role="listitem">
+                                    <img src={a.url} alt=""/>
+                                    {!a.ready && !a.failed && <span className="msg-photo-spinner" aria-hidden="true"/>}
+                                    <button
+                                        type="button"
+                                        className="composer-attachment-remove"
+                                        aria-label="Remove photo"
+                                        onMouseDown={(event) => event.preventDefault()}
+                                        onClick={() => removeAttachment(a.id)}
+                                    >
+                                        <CloseIcon/>
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                     {messagingRestricted ? (
                     <div id="ChatFooter" className="composer-restricted" role="status">
                         <span className="composer-restricted-icon" aria-hidden="true">!</span>
@@ -3494,6 +3627,14 @@ export default function MainContainer({setPage}) {
                                 setMessage(fixed.text);
                                 noteMyTyping(fixed.text);
                             }}
+                            // вставили картинку (Ctrl+V) — она уходит в выбранные фото
+                            onPaste={(event) => {
+                                const files = event.clipboardData?.files;
+                                if (files?.length && Array.from(files).some(isImageFile)) {
+                                    event.preventDefault();
+                                    addPhotoFiles(files);
+                                }
+                            }}
                             // запоминаем курсор, когда фокус уходит (например, в поиск смайликов)
                             onBlur={(event) => {
                                 messageSelectionRef.current = {
@@ -3537,6 +3678,27 @@ export default function MainContainer({setPage}) {
                             </div>
                         )}
                         </div>
+                        <IconButton
+                            className="composer-attach"
+                            aria-label="Attach photos"
+                            title="Attach photos"
+                            tabIndex={-1}
+                            onMouseDown={(event) => event.preventDefault() /* фокус остаётся в поле */}
+                            onClick={() => photoInputRef.current?.click()}
+                        >
+                            <AttachIcon/>
+                        </IconButton>
+                        <input
+                            ref={photoInputRef}
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            hidden
+                            onChange={(event) => {
+                                addPhotoFiles(event.target.files);
+                                event.target.value = ""; // тот же файл можно выбрать снова
+                            }}
+                        />
                     </div>
                     <button
                         type="button"
