@@ -7,8 +7,8 @@ import {onWS, sendWS, isSessionReady} from "./Websocket";
 // get_message_media, когда сообщение на экране.
 
 export const PHOTO_MAX_COUNT = 10; // столько фото в одном сообщении принимает сервер
-const PHOTO_MAX_SIDE = 1600;
-const PHOTO_QUALITY = 0.82;
+const PHOTO_MAX_SIDE = 1280;
+const PHOTO_QUALITY = 0.8;
 const THUMB_SIDE = 32;
 const THUMB_QUALITY = 0.5;
 const PREVIEW_SIDE = 240;

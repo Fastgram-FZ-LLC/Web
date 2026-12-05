@@ -42,56 +42,79 @@ function usePhotoSrc(photo, chatId, messageId, index, visible) {
 }
 
 // Отправляется: фото размыто, и чёткое «натекает» волной слева направо по мере
-// того, как оно уходит на сервер; по центру — проценты. Рисуем сами, кадрами
-// (без перерисовок React): граница волны колышется, а показанный процент
-// плавно догоняет настоящий — даже мгновенная отправка видна как проявление.
-const WAVE_AMP = 4; // % ширины
-const WAVE_STEPS = 24;
+// того, как оно уходит на сервер; по краю волны — светящаяся кромка, по центру —
+// проценты. Рисуем сами, по кадрам (без перерисовок React). Волна идёт не
+// быстрее REVEAL_MIN_MS на всё фото и плавно догоняет настоящий процент —
+// даже мгновенная отправка видна как неторопливое проявление.
+const REVEAL_MIN_MS = 2600;
+const WAVE_STEPS = 40;
+const WAVE_A1 = 3.2; // % ширины — основная волна
+const WAVE_A2 = 1.3; // мелкая рябь поверх
+
+function waveEdge(shown, t) {
+    // у самого начала и конца волна стихает: не торчит за край и не оставляет уголков
+    const calm = Math.max(0, Math.min(1, shown * 6, (1 - shown) * 6));
+    const reach = WAVE_A1 + WAVE_A2;
+    const base = shown * (100 + 2 * reach) - reach;
+    const pts = [];
+    for (let i = 0; i <= WAVE_STEPS; i++) {
+        const y = i / WAVE_STEPS;
+        const x = base + calm * (
+            WAVE_A1 * Math.sin(Math.PI * 2 * (1.1 * y) + t * 1.4)
+            + WAVE_A2 * Math.sin(Math.PI * 2 * (2.6 * y) - t * 2.1)
+        );
+        pts.push([x, y * 100]);
+    }
+    return pts;
+}
 
 function UploadReveal({src, uploadId}) {
     const imgRef = useRef(null);
     const labelRef = useRef(null);
+    const edgeRef = useRef(null);
+    const glowRef = useRef(null);
     useEffect(() => {
         let target = getUploadProgress(uploadId);
         let shown = 0;
-        let phase = 0;
         let frame = 0;
+        let last = 0;
+        const started = performance.now();
         const off = subscribeUploadProgress(uploadId, (v) => {
             target = v;
             if (!frame) frame = requestAnimationFrame(tick);
         });
-        function draw() {
+        function draw(now) {
             const img = imgRef.current;
             const label = labelRef.current;
             if (!img || !label) return;
             const done = shown >= 0.999;
             label.textContent = `${Math.round(shown * 100)}%`;
             label.classList.toggle("is-done", done);
+            edgeRef.current?.parentNode?.classList.toggle("is-done", done);
             if (done) {
                 img.style.clipPath = "none";
                 return;
             }
-            // край волны: от -A до 100+A, чтобы в начале не было видно ничего,
-            // а в конце — ни одного размытого уголка
-            const edge = shown * (100 + 2 * WAVE_AMP) - WAVE_AMP;
-            const pts = ["0% 0%"];
-            for (let i = 0; i <= WAVE_STEPS; i++) {
-                const y = (i / WAVE_STEPS) * 100;
-                const x = edge + WAVE_AMP * Math.sin((y / 100) * Math.PI * 3 + phase);
-                pts.push(`${x.toFixed(2)}% ${y.toFixed(2)}%`);
-            }
-            pts.push("0% 100%");
-            img.style.clipPath = `polygon(${pts.join(", ")})`;
+            const pts = waveEdge(shown, (now - started) / 1000);
+            img.style.clipPath = `polygon(0% 0%, ${pts.map(([x, y]) => `${x.toFixed(2)}% ${y.toFixed(2)}%`).join(", ")}, 0% 100%)`;
+            const d = `M ${pts.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join(" L ")}`;
+            edgeRef.current?.setAttribute("d", d);
+            glowRef.current?.setAttribute("d", d);
         }
-        function tick() {
+        function tick(now) {
             frame = 0;
+            const dt = last ? Math.min(250, now - last) : 16;
+            last = now;
             const gap = target - shown;
-            if (gap > 0) shown = Math.min(target, shown + Math.max(gap * 0.08, 0.006));
-            phase += 0.09;
-            draw();
+            if (gap > 0) {
+                // к цели — плавно (у самой цели медленнее), но не быстрее REVEAL_MIN_MS
+                const speed = (dt / REVEAL_MIN_MS) * (0.35 + 0.65 * Math.min(1, gap * 5));
+                shown = Math.min(target, shown + speed);
+            }
+            draw(now);
             if (shown < 0.999) frame = requestAnimationFrame(tick);
         }
-        draw();
+        draw(performance.now());
         frame = requestAnimationFrame(tick);
         return () => {
             off();
@@ -102,6 +125,10 @@ function UploadReveal({src, uploadId}) {
         <>
             <img className="msg-photo-img is-blurred" src={src} alt="" aria-hidden="true" draggable={false}/>
             <img ref={imgRef} className="msg-photo-img msg-photo-sharp" src={src} alt="" draggable={false}/>
+            <svg className="msg-photo-wave" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                <path ref={glowRef} className="msg-photo-wave-glow"/>
+                <path ref={edgeRef} className="msg-photo-wave-edge"/>
+            </svg>
             <span ref={labelRef} className="msg-photo-progress" aria-live="polite">0%</span>
         </>
     );
