@@ -150,6 +150,24 @@ function setStatus(status) {
     }
 }
 
+// Большой запрос (фото) — кусками: один кадр в несколько мегабайт по дороге
+// может оборвать соединение, и сообщение висит с часиками. Сервер склеит
+// куски ({type: "chunk", id, i, n, data}) и обработает как обычный запрос.
+const CHUNK_CHARS = 256 * 1024
+
+async function encryptFrames(data, k) {
+    const json = JSON.stringify(data)
+    if (json.length <= CHUNK_CHARS) return [await encrypt(json, k)]
+    const id = `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
+    const n = Math.ceil(json.length / CHUNK_CHARS)
+    const frames = []
+    for (let i = 0; i < n; i++) {
+        const part = json.slice(i * CHUNK_CHARS, (i + 1) * CHUNK_CHARS)
+        frames.push(await encrypt(JSON.stringify({type: "chunk", id, i, n, data: part}), k))
+    }
+    return frames
+}
+
 async function flushSendQueue() {
     if (!socket || !isConnected || key === null) return
 
@@ -161,7 +179,10 @@ async function flushSendQueue() {
         }
 
         try {
-            await socket.send(await encrypt(JSON.stringify(msg), key))
+            const ws = socket
+            const frames = await encryptFrames(msg, key)
+            if (socket !== ws || ws.readyState !== WebSocket.OPEN) break
+            frames.forEach((frame) => ws.send(frame))
             sendQueue.shift()
         } catch (e) {
             // соединение оборвалось — оставляем сообщение в очереди,
@@ -334,6 +355,7 @@ export async function connectWebSocket(setStatusFn) {
     }
 }
 
+
 export async function sendWS(data) {
     if (!socket || !isConnected || key === null) {
         sendQueue.push(data)
@@ -345,12 +367,12 @@ export async function sendWS(data) {
     const ws = socket
     const k = key
     try {
-        const encrypted = await encrypt(JSON.stringify(data), k)
+        const frames = await encryptFrames(data, k)
         if (socket !== ws || ws.readyState !== WebSocket.OPEN) {
             sendQueue.push(data)
             return
         }
-        ws.send(encrypted)
+        frames.forEach((frame) => ws.send(frame))
     } catch (e) {
         console.error("WebSocket send failed, queued for retry:", e)
         sendQueue.push(data)
