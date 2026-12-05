@@ -47,6 +47,7 @@ import {sendWS, subscribeWS, onWS, isSessionReady, probeConnection} from "../uti
 import {takeChatCache, writeChatCache} from "../utils/ChatCache";
 import {dropHistoryChat, loadHistory, saveHistoryChat, setHistorySyncedAt} from "../utils/HistoryCache";
 import {avatarSrc} from "../utils/Avatars";
+import {ensureWebPushSubscription, notificationPermission, requestWebPush} from "../utils/WebPush";
 import VerifiedBadge from "./components/VerifiedBadge";
 import {EmojiText, splitEmoji, normalizeEmojiText, emojiOnlyCount} from "./emoji/Emoji";
 import Swal from 'sweetalert2';
@@ -439,6 +440,8 @@ export default function MainContainer({setPage}) {
     // списка — поэтому они появляются, как только он загрузился
     const [currentChatId, setCurrentChatId] = useState(null);
     const [userChats, setUserChats] = useState([]);
+    // Уведомления в браузер: нет разрешения — над списком чатов плашка «Allow»
+    const [notifPermission, setNotifPermission] = useState(notificationPermission);
     const [GeneralChatId, setGeneralChatId] = useState(null);
     const [size, setSize] = useState(() => ({
         width: getInitialSidebarWidth(),
@@ -1042,6 +1045,40 @@ export default function MainContainer({setPage}) {
         window.addEventListener("fg:session-ready", resend);
         return () => window.removeEventListener("fg:session-ready", resend);
     }, []);
+
+    // Уведомления: разрешение уже дано — при каждом входе (и переподключении)
+    // сообщаем серверу подписку этого браузера. Разрешение могли поменять в
+    // настройках браузера — сверяемся, когда пользователь возвращается на вкладку.
+    useEffect(() => {
+        const sync = () => {
+            const permission = notificationPermission();
+            setNotifPermission(permission);
+            if (permission === "granted" && isSessionReady()) ensureWebPushSubscription();
+        };
+        sync();
+        window.addEventListener("fg:session-ready", sync);
+        document.addEventListener("visibilitychange", sync);
+        let status = null;
+        navigator.permissions?.query({name: "notifications"}).then((s) => {
+            status = s;
+            status.onchange = sync;
+        }).catch(() => {});
+        return () => {
+            window.removeEventListener("fg:session-ready", sync);
+            document.removeEventListener("visibilitychange", sync);
+            if (status) status.onchange = null;
+        };
+    }, []);
+
+    async function enableNotifications() {
+        if (notificationPermission() === "denied") {
+            showTopHint("Notifications are blocked. Allow them in your browser's site settings", 4500);
+            return;
+        }
+        const permission = await requestWebPush();
+        setNotifPermission(permission);
+        if (permission === "denied") showTopHint("Notifications are blocked. Allow them in your browser's site settings", 4500);
+    }
 
     // Подтверждения нет — не ждём бесконечно: проверяем связь и отправляем
     // снова через SEND_RETRY_MS (ответ или его запрос мог потеряться). Сервер
@@ -2570,6 +2607,22 @@ export default function MainContainer({setPage}) {
                             />
                         </div>
                         <div id="ChatList">
+                            {!search && (notifPermission === "default" || notifPermission === "denied") && (
+                                <div className="notif-banner" role="status">
+                                    <span className="notif-banner-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" width="20" height="20">
+                                            <path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-1.7 1.7A1 1 0 0 0 4 19h16a1 1 0 0 0 .7-1.7L19 16Z"/>
+                                        </svg>
+                                    </span>
+                                    <span className="notif-banner-text">
+                                        <strong>Enable notifications</strong>
+                                        <span>Get notified about new messages, even when Fastgram is closed.</span>
+                                    </span>
+                                    <button type="button" className="notif-banner-btn" onClick={enableNotifications}>
+                                        Allow
+                                    </button>
+                                </div>
+                            )}
                             {search ? (
                                 <>
                                     {search.trim().length < SEARCH_MIN_CHARS ? (

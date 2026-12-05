@@ -2186,3 +2186,80 @@ padding-top: -50%;
         max-width: min(84%, 24rem) !important;
     }
 }
+
+/* ===== Плашка «Enable notifications» над списком чатов ===== */
+.notif-banner {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 12px 12px 4px;
+    padding: 12px 12px 12px 14px;
+    border-radius: 16px;
+    border: 1px solid rgba(95, 230, 204, 0.35);
+    background:
+        linear-gradient(135deg, rgba(95, 230, 204, 0.16) 0%, rgba(22, 86, 143, 0.14) 100%),
+        rgba(8, 33, 28, 0.6);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 6px 18px rgba(0, 0, 0, 0.25);
+    color: #fff;
+    animation: fg-search-in 0.25s ease both;
+}
+
+.notif-banner-icon {
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #34d9b9, #159aa0);
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(21, 154, 160, 0.45);
+}
+
+.notif-banner-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+    font-size: 0.8rem;
+    line-height: 1.3;
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.notif-banner-text strong {
+    font-size: 0.95rem;
+    color: #fff;
+}
+
+.notif-banner-btn {
+    flex-shrink: 0;
+    padding: 8px 16px;
+    border: none;
+    border-radius: 999px;
+    background: #5fe6cc;
+    color: #062a24;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.notif-banner-btn:hover {
+    background: #8ff0dc;
+}
+
+.notif-banner-btn:active {
+    transform: scale(0.96);
+}
+
+.notif-banner-btn:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+}
+
+/* узкий сайдбар (одни аватарки) — плашке там не место */
+#LeftSideBar.is-compact .notif-banner {
+    display: none;
+}
