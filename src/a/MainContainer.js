@@ -42,6 +42,7 @@ import CallIcon from '@mui/icons-material/CallOutlined';
 import ArrowBackIcon from '@mui/icons-material/ArrowBackRounded';
 import CloseChatIcon from '@mui/icons-material/CloseRounded';
 import NotificationIcon from '@mui/icons-material/NotificationsNone';
+import NotificationOffIcon from '@mui/icons-material/NotificationsOffRounded';
 import EmojiIcon from '@mui/icons-material/SentimentSatisfiedAltRounded';
 import SendIcon from '@mui/icons-material/SendRounded';
 import MicIcon from '@mui/icons-material/MicRounded';
@@ -100,6 +101,32 @@ function chatListTime(message) {
     if (days === 1) return "Yesterday";
     if (days < 7) return d.toLocaleDateString([], {weekday: "short"});
     return d.toLocaleDateString([], {day: "2-digit", month: "2-digit", year: "2-digit"});
+}
+
+// Уведомления чата выключены: насовсем (muted_until = 0) или пока не вышел срок.
+function isChatMuted(chat) {
+    if (!chat?.is_muted) return false;
+    const until = Number(chat.muted_until) || 0;
+    return until === 0 || until * 1000 > Date.now();
+}
+
+// На сколько можно выключить уведомления (секунды; 0 — навсегда)
+const MUTE_OPTIONS = [
+    {label: "1 hour", seconds: 3600},
+    {label: "8 hours", seconds: 8 * 3600},
+    {label: "1 day", seconds: 24 * 3600},
+    {label: "1 week", seconds: 7 * 24 * 3600},
+    {label: "Forever", seconds: 0},
+];
+
+function muteStatusText(chat) {
+    const until = Number(chat?.muted_until) || 0;
+    if (!until) return "Notifications are off";
+    const d = new Date(until * 1000);
+    const sameDay = d.toDateString() === new Date().toDateString();
+    return `Muted until ${sameDay
+        ? d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"})
+        : d.toLocaleString([], {day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"})}`;
 }
 
 // клиенты, которым сервер ответил «Photo missing»: их фото шлём целиком
@@ -543,6 +570,12 @@ export default function MainContainer({setPage}) {
     // Контекстное меню сообщения (правый клик): где открыть и о каком сообщении.
     const [messageMenu, setMessageMenu] = useState(null);
     const [chatMenuAnchor, setChatMenuAnchor] = useState(null); // кнопка «три точки» в шапке чата
+    const [muteMenuAnchor, setMuteMenuAnchor] = useState(null); // колокольчик: выбор, на сколько выключить
+    const [, setMuteTick] = useState(0); // срок «без звука» истекает сам — перерисовываем список раз в полминуты
+    useEffect(() => {
+        const timer = setInterval(() => setMuteTick((n) => n + 1), 30000);
+        return () => clearInterval(timer);
+    }, []);
     // Диалог пересылки и окно «информация о сообщении».
     const [forwarding, setForwarding] = useState(null);
     const [messageInfo, setMessageInfo] = useState(null);
@@ -1552,7 +1585,7 @@ export default function MainContainer({setPage}) {
                 const chatId = Number(data['chat_id'] ?? data['user_chat'].chat_id);
                 const uc = data['user_chat'];
                 const fields = {};
-                for (const key of ["is_blocked", "is_blocked_by_peer", "is_online", "last_seen"]) {
+                for (const key of ["is_blocked", "is_blocked_by_peer", "is_online", "last_seen", "is_muted", "muted_until"]) {
                     if (key in uc) fields[key] = uc[key];
                 }
                 setUserChats((prev) => prev.map((c) => (c.chat_id === chatId ? {...c, ...fields} : c)));
@@ -1617,7 +1650,10 @@ export default function MainContainer({setPage}) {
             if (type === "receive_message") setPeerTyping(msg['chat']?.['id'], false);
             addLive(msg);
             if (seenBefore) return;
-            if (type === "receive_message") playReceiveSound();
+            if (type === "receive_message") {
+                const chatOfMsg = userChatsRef.current.find((c) => c?.chat_id === msg['chat']?.['id']);
+                if (!isChatMuted(chatOfMsg)) playReceiveSound();
+            }
             const isOpenChat = msg['chat']?.['id'] === currentChatIdRef.current;
             if (type === "receive_message" && !isOpenChat) unreadChats.push(msg['chat']?.['id']);
             if (!isOpenChat) return;
@@ -2456,6 +2492,21 @@ export default function MainContainer({setPage}) {
         showTopHint(isBlocked ? "User blocked" : "User unblocked");
     };
 
+    // Уведомления чата: seconds > 0 — на время, 0 — насовсем, -1 — включить.
+    const setChatMute = async (seconds) => {
+        const chatId = currChatProfile?.chat_id;
+        if (chatId == null) return;
+        try {
+            const res = await askWS("set-chat-mute", {chat_id: chatId, duration_s: seconds},
+                (p) => p.chat_id === chatId || p.is_ok === false, 10000);
+            if (!res.is_ok) throw new Error(res.error || "Could not change notifications");
+            updateChatFields(chatId, {is_muted: res.is_muted, muted_until: res.muted_until});
+            showTopHint(seconds === -1 ? "Notifications on" : "Notifications off", 2500);
+        } catch (e) {
+            showTopHint(e?.message || "Could not change notifications", 3500);
+        }
+    };
+
     // Записать собеседника в контакты под своим именем (или убрать оттуда).
     const savePeerContact = async (contact) => {
         const chatId = currChatProfile?.chat_id;
@@ -3290,6 +3341,9 @@ export default function MainContainer({setPage}) {
                                                                  value: chat
                                                              });
                                                          }}>
+                                                    {isChatMuted(chat) && (
+                                                        <span className="chat-item-muted" title={muteStatusText(chat)} aria-label="Notifications off"><NotificationOffIcon/></span>
+                                                    )}
                                                     {getLastMessage(chat.chat_id) && (
                                                         <span className="chat-item-time">{chatListTime(getLastMessage(chat.chat_id))}</span>
                                                     )}
@@ -3328,7 +3382,7 @@ export default function MainContainer({setPage}) {
                                                                 <ChatListTicks message={getLastMessage(chat.chat_id)} myId={myAccount?.id} isRead={isReadByPeer}/>
                                                                 <EmojiText text={processMessageToChatList(getLastMessage(chat.chat_id), chat.name, chat.is_saved_messages)}/>
                                                             </>)}
-                                                                {isChatInUnread(chat.chat_id) && <span className="unread-badge"></span>}</p>
+                                                                {isChatInUnread(chat.chat_id) && <span className={`unread-badge${isChatMuted(chat) ? " is-muted" : ""}`}></span>}</p>
                                                         </div>
                                                     </div>
 
@@ -3428,7 +3482,12 @@ export default function MainContainer({setPage}) {
                                 )}
                             </div>
                             <div id='RightChatMenu'>
-                                <IconButton className="chat-head-btn" aria-label="Notifications"><NotificationIcon/></IconButton>
+                                <IconButton
+                                    className={`chat-head-btn${isChatMuted(currChatProfile) ? " is-muted" : ""}`}
+                                    aria-label="Notifications"
+                                    aria-haspopup="menu"
+                                    onClick={(e) => setMuteMenuAnchor(e.currentTarget)}
+                                >{isChatMuted(currChatProfile) ? <NotificationOffIcon/> : <NotificationIcon/>}</IconButton>
                                 {!isSavedChat && (
                                     <IconButton className="chat-head-btn" aria-label="Call" onClick={handleCall}><CallIcon/></IconButton>
                                 )}
@@ -3833,6 +3892,45 @@ export default function MainContainer({setPage}) {
                 )}
                 </div>
             </div>
+            {/* Уведомления чата: на сколько выключить или включить обратно. */}
+            <Popover
+                open={Boolean(muteMenuAnchor)}
+                anchorEl={muteMenuAnchor}
+                onClose={() => setMuteMenuAnchor(null)}
+                anchorOrigin={{vertical: "bottom", horizontal: "right"}}
+                transformOrigin={{vertical: "top", horizontal: "right"}}
+                className="message-menu-popper"
+                PaperProps={{className: "message-menu-paper"}}
+                transitionDuration={140}
+            >
+                <div className="message-menu" role="menu" aria-label="Notifications" onKeyDown={handleMessageMenuKeyDown}>
+                    <div className="message-menu-title">
+                        {isChatMuted(currChatProfile) ? muteStatusText(currChatProfile) : "Mute notifications for"}
+                    </div>
+                    {isChatMuted(currChatProfile) && (
+                        <>
+                            <button type="button" role="menuitem" className="message-menu-item" onClick={() => {
+                                setMuteMenuAnchor(null);
+                                setChatMute(-1);
+                            }}>
+                                <span className="message-menu-icon"><NotificationIcon/></span>
+                                <span className="message-menu-label">Turn on notifications</span>
+                            </button>
+                            <div className="message-menu-sep"/>
+                        </>
+                    )}
+                    {MUTE_OPTIONS.map((opt) => (
+                        <button key={opt.label} type="button" role="menuitem" className="message-menu-item" onClick={() => {
+                            setMuteMenuAnchor(null);
+                            setChatMute(opt.seconds);
+                        }}>
+                            <span className="message-menu-icon"><NotificationOffIcon/></span>
+                            <span className="message-menu-label">{opt.label}</span>
+                        </button>
+                    ))}
+                </div>
+            </Popover>
+
             {/* «Три точки» в шапке чата: действия с чатом. */}
             <Popover
                 open={Boolean(chatMenuAnchor)}
@@ -3860,6 +3958,13 @@ export default function MainContainer({setPage}) {
                     }}>
                         <span className="message-menu-icon"><SearchIcon/></span>
                         <span className="message-menu-label">Search in chat</span>
+                    </button>
+                    <button type="button" role="menuitem" className="message-menu-item" onClick={() => {
+                        setMuteMenuAnchor(chatMenuAnchor);
+                        setChatMenuAnchor(null);
+                    }}>
+                        <span className="message-menu-icon">{isChatMuted(currChatProfile) ? <NotificationOffIcon/> : <NotificationIcon/>}</span>
+                        <span className="message-menu-label">{isChatMuted(currChatProfile) ? "Notifications off" : "Mute notifications"}</span>
                     </button>
                     <button type="button" role="menuitem" className="message-menu-item" onClick={() => {
                         setChatMenuAnchor(null);
