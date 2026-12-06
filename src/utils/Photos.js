@@ -124,6 +124,7 @@ export function isImageFile(file) {
 // Хеши, про которые известно, что сервер их хранит: отправленные или полученные
 // нами (из ответов сервера) и подтверждённые запросом photo_have.
 const onServer = new Set();
+let haveSupported = true; // старый сервер photo_have не знает — тогда не ждём ответа
 
 export function markPhotoOnServer(hash) {
     if (hash) onServer.add(hash);
@@ -133,18 +134,23 @@ export function unmarkPhotoOnServer(hash) {
     onServer.delete(hash);
 }
 
-function askHave(hashes, timeoutMs = 6000) {
+// после переподключения (возможно, к обновлённому серверу) пробуем снова
+if (typeof window !== "undefined") window.addEventListener("fg:session-ready", () => { haveSupported = true; });
+
+function askHave(hashes, timeoutMs = 1500) {
     return new Promise((resolve) => {
         const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
         let off = () => {};
         const timer = setTimeout(() => {
             off();
+            haveSupported = false;
             resolve([]);
         }, timeoutMs);
         off = onWS("photo_have", (payload) => {
             if (payload?.request_id !== requestId) return;
             clearTimeout(timer);
             off();
+            haveSupported = true;
             resolve(payload.is_ok && Array.isArray(payload.have) ? payload.have : []);
         });
         sendWS({type: "photo_have", hashes, request_id: requestId, token: localStorage.getItem("DC1-DEVICE-TOKEN")});
@@ -158,7 +164,7 @@ export async function dedupePhotos(media, forceFull = false) {
     if (forceFull || !media || typeof media !== "object") return media;
     const items = Array.isArray(media.photos) ? media.photos : (media.photo ? [media.photo] : []);
     const unknown = items.filter((p) => p?.hash && p.data && !onServer.has(p.hash)).map((p) => p.hash);
-    if (unknown.length && isSessionReady()) {
+    if (unknown.length && haveSupported && isSessionReady()) {
         try {
             (await askHave([...new Set(unknown)])).forEach(markPhotoOnServer);
         } catch (e) { /* без дедупликации */ }

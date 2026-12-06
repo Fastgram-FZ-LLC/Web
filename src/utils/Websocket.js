@@ -243,11 +243,13 @@ function sendFrames(ws, frames, onProgress) {
 const CHUNK_WINDOW = 6 // сколько кусков в пути одновременно
 const CHUNK_RESEND_MS = 3500
 const CHUNK_MAX_RESENDS = 6
-const CHUNK_LEGACY_MS = 6000
+const CHUNK_LEGACY_MS = 2000
+let serverAcksChunks = null // null — ещё не знаем, true/false — уже выяснили за это подключение
 const chunkAcks = new Map() // "id:i" → () => void
 let activeChunkUploads = 0
 
 function onChunkAck(ack) {
+    serverAcksChunks = true
     const resolve = chunkAcks.get(`${ack?.id}:${ack?.i}`)
     if (resolve) resolve()
 }
@@ -259,7 +261,7 @@ async function uploadChunks(ws, frames, onProgress) {
     const wake = []
     const notify = () => { while (wake.length) wake.shift()() }
     const waitChange = () => new Promise((r) => wake.push(r))
-    let legacy = false
+    let legacy = serverAcksChunks === false // старый сервер — сразу всё разом, без ожидания
     let failed = false
     const timers = []
     activeChunkUploads += 1
@@ -285,7 +287,7 @@ async function uploadChunks(ws, frames, onProgress) {
             })
         }
         const legacyTimer = setTimeout(() => {
-            if (acked.size === 0) { legacy = true; notify() }
+            if (acked.size === 0 && serverAcksChunks !== true) { legacy = true; serverAcksChunks = false; notify() }
         }, CHUNK_LEGACY_MS)
         let next = 0
         while (alive() && acked.size < n && !legacy && !failed) {
@@ -367,6 +369,7 @@ async function handleOpen(ws) {
     if (socket !== ws) return
 
     isConnected = true
+    serverAcksChunks = null
     // ключ ECDH живёт только в рамках одного соединения,
     // поэтому всегда делаем свежий handshake
     key = null
