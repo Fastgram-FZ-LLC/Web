@@ -74,6 +74,18 @@ function drawScaled(source, maxSide) {
     return canvas;
 }
 
+// Хеш содержимого фото — тот же, что считает сервер (sha256 по base64-строке,
+// первые 32 символа): по нему сервер узнаёт фото, которое у него уже есть.
+export async function photoHash(base64) {
+    try {
+        const bytes = new TextEncoder().encode(base64);
+        const digest = await crypto.subtle.digest("SHA-256", bytes);
+        return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
+    } catch (e) {
+        return null; // нет crypto.subtle (не https) — просто без дедупликации
+    }
+}
+
 // Файл → то, что уходит на сервер: {data, mime, width, height, thumb, size}
 export async function preparePhoto(file) {
     const source = await decodeImage(file);
@@ -87,8 +99,10 @@ export async function preparePhoto(file) {
             : "";
         // превью для полосы над полем ввода (только у нас, на сервер не уходит)
         const preview = drawScaled(canvas, PREVIEW_SIDE).toDataURL("image/jpeg", 0.75);
+        const hash = await photoHash(data);
         return {
             data,
+            ...(hash ? {hash} : {}),
             mime: "image/jpeg",
             width: canvas.width,
             height: canvas.height,
@@ -104,6 +118,58 @@ export async function preparePhoto(file) {
 
 export function isImageFile(file) {
     return Boolean(file && typeof file.type === "string" && file.type.startsWith("image/"));
+}
+
+// ----- фото, которые уже есть на сервере -----
+// Хеши, про которые известно, что сервер их хранит: отправленные или полученные
+// нами (из ответов сервера) и подтверждённые запросом photo_have.
+const onServer = new Set();
+
+export function markPhotoOnServer(hash) {
+    if (hash) onServer.add(hash);
+}
+
+export function unmarkPhotoOnServer(hash) {
+    onServer.delete(hash);
+}
+
+function askHave(hashes, timeoutMs = 6000) {
+    return new Promise((resolve) => {
+        const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        let off = () => {};
+        const timer = setTimeout(() => {
+            off();
+            resolve([]);
+        }, timeoutMs);
+        off = onWS("photo_have", (payload) => {
+            if (payload?.request_id !== requestId) return;
+            clearTimeout(timer);
+            off();
+            resolve(payload.is_ok && Array.isArray(payload.have) ? payload.have : []);
+        });
+        sendWS({type: "photo_have", hashes, request_id: requestId, token: localStorage.getItem("DC1-DEVICE-TOKEN")});
+    });
+}
+
+// Фото сообщения для отправки: те, что сервер уже хранит, уходят только с хешем
+// (без содержимого), остальные — целиком. forceFull — сервер сказал, что чего-то
+// не хватает: шлём всё.
+export async function dedupePhotos(media, forceFull = false) {
+    if (forceFull || !media || typeof media !== "object") return media;
+    const items = Array.isArray(media.photos) ? media.photos : (media.photo ? [media.photo] : []);
+    const unknown = items.filter((p) => p?.hash && p.data && !onServer.has(p.hash)).map((p) => p.hash);
+    if (unknown.length && isSessionReady()) {
+        try {
+            (await askHave([...new Set(unknown)])).forEach(markPhotoOnServer);
+        } catch (e) { /* без дедупликации */ }
+    }
+    const trim = (p) => (p?.hash && p.data && onServer.has(p.hash)
+        ? (({data, small, ...rest}) => rest)(p)
+        : p);
+    const next = {...media};
+    if (Array.isArray(next.photos)) next.photos = next.photos.map(trim);
+    if (next.photo) next.photo = trim(next.photo);
+    return next;
 }
 
 // ----- догрузка фото с сервера -----
@@ -132,6 +198,7 @@ export function rememberPhotoSrc(chatId, messageId, index, src, variant = "full"
     if (!src) return;
     if (chatId != null) remember(mediaKey(chatId, messageId, index, variant), src);
     if (hash) {
+        markPhotoOnServer(hash);
         remember(hashKey(hash, variant), src);
         storePhoto(hash, variant, src);
     }
@@ -212,6 +279,7 @@ export function loadPhoto(chatId, messageId, index, variant = "full", hash = nul
                         remember(key, got.src);
                         const h = got.hash || hash;
                         if (h) {
+                            markPhotoOnServer(h);
                             remember(hashKey(h, variant), got.src);
                             storePhoto(h, variant, got.src);
                         }

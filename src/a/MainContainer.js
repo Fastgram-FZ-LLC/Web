@@ -45,7 +45,7 @@ import SendIcon from '@mui/icons-material/SendRounded';
 import MicIcon from '@mui/icons-material/MicRounded';
 import AttachIcon from '@mui/icons-material/AttachFileRounded';
 import MessagePhotos from "./MessagePhotos";
-import {messagePhotos, preparePhoto, photoForUpload, isImageFile, PHOTO_MAX_COUNT, rememberPhotoSrc} from "../utils/Photos";
+import {messagePhotos, preparePhoto, photoForUpload, isImageFile, PHOTO_MAX_COUNT, rememberPhotoSrc, dedupePhotos, unmarkPhotoOnServer, markPhotoOnServer} from "../utils/Photos";
 import ScrollDownIcon from '@mui/icons-material/KeyboardArrowDownRounded';
 import ArrowUpIcon from '@mui/icons-material/KeyboardArrowUpRounded';
 import ChatBubbleIcon from '@mui/icons-material/ChatBubbleOutlineRounded';
@@ -84,19 +84,26 @@ const sendStartedAt = new Map();
 // свои с других устройств отличаем по их отсутствию здесь
 const sentHere = new Set();
 
-function sendPendingMessage(p) {
+// клиенты, которым сервер ответил «Photo missing»: их фото шлём целиком
+const sendFullPhotos = new Set();
+
+async function sendPendingMessage(p) {
     // повтор (после переподключения): сервер тогда проверит, не сохранено ли уже
     const isResend = sendStartedAt.has(p.client_message_id);
     sentHere.add(p.client_message_id);
     if (!isResend) sendStartedAt.set(p.client_message_id, performance.now());
+    // фото, которое сервер уже хранит (по хешу), второй раз не грузим
+    const media = p.contents.media
+        ? await dedupePhotos(p.contents.media, sendFullPhotos.has(p.client_message_id))
+        : null;
     sendWS({
         type: "send-message",
         message: {
             text: p.contents.text,
             // фото: сервер берёт их из contents.media.photos
-            ...(p.contents.media ? {
+            ...(media ? {
                 content_type: "photo",
-                contents: {type: "photo", text: p.contents.text, media: p.contents.media},
+                contents: {type: "photo", text: p.contents.text, media},
             } : {}),
             client_message_id: p.client_message_id,
             ...(isResend ? {is_resend: true} : {}),
@@ -106,7 +113,7 @@ function sendPendingMessage(p) {
             datetime: p.info.sent_at,
         },
         token: localStorage.getItem("DC1-DEVICE-TOKEN"),
-    }, p.contents.media ? {
+    }, media ? {
         // фото: пузырь показывает, сколько уже ушло (проявление волной и %)
         // ушло из браузера — ещё не значит, что дошло: последние проценты —
         // когда сервер подтвердит (см. «send-message»)
@@ -1435,6 +1442,16 @@ export default function MainContainer({setPage}) {
                         return;
                     }
                 }
+                if (payload.error === "Photo missing" && failedId) {
+                    // сервер потерял фото, на которое мы сослались по хешу — шлём целиком
+                    const p = findPending(failedId);
+                    if (p && !p.failed) {
+                        (payload.missing || []).forEach((h) => unmarkPhotoOnServer(h));
+                        sendFullPhotos.add(failedId);
+                        sendPendingMessage(p);
+                        return;
+                    }
+                }
                 if (payload.error === "Messaging restricted") {
                     showTopHint("You can't message this user", 3500);
                 }
@@ -1452,7 +1469,10 @@ export default function MainContainer({setPage}) {
             const msg = payload['message'];
             if (msg?.client_message_id != null) {
                 sendStartedAt.delete(msg.client_message_id);
+                sendFullPhotos.delete(msg.client_message_id);
                 setUploadProgress(msg.client_message_id, 1);
+                // сервер сохранил эти фото — в следующий раз грузить их не нужно
+                messagePhotos(msg).forEach((ph) => markPhotoOnServer(ph?.hash));
             }
             // Первое сообщение в новый чат (в том числе в «Saved Messages»): сервер
             // только что создал переписку. Открытый чат и ещё не подтверждённые
