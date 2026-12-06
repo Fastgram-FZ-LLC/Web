@@ -15,6 +15,8 @@ import DeleteSweepIcon from "@mui/icons-material/DeleteSweepRounded";
 import DeleteForeverIcon from "@mui/icons-material/DeleteForeverRounded";
 import CloseIcon from "@mui/icons-material/CloseRounded";
 import SearchIcon from "@mui/icons-material/Search";
+import BlockIcon from "@mui/icons-material/BlockRounded";
+import PersonIcon from "@mui/icons-material/PersonOutlineRounded";
 import TextField from "@mui/material/TextField";
 import InputAdornment from "@mui/material/InputAdornment";
 import ProfileMenu from "./ProfileMenu";
@@ -540,6 +542,7 @@ export default function MainContainer({setPage}) {
     const [topHint, setTopHint] = useState({text: "", visible: false});
     // Контекстное меню сообщения (правый клик): где открыть и о каком сообщении.
     const [messageMenu, setMessageMenu] = useState(null);
+    const [chatMenuAnchor, setChatMenuAnchor] = useState(null); // кнопка «три точки» в шапке чата
     // Диалог пересылки и окно «информация о сообщении».
     const [forwarding, setForwarding] = useState(null);
     const [messageInfo, setMessageInfo] = useState(null);
@@ -3430,7 +3433,13 @@ export default function MainContainer({setPage}) {
                                     <IconButton className="chat-head-btn" aria-label="Call" onClick={handleCall}><CallIcon/></IconButton>
                                 )}
                                 <IconButton className="chat-head-btn" aria-label="Search in chat" onClick={openChatSearch}><SearchIcon/></IconButton>
-                                <IconButton className="chat-head-btn" aria-label="More"><ChatMenuIcon/></IconButton>
+                                <IconButton
+                                    className="chat-head-btn"
+                                    aria-label="More"
+                                    aria-haspopup="menu"
+                                    aria-expanded={Boolean(chatMenuAnchor)}
+                                    onClick={(e) => setChatMenuAnchor(e.currentTarget)}
+                                ><ChatMenuIcon/></IconButton>
                             </div>
                             {chatSearchOpen && (
                                 <ChatSearchBar
@@ -3824,6 +3833,65 @@ export default function MainContainer({setPage}) {
                 )}
                 </div>
             </div>
+            {/* «Три точки» в шапке чата: действия с чатом. */}
+            <Popover
+                open={Boolean(chatMenuAnchor)}
+                anchorEl={chatMenuAnchor}
+                onClose={() => setChatMenuAnchor(null)}
+                anchorOrigin={{vertical: "bottom", horizontal: "right"}}
+                transformOrigin={{vertical: "top", horizontal: "right"}}
+                className="message-menu-popper"
+                PaperProps={{className: "message-menu-paper"}}
+                transitionDuration={140}
+            >
+                <div className="message-menu" role="menu" aria-label="Chat actions" onKeyDown={handleMessageMenuKeyDown}>
+                    {!isSavedChat && (
+                        <button type="button" role="menuitem" className="message-menu-item" onClick={() => {
+                            setChatMenuAnchor(null);
+                            toggleHeadProfileCard();
+                        }}>
+                            <span className="message-menu-icon"><PersonIcon/></span>
+                            <span className="message-menu-label">View profile</span>
+                        </button>
+                    )}
+                    <button type="button" role="menuitem" className="message-menu-item" onClick={() => {
+                        setChatMenuAnchor(null);
+                        openChatSearch();
+                    }}>
+                        <span className="message-menu-icon"><SearchIcon/></span>
+                        <span className="message-menu-label">Search in chat</span>
+                    </button>
+                    <button type="button" role="menuitem" className="message-menu-item" onClick={() => {
+                        setChatMenuAnchor(null);
+                        closeChatView();
+                    }}>
+                        <span className="message-menu-icon"><CloseIcon/></span>
+                        <span className="message-menu-label">Close chat</span>
+                    </button>
+                    {!isSavedChat && !currChatProfile?.is_service_account && currChatProfile?.chat_id != null && (
+                        <>
+                            <div className="message-menu-sep"/>
+                            <button
+                                type="button"
+                                role="menuitem"
+                                className={`message-menu-item${currChatProfile?.is_blocked ? "" : " is-danger"}`}
+                                onClick={async () => {
+                                    setChatMenuAnchor(null);
+                                    try {
+                                        await setPeerBlocked(!currChatProfile?.is_blocked);
+                                    } catch (e) {
+                                        showTopHint(e?.message || "Could not change the block", 3500);
+                                    }
+                                }}
+                            >
+                                <span className="message-menu-icon"><BlockIcon/></span>
+                                <span className="message-menu-label">{currChatProfile?.is_blocked ? "Unblock user" : "Block user"}</span>
+                            </button>
+                        </>
+                    )}
+                </div>
+            </Popover>
+
             {/* Правый клик по сообщению: действия с сообщением. */}
             <Popover
                 open={Boolean(messageMenu)}
