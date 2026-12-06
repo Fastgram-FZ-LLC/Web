@@ -10,13 +10,17 @@ import {getUploadProgress, subscribeUploadProgress} from "../utils/UploadProgres
 // пришедшее событием) — показываем; иначе — размытое превью (thumb), а само
 // фото догружаем, когда пузырь появляется на экране. Нажатие — на весь экран.
 
-const dataSrc = (photo) => (photo?.data ? `data:${photo.mime || "image/jpeg"};base64,${photo.data}` : null);
+// variant "small" — лёгкая версия для сетки в чате (нет её — берём само фото)
+function dataSrc(photo, variant = "full") {
+    if (variant === "small" && photo?.small) return `data:image/jpeg;base64,${photo.small}`;
+    return photo?.data ? `data:${photo.mime || "image/jpeg"};base64,${photo.data}` : null;
+}
 const thumbSrc = (photo) => (photo?.thumb ? `data:image/jpeg;base64,${photo.thumb}` : null);
 
-function usePhotoSrc(photo, chatId, messageId, index, visible) {
-    const direct = dataSrc(photo);
+function usePhotoSrc(photo, chatId, messageId, index, visible, variant = "full") {
+    const direct = dataSrc(photo, variant);
     const canFetch = !direct && Number(messageId) > 0 && chatId != null;
-    const [src, setSrc] = useState(() => direct || (canFetch ? cachedPhotoSrc(chatId, Number(messageId), index) : null));
+    const [src, setSrc] = useState(() => direct || (canFetch ? cachedPhotoSrc(chatId, Number(messageId), index, variant, photo?.hash) : null));
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
     useEffect(() => {
@@ -26,13 +30,13 @@ function usePhotoSrc(photo, chatId, messageId, index, visible) {
         }
         if (!canFetch || !visible || src || failed) return undefined;
         let alive = true;
-        loadPhoto(Number(chatId), Number(messageId), index)
+        loadPhoto(Number(chatId), Number(messageId), index, variant, photo?.hash)
             .then((url) => alive && setSrc(url))
             .catch(() => alive && setFailed(true));
         return () => {
             alive = false;
         };
-    }, [direct, canFetch, visible, src, failed, attempt, chatId, messageId, index]);
+    }, [direct, canFetch, visible, src, failed, attempt, chatId, messageId, index, variant, photo?.hash]);
     // не загрузилось — по нажатию пробуем снова
     const retry = useCallback(() => {
         setFailed(false);
@@ -149,11 +153,11 @@ function PhotoTile({photo, chatId, messageId, index, single, onOpen, uploadId}) 
                 setVisible(true);
                 io.disconnect();
             }
-        }, {rootMargin: "300px 0px"});
+        }, {rootMargin: "700px 0px"});
         io.observe(el);
         return () => io.disconnect();
     }, [visible]);
-    const {src, failed, retry} = usePhotoSrc(photo, chatId, messageId, index, visible);
+    const {src, failed, retry} = usePhotoSrc(photo, chatId, messageId, index, visible, "small");
     const thumb = thumbSrc(photo);
     const w = Number(photo?.width) || 0;
     const h = Number(photo?.height) || 0;
@@ -255,14 +259,16 @@ function PhotoViewer({photos, chatId, messageId, index, onIndex, onClose}) {
 
 // своё состояние у каждого фото (key = индекс): при листании не мелькает прежнее
 function ViewerStage({photo, chatId, messageId, index}) {
-    const {src, failed} = usePhotoSrc(photo, chatId, messageId, index, true);
-    const thumb = thumbSrc(photo);
+    const {src, failed} = usePhotoSrc(photo, chatId, messageId, index, true, "full");
+    // пока грузится полное — уже виденная в чате лёгкая версия, а не пустота
+    const small = !src ? (dataSrc(photo, "small") || cachedPhotoSrc(chatId, Number(messageId), index, "small", photo?.hash)) : null;
+    const thumb = small || thumbSrc(photo);
     return (
         <div className="photo-viewer-stage">
             {src ? (
                 <img className="photo-viewer-img" src={src} alt="" onClick={(e) => e.stopPropagation()} draggable={false}/>
             ) : thumb ? (
-                <img className="photo-viewer-img is-thumb" src={thumb} alt="" onClick={(e) => e.stopPropagation()}/>
+                <img className={`photo-viewer-img ${small ? "is-small" : "is-thumb"}`} src={thumb} alt="" onClick={(e) => e.stopPropagation()}/>
             ) : null}
             {!src && !failed && <span className="msg-photo-spinner is-big" aria-hidden="true"/>}
             {!src && failed && <span className="msg-photo-failed">Photo unavailable</span>}

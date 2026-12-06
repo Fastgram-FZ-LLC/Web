@@ -1,4 +1,5 @@
 import {onWS, sendWS, isSessionReady} from "./Websocket";
+import {getStoredPhoto, storePhoto} from "./PhotoStore";
 
 // ===== Фото в сообщениях =====
 // Отправляем сжатую копию (JPEG, длинная сторона до PHOTO_MAX_SIDE) и крошечное
@@ -12,6 +13,8 @@ const PHOTO_QUALITY = 0.8;
 const THUMB_SIDE = 32;
 const THUMB_QUALITY = 0.5;
 const PREVIEW_SIDE = 240;
+const SMALL_SIDE = 480; // лёгкая версия для сетки в чате (полное — при открытии)
+const SMALL_QUALITY = 0.72;
 
 // То, что уходит на сервер: без нашего превью и служебного размера.
 export function photoForUpload({preview, size, ...photo}) {
@@ -78,6 +81,10 @@ export async function preparePhoto(file) {
         const canvas = drawScaled(source, PHOTO_MAX_SIDE);
         const data = canvasToBase64(canvas, PHOTO_QUALITY);
         const thumb = canvasToBase64(drawScaled(canvas, THUMB_SIDE), THUMB_QUALITY);
+        // для ячеек сетки: в чате фото крошечное, тянуть все мегабайты ни к чему
+        const small = Math.max(canvas.width, canvas.height) > SMALL_SIDE
+            ? canvasToBase64(drawScaled(canvas, SMALL_SIDE), SMALL_QUALITY)
+            : "";
         // превью для полосы над полем ввода (только у нас, на сервер не уходит)
         const preview = drawScaled(canvas, PREVIEW_SIDE).toDataURL("image/jpeg", 0.75);
         return {
@@ -86,6 +93,7 @@ export async function preparePhoto(file) {
             width: canvas.width,
             height: canvas.height,
             thumb,
+            ...(small ? {small} : {}),
             preview,
             size: Math.round((data.length * 3) / 4),
         };
@@ -99,24 +107,34 @@ export function isImageFile(file) {
 }
 
 // ----- догрузка фото с сервера -----
-const MAX_PARALLEL = 3;
+const MAX_PARALLEL = 6;
 const LOAD_RETRY_MS = [1500, 4000, 10000];
-const CACHE_LIMIT = 120;
+const CACHE_LIMIT = 200;
 const cache = new Map(); // ключ → data: URL (последние CACHE_LIMIT)
 const inflight = new Map(); // ключ → Promise
 const queue = [];
 let running = 0;
 
-const mediaKey = (chatId, messageId, index) => `${chatId}:${messageId}:${index}`;
+// variant: "full" — само фото, "small" — лёгкая версия для сетки в чате.
+// Если известен хеш содержимого — ключ по нему: одно и то же фото в разных
+// сообщениях и чатах лежит в кеше один раз и не качается повторно.
+const mediaKey = (chatId, messageId, index, variant = "full") => `${chatId}:${messageId}:${index}:${variant}`;
+const hashKey = (hash, variant = "full") => `h:${hash}:${variant}`;
 
-export function cachedPhotoSrc(chatId, messageId, index) {
-    return cache.get(mediaKey(chatId, messageId, index)) ?? null;
+export function cachedPhotoSrc(chatId, messageId, index, variant = "full", hash = null) {
+    return cache.get(mediaKey(chatId, messageId, index, variant))
+        ?? (hash ? cache.get(hashKey(hash, variant)) : null)
+        ?? null;
 }
 
 // Фото, которое уже есть у нас (только что отправленное), — сразу в кэш.
-export function rememberPhotoSrc(chatId, messageId, index, src) {
-    if (chatId == null || !src) return;
-    remember(mediaKey(chatId, messageId, index), src);
+export function rememberPhotoSrc(chatId, messageId, index, src, variant = "full", hash = null) {
+    if (!src) return;
+    if (chatId != null) remember(mediaKey(chatId, messageId, index, variant), src);
+    if (hash) {
+        remember(hashKey(hash, variant), src);
+        storePhoto(hash, variant, src);
+    }
 }
 
 function remember(key, src) {
@@ -138,7 +156,7 @@ function pump() {
     }
 }
 
-function askMedia(chatId, messageId, index, timeoutMs = 30000) {
+function askMedia(chatId, messageId, index, variant, timeoutMs = 30000) {
     return new Promise((resolve, reject) => {
         let off = () => {};
         const timer = setTimeout(() => {
@@ -147,9 +165,11 @@ function askMedia(chatId, messageId, index, timeoutMs = 30000) {
         }, timeoutMs);
         off = onWS("get_message_media", (payload) => {
             if (payload?.chat_id !== chatId || payload?.message_id !== messageId || payload?.index !== index) return;
+            // старый сервер variant не знает и не отвечает им — тогда это полное фото
+            if ((payload?.variant ?? "full") !== variant) return;
             clearTimeout(timer);
             off();
-            if (payload.is_ok && payload.data) resolve(`data:${payload.mime || "image/jpeg"};base64,${payload.data}`);
+            if (payload.is_ok && payload.data) resolve({src: `data:${payload.mime || "image/jpeg"};base64,${payload.data}`, hash: payload.hash || null});
             else reject(new Error(payload?.error || "Not found"));
         });
         sendWS({
@@ -157,38 +177,55 @@ function askMedia(chatId, messageId, index, timeoutMs = 30000) {
             chat_id: chatId,
             message_id: messageId,
             index,
+            variant,
             token: localStorage.getItem("DC1-DEVICE-TOKEN"),
         });
     });
 }
 
-// Полное фото сообщения (data: URL). Повторные запросы того же фото ждут первый.
-export function loadPhoto(chatId, messageId, index) {
-    const key = mediaKey(chatId, messageId, index);
-    const hit = cache.get(key);
+// Фото сообщения (data: URL): память → кеш устройства по хешу → сервер.
+// Повторные запросы того же фото ждут первый.
+export function loadPhoto(chatId, messageId, index, variant = "full", hash = null) {
+    const key = mediaKey(chatId, messageId, index, variant);
+    const hit = cachedPhotoSrc(chatId, messageId, index, variant, hash);
     if (hit) return Promise.resolve(hit);
     if (inflight.has(key)) return inflight.get(key);
-    const promise = new Promise((resolve, reject) => {
-        queue.push(async () => {
-            // Только что отправленное сервер мог ещё не дописать в базу, а связь —
-            // оборваться посреди ответа: пробуем ещё несколько раз, с паузами
-            let lastError = null;
-            for (let attempt = 0; attempt <= LOAD_RETRY_MS.length; attempt++) {
-                if (attempt > 0) await new Promise((r) => setTimeout(r, LOAD_RETRY_MS[attempt - 1]));
-                if (!isSessionReady()) await waitSession();
-                try {
-                    const src = await askMedia(chatId, messageId, index, attempt === 0 ? 15000 : 30000);
-                    remember(key, src);
-                    resolve(src);
-                    return;
-                } catch (e) {
-                    lastError = e;
-                }
+    const promise = (async () => {
+        if (hash) {
+            const stored = await getStoredPhoto(hash, variant);
+            if (stored) {
+                remember(key, stored);
+                remember(hashKey(hash, variant), stored);
+                return stored;
             }
-            reject(lastError);
+        }
+        return new Promise((resolve, reject) => {
+            queue.push(async () => {
+                // Только что отправленное сервер мог ещё не дописать в базу, а связь —
+                // оборваться посреди ответа: пробуем ещё несколько раз, с паузами
+                let lastError = null;
+                for (let attempt = 0; attempt <= LOAD_RETRY_MS.length; attempt++) {
+                    if (attempt > 0) await new Promise((r) => setTimeout(r, LOAD_RETRY_MS[attempt - 1]));
+                    if (!isSessionReady()) await waitSession();
+                    try {
+                        const got = await askMedia(chatId, messageId, index, variant, attempt === 0 ? 15000 : 30000);
+                        remember(key, got.src);
+                        const h = got.hash || hash;
+                        if (h) {
+                            remember(hashKey(h, variant), got.src);
+                            storePhoto(h, variant, got.src);
+                        }
+                        resolve(got.src);
+                        return;
+                    } catch (e) {
+                        lastError = e;
+                    }
+                }
+                reject(lastError);
+            });
+            pump();
         });
-        pump();
-    }).finally(() => inflight.delete(key));
+    })().finally(() => inflight.delete(key));
     inflight.set(key, promise);
     return promise;
 }
@@ -212,7 +249,7 @@ export function withoutMediaData(messages) {
         const media = m?.contents?.media;
         if (!media || typeof media !== "object") return m;
         const strip = (item) => (item && typeof item === "object" && "data" in item
-            ? (({data, ...rest}) => ({...rest, data_omitted: true}))(item)
+            ? (({data, small, ...rest}) => ({...rest, data_omitted: true}))(item)
             : item);
         const next = {...media};
         if (next.photo) next.photo = strip(next.photo);

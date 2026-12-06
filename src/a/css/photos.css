@@ -424,6 +424,10 @@
     user-select: none;
 }
 
+.photo-viewer-img.is-small {
+    width: min(80vw, 600px);
+}
+
 .photo-viewer-img.is-thumb {
     width: min(80vw, 600px);
     filter: blur(14px);

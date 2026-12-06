@@ -1318,7 +1318,8 @@ export default function MainContainer({setPage}) {
             const local = mine?.contents?.media?.photos;
             if (local?.length && Number(msg?.id) > 0) {
                 local.forEach((ph, i) => {
-                    if (ph?.data) rememberPhotoSrc(msg?.chat?.id, Number(msg.id), i, `data:${ph.mime || "image/jpeg"};base64,${ph.data}`);
+                    if (ph?.data) rememberPhotoSrc(msg?.chat?.id, Number(msg.id), i, `data:${ph.mime || "image/jpeg"};base64,${ph.data}`, "full", ph.hash);
+                    if (ph?.small) rememberPhotoSrc(msg?.chat?.id, Number(msg.id), i, `data:image/jpeg;base64,${ph.small}`, "small", ph.hash);
                 });
             }
             liveAt.set(idKey(msg), ++liveSeq);
