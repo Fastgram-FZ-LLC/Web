@@ -50,7 +50,7 @@ import ScrollDownIcon from '@mui/icons-material/KeyboardArrowDownRounded';
 import ArrowUpIcon from '@mui/icons-material/KeyboardArrowUpRounded';
 import ChatBubbleIcon from '@mui/icons-material/ChatBubbleOutlineRounded';
 import {sendWS, subscribeWS, onWS, isSessionReady, probeConnection, isUploading} from "../utils/Websocket";
-import {setUploadProgress, hasUploadProgress, isRevealed} from "../utils/UploadProgress";
+import {setUploadProgress, hasUploadProgress, isRevealed, markInstantUpload} from "../utils/UploadProgress";
 import {playSendSound, playReceiveSound} from "../utils/Sounds";
 import {takeChatCache, writeChatCache} from "../utils/ChatCache";
 import {dropHistoryChat, loadHistory, saveHistoryChat, setHistorySyncedAt} from "../utils/HistoryCache";
@@ -112,6 +112,14 @@ async function sendPendingMessage(p) {
     const media = p.contents.media
         ? await dedupePhotos(p.contents.media, sendFullPhotos.has(p.client_message_id))
         : null;
+    // всё это уже есть на сервере — ничего не грузим, показываем быструю волну
+    if (media && !isResend) {
+        const items = Array.isArray(media.photos) ? media.photos : [];
+        if (items.length && items.every((ph) => ph && !ph.data)) {
+            markInstantUpload(p.client_message_id);
+            setUploadProgress(p.client_message_id, 0.9);
+        }
+    }
     sendWS({
         type: "send-message",
         message: {

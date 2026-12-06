@@ -4,7 +4,7 @@ import CloseIcon from "@mui/icons-material/CloseRounded";
 import PrevIcon from "@mui/icons-material/ChevronLeftRounded";
 import NextIcon from "@mui/icons-material/ChevronRightRounded";
 import {cachedPhotoSrc, loadPhoto} from "../utils/Photos";
-import {getUploadProgress, subscribeUploadProgress, markRevealed} from "../utils/UploadProgress";
+import {getUploadProgress, subscribeUploadProgress, markRevealed, isInstantUpload} from "../utils/UploadProgress";
 
 // Фото в пузыре сообщения. Содержимое есть сразу (только что отправленное или
 // пришедшее событием) — показываем; иначе — размытое превью (thumb), а само
@@ -51,6 +51,7 @@ function usePhotoSrc(photo, chatId, messageId, index, visible, variant = "full")
 // быстрее REVEAL_MIN_MS на всё фото и плавно догоняет настоящий процент —
 // даже мгновенная отправка видна как неторопливое проявление.
 const REVEAL_MIN_MS = 2600;
+const REVEAL_INSTANT_MS = 700; // фото уже на сервере — грузить нечего
 const WAVE_STEPS = 40;
 const WAVE_A1 = 3.2; // % ширины — основная волна
 const WAVE_A2 = 1.3; // мелкая рябь поверх
@@ -114,7 +115,7 @@ function UploadReveal({src, uploadId}) {
             const gap = target - shown;
             if (gap > 0) {
                 // к цели — плавно (у самой цели медленнее), но не быстрее REVEAL_MIN_MS
-                const speed = (dt / REVEAL_MIN_MS) * (0.35 + 0.65 * Math.min(1, gap * 5));
+                const speed = (dt / (isInstantUpload(uploadId) ? REVEAL_INSTANT_MS : REVEAL_MIN_MS)) * (0.35 + 0.65 * Math.min(1, gap * 5));
                 shown = Math.min(target, shown + speed);
             }
             draw(now);

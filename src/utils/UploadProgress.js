@@ -12,6 +12,17 @@ export function setUploadProgress(id, value) {
     listeners.get(id)?.forEach((fn) => fn(v));
 }
 
+// Фото уже было на сервере — грузить нечего, волна пробегает быстро.
+const instant = new Set();
+
+export function markInstantUpload(id) {
+    if (id != null) instant.add(id);
+}
+
+export function isInstantUpload(id) {
+    return instant.has(id);
+}
+
 export function hasUploadProgress(id) {
     return values.has(id);
 }

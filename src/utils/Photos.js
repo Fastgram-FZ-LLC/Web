@@ -179,7 +179,7 @@ export async function dedupePhotos(media, forceFull = false) {
 }
 
 // ----- догрузка фото с сервера -----
-const MAX_PARALLEL = 6;
+const MAX_PARALLEL = 12;
 const LOAD_RETRY_MS = [1500, 4000, 10000];
 const CACHE_LIMIT = 200;
 const cache = new Map(); // ключ → data: URL (последние CACHE_LIMIT)
@@ -226,7 +226,8 @@ function jobDone() {
 
 function pump() {
     while (running < MAX_PARALLEL && queue.length) {
-        const job = queue.shift();
+        // последним запрошенным — первое место: при открытии чата снизу — свежие фото
+        const job = queue.pop();
         running += 1;
         job().finally(jobDone);
     }
