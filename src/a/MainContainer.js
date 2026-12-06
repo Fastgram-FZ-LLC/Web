@@ -67,7 +67,7 @@ const SENT_SYNC_MS = 1500;
 // Сервер не подтвердил отправку — через столько отправляем снова (повтор
 // сервер узнаёт по client_message_id и не сохраняет второй раз), потом реже.
 const SEND_RETRY_MS = [2500, 5000, 9000, 15000];
-const MEDIA_RETRY_MS = [30000, 60000, 120000];
+const MEDIA_RETRY_MS = [60000, 90000, 120000];
 
 // Отправить сообщение на сервер. Токен берём в момент отправки: при
 // переподключении он меняется. client_message_id тот же — повторную отправку
@@ -83,6 +83,21 @@ const sendStartedAt = new Map();
 // client_message_id сообщений, отправленных с этого устройства (в этой вкладке):
 // свои с других устройств отличаем по их отсутствию здесь
 const sentHere = new Set();
+
+// Время последнего сообщения для списка чатов: сегодня — часы:минуты, вчера —
+// «Yesterday», на этой неделе — день недели, раньше — дата.
+function chatListTime(message) {
+    const ts = Number(message?.info?.sent_at ?? message?.info?.send_timestamp ?? 0);
+    if (!ts) return "";
+    const d = new Date(ts * 1000);
+    const now = new Date();
+    const startOfDay = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const days = Math.round((startOfDay(now) - startOfDay(d)) / 86400000);
+    if (days <= 0) return d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+    if (days === 1) return "Yesterday";
+    if (days < 7) return d.toLocaleDateString([], {weekday: "short"});
+    return d.toLocaleDateString([], {day: "2-digit", month: "2-digit", year: "2-digit"});
+}
 
 // клиенты, которым сервер ответил «Photo missing»: их фото шлём целиком
 const sendFullPhotos = new Set();
@@ -3261,6 +3276,9 @@ export default function MainContainer({setPage}) {
                                                                  value: chat
                                                              });
                                                          }}>
+                                                    {getLastMessage(chat.chat_id) && (
+                                                        <span className="chat-item-time">{chatListTime(getLastMessage(chat.chat_id))}</span>
+                                                    )}
                                                     <div className="chat-item-row" title={chat.name} style={{
                                                         display: "flex",
                                                         alignItems: "center",

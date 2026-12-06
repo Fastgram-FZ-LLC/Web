@@ -1,5 +1,5 @@
 import {onWS, sendWS, isSessionReady} from "./Websocket";
-import {getStoredPhoto, storePhoto} from "./PhotoStore";
+import {getStoredPhoto, storePhoto, getPhotoAlias, setPhotoAlias} from "./PhotoStore";
 
 // ===== Фото в сообщениях =====
 // Отправляем сжатую копию (JPEG, длинная сторона до PHOTO_MAX_SIDE) и крошечное
@@ -185,6 +185,7 @@ let running = 0;
 // Если известен хеш содержимого — ключ по нему: одно и то же фото в разных
 // сообщениях и чатах лежит в кеше один раз и не качается повторно.
 const mediaKey = (chatId, messageId, index, variant = "full") => `${chatId}:${messageId}:${index}:${variant}`;
+const baseKey = (chatId, messageId, index) => `${chatId}:${messageId}:${index}`;
 const hashKey = (hash, variant = "full") => `h:${hash}:${variant}`;
 
 export function cachedPhotoSrc(chatId, messageId, index, variant = "full", hash = null) {
@@ -258,6 +259,8 @@ export function loadPhoto(chatId, messageId, index, variant = "full", hash = nul
     if (hit) return Promise.resolve(hit);
     if (inflight.has(key)) return inflight.get(key);
     const promise = (async () => {
+        // у старых сообщений хеша в переписке нет — вспоминаем, какой он был
+        if (!hash) hash = await getPhotoAlias(baseKey(chatId, messageId, index));
         if (hash) {
             const stored = await getStoredPhoto(hash, variant);
             if (stored) {
@@ -280,6 +283,7 @@ export function loadPhoto(chatId, messageId, index, variant = "full", hash = nul
                         const h = got.hash || hash;
                         if (h) {
                             markPhotoOnServer(h);
+                            setPhotoAlias(baseKey(chatId, messageId, index), h);
                             remember(hashKey(h, variant), got.src);
                             storePhoto(h, variant, got.src);
                         }

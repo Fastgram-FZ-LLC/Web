@@ -89,3 +89,20 @@ export async function storePhoto(hash, variant, src) {
         // место кончилось или хранилище недоступно — кеш не критичен
     }
 }
+
+// У старых сообщений хеша в переписке нет: запоминаем, какому хешу соответствует
+// фото сообщения (чат:сообщение:номер), чтобы после перезагрузки брать его с
+// устройства, а не с сервера.
+export async function getPhotoAlias(idKey) {
+    try {
+        const record = await dbmgr(DB, STORE, "get", {key: `fg-photo-alias:${idKey}`});
+        return typeof record === "string" ? record : null;
+    } catch {
+        return null;
+    }
+}
+
+export function setPhotoAlias(idKey, hash) {
+    if (!idKey || !hash) return;
+    dbmgr(DB, STORE, "set", {key: `fg-photo-alias:${idKey}`, value: hash}).catch(() => {});
+}

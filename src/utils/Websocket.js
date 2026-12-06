@@ -95,7 +95,7 @@ export function probeConnection() {
 
 // Ещё отдаём серверу отправленное (большое фото на медленной сети).
 export function isUploading() {
-    return Boolean(socket && socket.bufferedAmount > 0) || uploadGraceMs() > 0
+    return activeChunkUploads > 0 || Boolean(socket && socket.bufferedAmount > 0) || uploadGraceMs() > 0
 }
 
 function startHeartbeat(ws) {
@@ -184,6 +184,7 @@ async function encryptFrames(data, k) {
         const part = json.slice(i * CHUNK_CHARS, (i + 1) * CHUNK_CHARS)
         frames.push(await encrypt(JSON.stringify({type: "chunk", id, i, n, data: part}), k))
     }
+    frames.chunkId = id
     return frames
 }
 
@@ -232,6 +233,99 @@ function sendFrames(ws, frames, onProgress) {
     }, 80)
 }
 
+
+// ----- Большой запрос по кускам, с подтверждением каждого -----
+// Сервер отвечает chunk_ack на каждый принятый кусок. Так прогресс — это
+// настоящее «дошло до сервера», а не «ушло из браузера», а потерявшийся кусок
+// досылается через CHUNK_RESEND_MS, не дожидаясь повтора всего сообщения.
+// Старый сервер подтверждений не шлёт — тогда после CHUNK_LEGACY_MS без единого
+// ack отдаём всё разом, как раньше.
+const CHUNK_WINDOW = 6 // сколько кусков в пути одновременно
+const CHUNK_RESEND_MS = 3500
+const CHUNK_MAX_RESENDS = 6
+const CHUNK_LEGACY_MS = 6000
+const chunkAcks = new Map() // "id:i" → () => void
+let activeChunkUploads = 0
+
+function onChunkAck(ack) {
+    const resolve = chunkAcks.get(`${ack?.id}:${ack?.i}`)
+    if (resolve) resolve()
+}
+
+async function uploadChunks(ws, frames, onProgress) {
+    const id = frames.chunkId
+    const n = frames.length
+    const acked = new Set()
+    const wake = []
+    const notify = () => { while (wake.length) wake.shift()() }
+    const waitChange = () => new Promise((r) => wake.push(r))
+    let legacy = false
+    let failed = false
+    const timers = []
+    activeChunkUploads += 1
+    recentUpload = {at: 0, bytes: 0} // ждём подтверждений, а не гадаем по скорости сети
+    const alive = () => socket === ws && ws.readyState === WebSocket.OPEN
+    const report = () => onProgress && onProgress(acked.size / n)
+    try {
+        const sendOne = (i, attempt) => {
+            if (!alive()) return
+            ws.send(frames[i])
+            const timer = setTimeout(() => {
+                if (acked.has(i) || !alive() || legacy) return
+                if (attempt >= CHUNK_MAX_RESENDS) { failed = true; notify(); return }
+                sendOne(i, attempt + 1)
+            }, CHUNK_RESEND_MS * (1 + attempt * 0.5))
+            timers.push(timer)
+            chunkAcks.set(`${id}:${i}`, () => {
+                clearTimeout(timer)
+                chunkAcks.delete(`${id}:${i}`)
+                acked.add(i)
+                report()
+                notify()
+            })
+        }
+        const legacyTimer = setTimeout(() => {
+            if (acked.size === 0) { legacy = true; notify() }
+        }, CHUNK_LEGACY_MS)
+        let next = 0
+        while (alive() && acked.size < n && !legacy && !failed) {
+            // окно: кусков в пути (отправлено, но не подтверждено) не больше CHUNK_WINDOW
+            while (next < n && next - acked.size < CHUNK_WINDOW) { sendOne(next, 0); next += 1 }
+            await waitChange()
+        }
+        clearTimeout(legacyTimer)
+        if (legacy && alive()) {
+            // сервер без подтверждений: всё, что ещё не отправлено, — разом
+            for (let i = next; i < n; i += 1) ws.send(frames[i])
+            frames.forEach((_, i) => chunkAcks.delete(`${id}:${i}`))
+            if (onProgress) {
+                const timer = setInterval(() => {
+                    if (!alive()) { clearInterval(timer); return }
+                    const left = ws.bufferedAmount
+                    onProgress(left === 0 ? 1 : Math.max(0, 1 - left / (n * CHUNK_CHARS)))
+                    if (left === 0) clearInterval(timer)
+                }, 80)
+            }
+        } else if (acked.size === n) {
+            report()
+        }
+    } finally {
+        activeChunkUploads -= 1
+        timers.forEach(clearTimeout)
+        frames.forEach((_, i) => chunkAcks.delete(`${id}:${i}`))
+    }
+}
+
+// Зашифрованное и нарезанное — в сокет: большое по кускам с подтверждениями,
+// маленькое одним кадром.
+function transmit(ws, frames, onProgress) {
+    if (frames.chunkId && frames.length > 1) {
+        uploadChunks(ws, frames, onProgress).catch((e) => console.error("chunk upload failed", e))
+        return
+    }
+    sendFrames(ws, frames, onProgress)
+}
+
 async function flushSendQueue() {
     if (!socket || !isConnected || key === null) return
 
@@ -246,7 +340,7 @@ async function flushSendQueue() {
             const ws = socket
             const frames = await encryptFrames(msg, key)
             if (socket !== ws || ws.readyState !== WebSocket.OPEN) break
-            sendFrames(ws, frames, progressFor.get(msg))
+            transmit(ws, frames, progressFor.get(msg))
             sendQueue.shift()
         } catch (e) {
             // соединение оборвалось — оставляем сообщение в очереди,
@@ -345,6 +439,11 @@ async function handleMessage(ws, event) {
         const parsed = JSON.parse(msg);
         // ответ на проверку связи — только для нас
         if (parsed?.type === PING_TYPE && parsed?.message === PING_MESSAGE) return;
+        // сервер принял кусок большого запроса
+        if (parsed?.type === "chunk_ack") {
+            onChunkAck(parsed)
+            return
+        }
         pushMessage(parsed);
     } catch (e) {
         console.error("Ошибка при расшифровке/парсинге сообщения:", e, data);
@@ -438,7 +537,7 @@ export async function sendWS(data, {onProgress} = {}) {
             sendQueue.push(data)
             return
         }
-        sendFrames(ws, frames, onProgress)
+        transmit(ws, frames, onProgress)
     } catch (e) {
         console.error("WebSocket send failed, queued for retry:", e)
         sendQueue.push(data)

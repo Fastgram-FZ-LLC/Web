@@ -2630,3 +2630,41 @@ padding-top: -50%;
         --fg-composer-gap: 8px;
     }
 }
+
+
+/* Время последнего сообщения — в правом верхнем углу пункта списка чатов */
+.chat-item-time {
+    position: absolute;
+    top: 9px;
+    right: 14px;
+    z-index: 1;
+    font-size: 0.72rem;
+    line-height: 1;
+    color: rgba(255, 255, 255, 0.55);
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+}
+
+.search-result-item .chat-item-text h2 {
+    padding-right: 52px;
+    box-sizing: border-box;
+}
+
+#LeftSideBar.is-compact .chat-item-time {
+    display: none;
+}
+
+/* Список чатов: яркая кромка у курсора (маска с вычитанием) на стекле с blur
+   промигивала полосами при движении мыши — оставляем только мягкое пятно
+   и подсветку рамки при наведении. */
+.search-result-item::after {
+    display: none;
+}
+
+.search-result-item::before {
+    transition: none;
+}
+
+.search-result-item {
+    transition: border-color 0.15s ease;
+}
