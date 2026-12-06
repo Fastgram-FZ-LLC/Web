@@ -4,7 +4,7 @@ import CloseIcon from "@mui/icons-material/CloseRounded";
 import PrevIcon from "@mui/icons-material/ChevronLeftRounded";
 import NextIcon from "@mui/icons-material/ChevronRightRounded";
 import {cachedPhotoSrc, loadPhoto} from "../utils/Photos";
-import {getUploadProgress, subscribeUploadProgress} from "../utils/UploadProgress";
+import {getUploadProgress, subscribeUploadProgress, markRevealed} from "../utils/UploadProgress";
 
 // Фото в пузыре сообщения. Содержимое есть сразу (только что отправленное или
 // пришедшее событием) — показываем; иначе — размытое превью (thumb), а само
@@ -97,6 +97,7 @@ function UploadReveal({src, uploadId}) {
             label.classList.toggle("is-done", done);
             edgeRef.current?.parentNode?.classList.toggle("is-done", done);
             if (done) {
+                markRevealed(uploadId);
                 img.style.clipPath = "none";
                 return;
             }

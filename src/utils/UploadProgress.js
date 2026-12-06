@@ -12,6 +12,21 @@ export function setUploadProgress(id, value) {
     listeners.get(id)?.forEach((fn) => fn(v));
 }
 
+export function hasUploadProgress(id) {
+    return values.has(id);
+}
+
+// Волна уже показана до конца — второй раз (прокрутка, перерисовка) её не играем.
+const revealed = new Set();
+
+export function markRevealed(id) {
+    if (id != null) revealed.add(id);
+}
+
+export function isRevealed(id) {
+    return revealed.has(id);
+}
+
 export function getUploadProgress(id) {
     return values.get(id) ?? 0;
 }

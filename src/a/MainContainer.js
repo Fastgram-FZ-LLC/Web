@@ -50,7 +50,7 @@ import ScrollDownIcon from '@mui/icons-material/KeyboardArrowDownRounded';
 import ArrowUpIcon from '@mui/icons-material/KeyboardArrowUpRounded';
 import ChatBubbleIcon from '@mui/icons-material/ChatBubbleOutlineRounded';
 import {sendWS, subscribeWS, onWS, isSessionReady, probeConnection, isUploading} from "../utils/Websocket";
-import {setUploadProgress} from "../utils/UploadProgress";
+import {setUploadProgress, hasUploadProgress, isRevealed} from "../utils/UploadProgress";
 import {playSendSound, playReceiveSound} from "../utils/Sounds";
 import {takeChatCache, writeChatCache} from "../utils/ChatCache";
 import {dropHistoryChat, loadHistory, saveHistoryChat, setHistorySyncedAt} from "../utils/HistoryCache";
@@ -3544,7 +3544,7 @@ export default function MainContainer({setPage}) {
                                                     )}
 
                                                     {photos.length > 0 && (
-                                                        <MessagePhotos photos={photos} chatId={item?.chat?.id} messageId={item?.id} uploadId={item.pending && !item.failed ? item.client_message_id : null}/>
+                                                        <MessagePhotos photos={photos} chatId={item?.chat?.id} messageId={item?.id} uploadId={!item.failed && item.client_message_id && ((item.pending) || (hasUploadProgress(item.client_message_id) && !isRevealed(item.client_message_id))) ? item.client_message_id : null}/>
                                                     )}
                                                     <EmojiText text={item?.contents?.text ?? ""}/>
                                                     {/* Невидимая копия времени в конце текста: держит для него место.
@@ -3588,17 +3588,20 @@ export default function MainContainer({setPage}) {
                                                         </span>
                                                         <span
                                                             id="AvatarWrapper"
-                                                            role="button"
-                                                            tabIndex={0}
-                                                            title="Open profile"
-                                                            aria-label="Open profile"
-                                                            onClick={() => openAuthorProfileCard(messageAuthor === "MessageFromMe")}
-                                                            onKeyDown={(e) => {
-                                                                if (e.key === "Enter" || e.key === " ") {
-                                                                    e.preventDefault();
-                                                                    openAuthorProfileCard(messageAuthor === "MessageFromMe");
-                                                                }
-                                                            }}
+                                                            className={messageAuthor === "MessageFromMe" ? "is-own" : undefined}
+                                                            {...(messageAuthor === "MessageFromMe" ? {} : {
+                                                                role: "button",
+                                                                tabIndex: 0,
+                                                                title: "Open profile",
+                                                                "aria-label": "Open profile",
+                                                                onClick: () => openAuthorProfileCard(false),
+                                                                onKeyDown: (e) => {
+                                                                    if (e.key === "Enter" || e.key === " ") {
+                                                                        e.preventDefault();
+                                                                        openAuthorProfileCard(false);
+                                                                    }
+                                                                },
+                                                            })}
                                                         >
                                                             <img
                                                                 id="Avatar"

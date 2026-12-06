@@ -1607,6 +1607,12 @@ body.is-resizing-sidebar * {
     outline: none;
 }
 
+/* своя аватарка у своих сообщений — просто картинка, не кнопка */
+#AvatarWrapper.is-own {
+    pointer-events: none;
+    cursor: default;
+}
+
 /* ник — отдельной строкой над текстом; кликается только сам ник */
 .message-author-link {
     display: block;
@@ -2632,10 +2638,10 @@ padding-top: -50%;
 }
 
 
-/* Время последнего сообщения — в правом верхнем углу пункта списка чатов */
+/* Время последнего сообщения — в правом нижнем углу пункта списка чатов */
 .chat-item-time {
     position: absolute;
-    top: 9px;
+    bottom: 9px;
     right: 14px;
     z-index: 1;
     font-size: 0.72rem;
@@ -2645,7 +2651,8 @@ padding-top: -50%;
     pointer-events: none;
 }
 
-.search-result-item .chat-item-text h2 {
+/* строка с последним сообщением не заезжает под время */
+.search-result-item .chat-item-text p {
     padding-right: 52px;
     box-sizing: border-box;
 }
