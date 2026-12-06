@@ -191,6 +191,8 @@ const hashKey = (hash, variant = "full") => `h:${hash}:${variant}`;
 export function cachedPhotoSrc(chatId, messageId, index, variant = "full", hash = null) {
     return cache.get(mediaKey(chatId, messageId, index, variant))
         ?? (hash ? cache.get(hashKey(hash, variant)) : null)
+        // для плитки сойдёт и полное фото, если оно уже у нас (из любого чата)
+        ?? (hash && variant === "small" ? cache.get(hashKey(hash, "full")) : null)
         ?? null;
 }
 
@@ -258,11 +260,15 @@ export function loadPhoto(chatId, messageId, index, variant = "full", hash = nul
     const hit = cachedPhotoSrc(chatId, messageId, index, variant, hash);
     if (hit) return Promise.resolve(hit);
     if (inflight.has(key)) return inflight.get(key);
+    // то же фото (по хешу) уже грузится для другого сообщения — ждём его, а не качаем второй раз
+    const hk = hash ? hashKey(hash, variant) : null;
+    if (hk && inflight.has(hk)) return inflight.get(hk);
     const promise = (async () => {
         // у старых сообщений хеша в переписке нет — вспоминаем, какой он был
         if (!hash) hash = await getPhotoAlias(baseKey(chatId, messageId, index));
         if (hash) {
-            const stored = await getStoredPhoto(hash, variant);
+            const stored = (await getStoredPhoto(hash, variant))
+                || (variant === "small" ? await getStoredPhoto(hash, "full") : null);
             if (stored) {
                 remember(key, stored);
                 remember(hashKey(hash, variant), stored);
@@ -297,8 +303,12 @@ export function loadPhoto(chatId, messageId, index, variant = "full", hash = nul
             });
             pump();
         });
-    })().finally(() => inflight.delete(key));
+    })().finally(() => {
+        inflight.delete(key);
+        if (hk) inflight.delete(hk);
+    });
     inflight.set(key, promise);
+    if (hk) inflight.set(hk, promise);
     return promise;
 }
 

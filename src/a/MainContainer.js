@@ -51,6 +51,7 @@ import ArrowUpIcon from '@mui/icons-material/KeyboardArrowUpRounded';
 import ChatBubbleIcon from '@mui/icons-material/ChatBubbleOutlineRounded';
 import {sendWS, subscribeWS, onWS, isSessionReady, probeConnection, isUploading} from "../utils/Websocket";
 import {setUploadProgress} from "../utils/UploadProgress";
+import {playSendSound, playReceiveSound} from "../utils/Sounds";
 import {takeChatCache, writeChatCache} from "../utils/ChatCache";
 import {dropHistoryChat, loadHistory, saveHistoryChat, setHistorySyncedAt} from "../utils/HistoryCache";
 import {avatarSrc} from "../utils/Avatars";
@@ -1187,6 +1188,7 @@ export default function MainContainer({setPage}) {
             pendingRef.current = [...pendingRef.current, pending];
             if (!sendOrQueue(pending, findPending)) pending.throttled = true;
             setPendingMessages((prev) => [...prev, pending]);
+            playSendSound();
             scrollChatToEnd();
             return true;
         }
@@ -1604,6 +1606,7 @@ export default function MainContainer({setPage}) {
             if (type === "receive_message") setPeerTyping(msg['chat']?.['id'], false);
             addLive(msg);
             if (seenBefore) return;
+            if (type === "receive_message") playReceiveSound();
             const isOpenChat = msg['chat']?.['id'] === currentChatIdRef.current;
             if (type === "receive_message" && !isOpenChat) unreadChats.push(msg['chat']?.['id']);
             if (!isOpenChat) return;

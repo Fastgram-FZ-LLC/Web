@@ -1,0 +1,84 @@
+// Звуки отправки и получения сообщений. Файлов нет: тон синтезируется на лету
+// (Web Audio), поэтому ничего не грузится и звук не зависит от сети.
+// Выключить: localStorage["fg:sounds"] = "0".
+
+const SOUNDS_KEY = "fg:sounds";
+const MASTER_GAIN = 0.22;
+let ctx = null;
+let master = null;
+const lastPlayed = {};
+
+function audioContext() {
+    if (ctx) return ctx;
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return null;
+    ctx = new Ctor();
+    master = ctx.createGain();
+    master.gain.value = MASTER_GAIN;
+    // мягкий ограничитель, чтобы наложение двух звуков не трещало
+    const limiter = ctx.createDynamicsCompressor();
+    master.connect(limiter);
+    limiter.connect(ctx.destination);
+    return ctx;
+}
+
+// Браузер разрешает звук только после действия пользователя
+function unlock() {
+    const c = audioContext();
+    if (c && c.state === "suspended") c.resume().catch(() => {});
+}
+if (typeof window !== "undefined") {
+    ["pointerdown", "keydown", "touchstart"].forEach((name) => window.addEventListener(name, unlock, {passive: true}));
+}
+
+function enabled() {
+    try {
+        return localStorage.getItem(SOUNDS_KEY) !== "0";
+    } catch (e) {
+        return true;
+    }
+}
+
+// Один тон: частота плавно меняется from → to, огибающая — быстрая атака и мягкий спад.
+function tone(c, {at, from, to = from, dur, peak = 0.9, type = "sine"}) {
+    const osc = c.createOscillator();
+    const gain = c.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, at);
+    if (to !== from) osc.frequency.exponentialRampToValueAtTime(to, at + dur * 0.8);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(peak, at + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    osc.connect(gain);
+    gain.connect(master);
+    osc.start(at);
+    osc.stop(at + dur + 0.03);
+}
+
+function play(name, build) {
+    if (!enabled()) return;
+    const now = Date.now();
+    if (now - (lastPlayed[name] || 0) < 90) return; // пачка сообщений — не очередь из звуков
+    lastPlayed[name] = now;
+    const c = audioContext();
+    if (!c || c.state === "suspended") return; // ещё не было ни одного нажатия на странице
+    build(c, c.currentTime + 0.01);
+}
+
+// Отправка: короткий «пузырь» — тон быстро взлетает вверх
+export function playSendSound() {
+    play("send", (c, t) => {
+        tone(c, {at: t, from: 380, to: 760, dur: 0.11, peak: 0.8});
+        tone(c, {at: t, from: 760, to: 1520, dur: 0.09, peak: 0.12});
+    });
+}
+
+// Получение: два мягких колокольчика, второй выше
+export function playReceiveSound() {
+    play("receive", (c, t) => {
+        tone(c, {at: t, from: 880, dur: 0.32, peak: 0.7});
+        tone(c, {at: t, from: 1760, dur: 0.18, peak: 0.1});
+        tone(c, {at: t + 0.1, from: 1318.5, dur: 0.42, peak: 0.7});
+        tone(c, {at: t + 0.1, from: 2637, dur: 0.22, peak: 0.1});
+    });
+}

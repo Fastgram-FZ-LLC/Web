@@ -56,18 +56,19 @@ const WAVE_A1 = 3.2; // % ширины — основная волна
 const WAVE_A2 = 1.3; // мелкая рябь поверх
 
 function waveEdge(shown, t) {
-    // у самого начала и конца волна стихает: не торчит за край и не оставляет уголков
+    // Волна поднимается снизу вверх: граница — линия, по которой идёт рябь.
+    // У самого начала и конца она стихает: не торчит за край и не оставляет уголков.
     const calm = Math.max(0, Math.min(1, shown * 6, (1 - shown) * 6));
     const reach = WAVE_A1 + WAVE_A2;
-    const base = shown * (100 + 2 * reach) - reach;
+    const base = shown * (100 + 2 * reach) - reach; // сколько % высоты уже открыто
     const pts = [];
     for (let i = 0; i <= WAVE_STEPS; i++) {
-        const y = i / WAVE_STEPS;
-        const x = base + calm * (
-            WAVE_A1 * Math.sin(Math.PI * 2 * (1.1 * y) + t * 1.4)
-            + WAVE_A2 * Math.sin(Math.PI * 2 * (2.6 * y) - t * 2.1)
+        const x = i / WAVE_STEPS;
+        const rise = base + calm * (
+            WAVE_A1 * Math.sin(Math.PI * 2 * (1.1 * x) + t * 1.4)
+            + WAVE_A2 * Math.sin(Math.PI * 2 * (2.6 * x) - t * 2.1)
         );
-        pts.push([x, y * 100]);
+        pts.push([x * 100, 100 - rise]);
     }
     return pts;
 }
@@ -100,7 +101,7 @@ function UploadReveal({src, uploadId}) {
                 return;
             }
             const pts = waveEdge(shown, (now - started) / 1000);
-            img.style.clipPath = `polygon(0% 0%, ${pts.map(([x, y]) => `${x.toFixed(2)}% ${y.toFixed(2)}%`).join(", ")}, 0% 100%)`;
+            img.style.clipPath = `polygon(0% 100%, ${pts.map(([x, y]) => `${x.toFixed(2)}% ${y.toFixed(2)}%`).join(", ")}, 100% 100%)`;
             const d = `M ${pts.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join(" L ")}`;
             edgeRef.current?.setAttribute("d", d);
             glowRef.current?.setAttribute("d", d);
