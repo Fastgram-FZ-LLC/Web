@@ -39,6 +39,9 @@ import {useNavigate} from "react-router-dom";
 import dbmgr from "../utils/IDB";
 import ChatMenuIcon from '@mui/icons-material/MoreVert';
 import CallIcon from '@mui/icons-material/CallOutlined';
+import VideoCallIcon from '@mui/icons-material/VideocamOutlined';
+import CallOverlay from "./CallOverlay";
+import {startCall, handleCallSignal, initCalls} from "../utils/Calls";
 import ArrowBackIcon from '@mui/icons-material/ArrowBackRounded';
 import CloseChatIcon from '@mui/icons-material/CloseRounded';
 import NotificationIcon from '@mui/icons-material/NotificationsNone';
@@ -103,10 +106,40 @@ function chatListTime(message) {
     return d.toLocaleDateString([], {day: "2-digit", month: "2-digit", year: "2-digit"});
 }
 
-// Уведомления чата выключены: насовсем (muted_until = 0) или пока не вышел срок.
+// Уведомления чата: сервер хранит is_muted/muted_until (0 — насовсем). Своя копия
+// на устройстве — запасная: если сервер ещё не знает о таком (старая версия) или
+// ответ не дошёл, настройка не должна пропадать.
+const LOCAL_MUTES_KEY = "fg:chat-mutes";
+
+function readLocalMutes() {
+    try {
+        return JSON.parse(localStorage.getItem(LOCAL_MUTES_KEY) || "{}") || {};
+    } catch (e) {
+        return {};
+    }
+}
+
+function writeLocalMute(chatId, mutedUntil) { // mutedUntil: секунды; 0 — насовсем; null — убрать
+    const all = readLocalMutes();
+    if (mutedUntil == null) delete all[chatId];
+    else all[chatId] = mutedUntil;
+    try {
+        localStorage.setItem(LOCAL_MUTES_KEY, JSON.stringify(all));
+    } catch (e) { /* хранилище недоступно — не страшно */ }
+}
+
+function mutedUntilOf(chat) {
+    if (chat == null) return null;
+    // сервер знает про отключение (поле есть) — верим ему
+    if ("muted_until" in chat) return chat.is_muted ? (Number(chat.muted_until) || 0) : null;
+    const local = readLocalMutes()[chat.chat_id];
+    if (local != null) return local;
+    return chat.is_muted ? 0 : null;
+}
+
 function isChatMuted(chat) {
-    if (!chat?.is_muted) return false;
-    const until = Number(chat.muted_until) || 0;
+    const until = mutedUntilOf(chat);
+    if (until == null) return false;
     return until === 0 || until * 1000 > Date.now();
 }
 
@@ -120,7 +153,7 @@ const MUTE_OPTIONS = [
 ];
 
 function muteStatusText(chat) {
-    const until = Number(chat?.muted_until) || 0;
+    const until = Number(mutedUntilOf(chat)) || 0;
     if (!until) return "Notifications are off";
     const d = new Date(until * 1000);
     const sameDay = d.toDateString() === new Date().toDateString();
@@ -570,6 +603,7 @@ export default function MainContainer({setPage}) {
     // Контекстное меню сообщения (правый клик): где открыть и о каком сообщении.
     const [messageMenu, setMessageMenu] = useState(null);
     const [chatMenuAnchor, setChatMenuAnchor] = useState(null); // кнопка «три точки» в шапке чата
+    useEffect(() => initCalls(), []);
     const [muteMenuAnchor, setMuteMenuAnchor] = useState(null); // колокольчик: выбор, на сколько выключить
     const [, setMuteTick] = useState(0); // срок «без звука» истекает сам — перерисовываем список раз в полминуты
     useEffect(() => {
@@ -1571,6 +1605,14 @@ export default function MainContainer({setPage}) {
             const type = data?.['type'];
             const msg = data?.['message'];
             // сообщение удалили (здесь, на другом устройстве или собеседник у всех)
+            // звонок: сигнал от собеседника (приглашение, ответ, SDP, ICE, конец)
+            if (type === "call_signal") {
+                handleCallSignal(data, (userId) => {
+                    const chat = userChatsRef.current.find((c) => c?.user_id === userId);
+                    return chat ? {name: userDisplayName(chat) || chat.name, avatar: avatarSrc(chat)} : null;
+                });
+                return;
+            }
             // сервер ответил «отправлено», но записать сообщение не смог
             if (type === "send_message_failed") {
                 const gone = {chat: {id: data['chat_id']}, id: data['message_id']};
@@ -2392,7 +2434,8 @@ export default function MainContainer({setPage}) {
 
     // Звонок (из шапки чата и из карточки профиля). Служебные аккаунты звонки
     // не принимают — предупреждаем; остальным звонков пока нет.
-    const handleCall = () => {
+    const handleCall = async (video) => {
+        const withVideo = video === true;
         if (currChatProfile?.is_service_account) {
             Swal.fire({
                 title: "Calls unavailable",
@@ -2402,7 +2445,24 @@ export default function MainContainer({setPage}) {
             });
             return;
         }
-        showTopHint("Calls are coming soon");
+        if (!currChatProfile || currChatProfile.is_saved_messages || currChatProfile.user_id == null) {
+            showTopHint("You can't call yourself");
+            return;
+        }
+        if (currChatProfile.is_blocked || currChatProfile.is_blocked_by_peer) {
+            showTopHint("Calls are unavailable in this chat");
+            return;
+        }
+        if (!isSessionReady()) {
+            showTopHint("No connection to the server");
+            return;
+        }
+        const res = await startCall({
+            id: currChatProfile.user_id,
+            name: userDisplayName(currChatProfile) || currChatProfile.name,
+            avatar: avatarSrc(currChatProfile),
+        }, withVideo);
+        if (res?.error) showTopHint(res.error, 3500);
     };
 
     // Писать в чат нельзя: я заблокировал собеседника, он меня или это служебный аккаунт.
@@ -2493,17 +2553,21 @@ export default function MainContainer({setPage}) {
     };
 
     // Уведомления чата: seconds > 0 — на время, 0 — насовсем, -1 — включить.
+    // Применяем сразу, не дожидаясь сервера, и запоминаем на устройстве.
     const setChatMute = async (seconds) => {
         const chatId = currChatProfile?.chat_id;
         if (chatId == null) return;
+        const mutedUntil = seconds === -1 ? null : (seconds === 0 ? 0 : Math.floor(Date.now() / 1000) + seconds);
+        writeLocalMute(chatId, mutedUntil);
+        updateChatFields(chatId, {is_muted: mutedUntil != null, muted_until: mutedUntil ?? 0});
+        showTopHint(seconds === -1 ? "Notifications on" : "Notifications off", 2500);
         try {
             const res = await askWS("set-chat-mute", {chat_id: chatId, duration_s: seconds},
-                (p) => p.chat_id === chatId || p.is_ok === false, 10000);
+                (p) => p.chat_id === chatId, 10000);
             if (!res.is_ok) throw new Error(res.error || "Could not change notifications");
             updateChatFields(chatId, {is_muted: res.is_muted, muted_until: res.muted_until});
-            showTopHint(seconds === -1 ? "Notifications on" : "Notifications off", 2500);
         } catch (e) {
-            showTopHint(e?.message || "Could not change notifications", 3500);
+            showTopHint("Saved on this device only: the server did not confirm", 4000);
         }
     };
 
@@ -3341,9 +3405,6 @@ export default function MainContainer({setPage}) {
                                                                  value: chat
                                                              });
                                                          }}>
-                                                    {isChatMuted(chat) && (
-                                                        <span className="chat-item-muted" title={muteStatusText(chat)} aria-label="Notifications off"><NotificationOffIcon/></span>
-                                                    )}
                                                     {getLastMessage(chat.chat_id) && (
                                                         <span className="chat-item-time">{chatListTime(getLastMessage(chat.chat_id))}</span>
                                                     )}
@@ -3369,6 +3430,9 @@ export default function MainContainer({setPage}) {
                                                             <h2 style={{margin: 0, fontSize: "1.2rem", color: "#ffffff"}}>
                                                                 <EmojiText text={chat.name}/> {chat['is_verified'] &&
                                                                 <VerifiedBadge/>}
+                                                                {isChatMuted(chat) && (
+                                                                    <span className="chat-item-muted" title={muteStatusText(chat)} aria-label="Notifications off"><NotificationOffIcon/></span>
+                                                                )}
 
                                                             </h2>
 
@@ -3487,9 +3551,12 @@ export default function MainContainer({setPage}) {
                                     aria-label="Notifications"
                                     aria-haspopup="menu"
                                     onClick={(e) => setMuteMenuAnchor(e.currentTarget)}
-                                >{isChatMuted(currChatProfile) ? <NotificationOffIcon/> : <NotificationIcon/>}</IconButton>
+                                ><NotificationIcon/></IconButton>
                                 {!isSavedChat && (
-                                    <IconButton className="chat-head-btn" aria-label="Call" onClick={handleCall}><CallIcon/></IconButton>
+                                    <>
+                                        <IconButton className="chat-head-btn" aria-label="Call" onClick={() => handleCall(false)}><CallIcon/></IconButton>
+                                        <IconButton className="chat-head-btn" aria-label="Video call" onClick={() => handleCall(true)}><VideoCallIcon/></IconButton>
+                                    </>
                                 )}
                                 <IconButton className="chat-head-btn" aria-label="Search in chat" onClick={openChatSearch}><SearchIcon/></IconButton>
                                 <IconButton
@@ -3892,6 +3959,8 @@ export default function MainContainer({setPage}) {
                 )}
                 </div>
             </div>
+            <CallOverlay/>
+
             {/* Уведомления чата: на сколько выключить или включить обратно. */}
             <Popover
                 open={Boolean(muteMenuAnchor)}

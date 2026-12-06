@@ -82,3 +82,43 @@ export function playReceiveSound() {
         tone(c, {at: t + 0.1, from: 2637, dur: 0.22, peak: 0.1});
     });
 }
+
+// ----- Звонки: рингтон входящего, гудки исходящего, сигнал конца -----
+let ringTimer = 0;
+
+function ringOnce(kind) {
+    const c = audioContext();
+    if (!c || c.state === "suspended") return;
+    const t = c.currentTime + 0.01;
+    if (kind === "incoming") {
+        // два коротких «трели» подряд
+        [0, 0.22].forEach((d) => {
+            tone(c, {at: t + d, from: 988, dur: 0.16, peak: 0.55});
+            tone(c, {at: t + d, from: 1319, dur: 0.16, peak: 0.35});
+        });
+    } else {
+        // гудок ожидания: ровный низкий тон
+        tone(c, {at: t, from: 425, dur: 0.9, peak: 0.45});
+    }
+}
+
+export function startRingtone(kind) {
+    stopRingtone();
+    if (!enabled()) return;
+    ringOnce(kind);
+    ringTimer = setInterval(() => ringOnce(kind), kind === "incoming" ? 1500 : 3000);
+}
+
+export function stopRingtone() {
+    clearInterval(ringTimer);
+    ringTimer = 0;
+}
+
+export function playCallEndSound() {
+    if (!enabled()) return;
+    const c = audioContext();
+    if (!c || c.state === "suspended") return;
+    const t = c.currentTime + 0.01;
+    tone(c, {at: t, from: 520, dur: 0.14, peak: 0.5});
+    tone(c, {at: t + 0.16, from: 390, dur: 0.22, peak: 0.5});
+}

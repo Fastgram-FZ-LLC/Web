@@ -2677,24 +2677,16 @@ padding-top: -50%;
 }
 
 
-/* Уведомления чата выключены: значок в списке и в шапке */
+/* Уведомления чата выключены: значок возле имени в списке и в шапке */
 .chat-item-muted {
-    position: absolute;
-    top: 8px;
-    right: 12px;
-    z-index: 1;
-    display: flex;
-    color: rgba(255, 255, 255, 0.5);
-    pointer-events: none;
+    display: inline-flex;
+    vertical-align: middle;
+    margin-left: 6px;
+    color: rgba(255, 255, 255, 0.55);
 }
 
 .chat-item-muted .MuiSvgIcon-root {
-    font-size: 1rem;
-}
-
-.search-result-item .chat-item-text h2 {
-    padding-right: 26px;
-    box-sizing: border-box;
+    font-size: 1.05rem;
 }
 
 #LeftSideBar.is-compact .chat-item-muted {

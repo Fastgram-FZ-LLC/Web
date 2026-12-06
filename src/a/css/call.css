@@ -1,0 +1,188 @@
+/* ===== Звонок: окно поверх всего ===== */
+.call-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 30000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: calc(56px + env(safe-area-inset-top)) 24px calc(40px + env(safe-area-inset-bottom));
+    box-sizing: border-box;
+    color: #fff;
+    background:
+        radial-gradient(120% 80% at 50% 0%, rgba(47, 211, 181, 0.28), rgba(47, 211, 181, 0) 60%),
+        linear-gradient(180deg, #0b2a24 0%, #04120f 100%);
+    animation: fg-lite-fade 0.18s ease-out;
+}
+
+.call-remote {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    background: #000;
+}
+
+.call-overlay.has-video::after {
+    /* затемнение сверху и снизу, чтобы имя и кнопки читались на видео */
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0) 28%, rgba(0, 0, 0, 0) 62%, rgba(0, 0, 0, 0.6));
+    pointer-events: none;
+}
+
+.call-center,
+.call-controls,
+.call-local {
+    position: relative;
+    z-index: 2;
+}
+
+.call-center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6vh;
+    text-align: center;
+}
+
+.call-overlay.has-video .call-center {
+    margin-top: 0;
+    align-self: flex-start;
+    align-items: flex-start;
+    text-align: left;
+}
+
+.call-avatar {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 132px;
+    height: 132px;
+    margin-bottom: 14px;
+    border-radius: 50%;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.1);
+    box-shadow: 0 0 0 4px rgba(143, 233, 207, 0.35);
+    font-size: 3rem;
+    font-weight: 700;
+}
+
+.call-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.call-avatar.is-pulsing {
+    animation: fg-call-pulse 1.6s ease-out infinite;
+}
+
+@keyframes fg-call-pulse {
+    0% { box-shadow: 0 0 0 4px rgba(143, 233, 207, 0.45), 0 0 0 4px rgba(143, 233, 207, 0.25); }
+    100% { box-shadow: 0 0 0 4px rgba(143, 233, 207, 0.1), 0 0 0 34px rgba(143, 233, 207, 0); }
+}
+
+.call-name {
+    margin: 0;
+    font-family: var(--fg-font-display);
+    font-size: 1.7rem;
+    font-weight: 600;
+}
+
+.call-status {
+    margin: 0;
+    font-size: 1rem;
+    color: rgba(255, 255, 255, 0.72);
+    font-variant-numeric: tabular-nums;
+}
+
+.call-local {
+    position: absolute;
+    top: calc(24px + env(safe-area-inset-top));
+    right: 20px;
+    width: 112px;
+    height: 150px;
+    object-fit: cover;
+    border-radius: 16px;
+    background: #000;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+    transform: scaleX(-1); /* своё изображение — как в зеркале */
+}
+
+.call-local.is-off {
+    opacity: 0.25;
+}
+
+.call-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 22px;
+}
+
+.call-btn {
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 64px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff;
+    cursor: pointer;
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.call-btn:hover {
+    background: rgba(255, 255, 255, 0.24);
+}
+
+.call-btn:active {
+    transform: scale(0.93);
+}
+
+.call-btn .MuiSvgIcon-root {
+    font-size: 1.8rem;
+}
+
+.call-btn.is-active {
+    background: #fff;
+    color: #0b2a24;
+}
+
+.call-btn.is-decline {
+    background: #e5484d;
+    border-color: transparent;
+}
+
+.call-btn.is-decline:hover {
+    background: #f05a5f;
+}
+
+.call-btn.is-accept {
+    background: #2fd3b5;
+    border-color: transparent;
+    color: #04120f;
+    animation: fg-call-ring 1.2s ease-in-out infinite;
+}
+
+@keyframes fg-call-ring {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.08); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .call-avatar.is-pulsing,
+    .call-btn.is-accept {
+        animation: none;
+    }
+}
