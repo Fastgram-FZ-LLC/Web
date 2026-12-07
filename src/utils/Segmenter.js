@@ -3,16 +3,19 @@
 // Модуль загружается только когда включают виртуальный фон (это ~15 МБ).
 import {ImageSegmenter} from "@mediapipe/tasks-vision";
 
+// файлы из node_modules/@mediapipe/tasks-vision/wasm лежат в public как есть: сборщик
+// переписывал бы загрузчик и ломал его. Обновили пакет — скопируйте их заново.
+const BASE = `${process.env.PUBLIC_URL || ""}/mediapipe`;
 const fileset = {
-    wasmLoaderPath: new URL("@mediapipe/tasks-vision/vision_wasm_internal.js", import.meta.url).toString(),
-    wasmBinaryPath: new URL("@mediapipe/tasks-vision/vision_wasm_internal.wasm", import.meta.url).toString(),
+    wasmLoaderPath: `${BASE}/wasm/vision_wasm_internal.js`,
+    wasmBinaryPath: `${BASE}/wasm/vision_wasm_internal.wasm`,
 };
 
 let loading = null;
 
 function create(delegate) {
     return ImageSegmenter.createFromOptions(fileset, {
-        baseOptions: {modelAssetPath: `${process.env.PUBLIC_URL || ""}/mediapipe/selfie_segmenter.tflite`, delegate},
+        baseOptions: {modelAssetPath: `${BASE}/selfie_segmenter.tflite`, delegate},
         runningMode: "VIDEO",
         outputConfidenceMasks: true,
         outputCategoryMask: false,

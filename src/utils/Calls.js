@@ -581,5 +581,3 @@ export function formatCallTime(seconds) {
     const pad = (n) => String(n).padStart(2, "0");
     return h ? `${h}:${pad(m % 60)}:${pad(s % 60)}` : `${pad(m)}:${pad(s % 60)}`;
 }
-
-export const zzSet = (patch) => setState(patch);
