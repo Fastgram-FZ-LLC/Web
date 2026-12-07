@@ -2,16 +2,18 @@
 // замена фона (хромакей или нейросеть). Вход — дорожка камеры, выход — дорожка
 // с холста; её и видит собеседник.
 import {loadBackground} from "./Backgrounds";
-import {setEffectsStatus} from "./CallEffects";
+import {saveEffects, setEffectsStatus} from "./CallEffects";
 
 const MAX_SIDE = 1280;
 const FRAME_MS = 33;
 
+// flip = -1 — на холст (первая строка картинки сверху), 1 — в промежуточную текстуру
 const VERTEX = `
 attribute vec2 position;
+uniform float flip;
 varying vec2 uv;
 void main() {
-    uv = vec2(position.x * 0.5 + 0.5, 0.5 - position.y * 0.5);
+    uv = vec2(position.x * 0.5 + 0.5, 0.5 + flip * position.y * 0.5);
     gl_Position = vec4(position, 0.0, 1.0);
 }`;
 
@@ -36,17 +38,6 @@ vec2 chroma(vec3 c) {
     return vec2((c.b - y) * 0.564, (c.r - y) * 0.713);
 }
 
-// мягкое размытие уменьшенной копии кадра
-vec3 soft(vec2 at) {
-    vec3 sum = vec3(0.0);
-    for (int x = -2; x <= 2; x++) {
-        for (int y = -2; y <= 2; y++) {
-            sum += texture2D(backdrop, at + vec2(float(x), float(y)) * 0.011).rgb;
-        }
-    }
-    return sum / 25.0;
-}
-
 // Маска нейросети грубая (256 точек): уточняем край по самому кадру — берём соседние
 // точки маски тем охотнее, чем ближе там цвет к цвету этой точки.
 float refinedMask(vec2 at, vec3 color) {
@@ -63,6 +54,28 @@ float refinedMask(vec2 at, vec3 color) {
         }
     }
     return sum / total;
+}
+
+// Хромакей сравнивает оттенок (цвет без яркости), поэтому складки и тени на экране
+// не мешают. Тёмное и серое оттенка почти не имеет — это не экран.
+float keyed(vec3 c) {
+    vec2 key = chroma(keyColor);
+    float strength = length(key);
+    if (strength < 0.05) {
+        // «экран» без цвета (белый, серый, чёрный) — только по цвету целиком
+        return smoothstep(tolerance, tolerance + 0.12, distance(c, keyColor));
+    }
+    float y = dot(c, vec3(0.299, 0.587, 0.114));
+    vec2 own = chroma(c) / max(y, 0.12);
+    vec2 target = key / max(dot(keyColor, vec3(0.299, 0.587, 0.114)), 0.12);
+    float size = length(target);
+    float along = dot(own, target) / (size * size);          // насколько насыщено цветом экрана
+    float across = length(own - target * along) / size;      // насколько оттенок другой
+    // пороги не опускаем к нулю, иначе вырежется и серое
+    float match = smoothstep(max(0.4 - tolerance * 2.0, 0.12), max(0.66 - tolerance * 2.0, 0.34), along)
+        * (1.0 - smoothstep(tolerance * 1.8, tolerance * 3.4, across));
+    match *= smoothstep(0.04, 0.16, y);
+    return 1.0 - match;
 }
 
 void main() {
@@ -91,12 +104,30 @@ void main() {
     if (mode > 0.5 && mode < 1.5) {
         person = smoothstep(0.38, 0.72, refinedMask(at, texture2D(frame, at).rgb));
     } else if (mode > 1.5 && mode < 2.5) {
-        float distance = length(chroma(color) - chroma(keyColor));
-        person = smoothstep(tolerance, tolerance + 0.08, distance);
-        // убираем цветной отсвет экрана по краям
-        float spill = 1.0 - smoothstep(tolerance + 0.08, tolerance + 0.22, distance);
-        float grey = dot(color, vec3(0.299, 0.587, 0.114));
-        color = mix(color, vec3(grey), spill * 0.6);
+        // усредняем по соседям (гасим шум камеры) и чуть поджимаем край внутрь,
+        // чтобы вокруг человека не оставалось цветной каймы
+        float centre = keyed(texture2D(frame, at).rgb);
+        float sum = centre * 2.0;
+        float lowest = centre;
+        for (int i = 0; i < 8; i++) {
+            float angle = float(i) * 0.7853982;
+            float v = keyed(texture2D(frame, at + vec2(cos(angle), sin(angle)) * texel * 1.6).rgb);
+            sum += v;
+            lowest = min(lowest, v);
+        }
+        person = smoothstep(0.1, 0.9, mix(sum / 10.0, lowest, 0.4));
+        // отсвет экрана на волосах и коже: не даём цвету экрана быть ярче остальных
+        if (keyColor.g > keyColor.r && keyColor.g > keyColor.b) {
+            // по краю строже, внутри мягче (жёлтые вещи не перекрашиваем)
+            float limit = mix((color.r + color.b) * 0.5, max(color.r, color.b), person);
+            float over = max(color.g - limit, 0.0);
+            color.g -= over;
+            color += over * 0.35;
+        } else if (keyColor.b > keyColor.r && keyColor.b > keyColor.g) {
+            float over = max(color.b - max(color.g, color.r), 0.0) * (1.0 - person);
+            color.b -= over;
+            color += over * 0.35;
+        }
     } else if (mode > 2.5) {
         person = 0.0;
     }
@@ -106,11 +137,65 @@ void main() {
     color = min(color * (1.0 + light * 0.08), 1.0);
 
     if (person < 0.999) {
-        vec3 behind = blurred > 0.5 ? soft(at) : texture2D(backdrop, uv).rgb;
+        vec3 behind = blurred > 0.5 ? texture2D(backdrop, at).rgb : texture2D(backdrop, uv).rgb;
+        // дрожащий шум, чтобы на плавных переходах размытия не было полос
+        if (blurred > 0.5) behind += (fract(sin(dot(uv, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 160.0;
         color = mix(behind, color, person);
     }
     gl_FragColor = vec4(color, 1.0);
 }`;
+
+// Размытие фона — отдельными проходами по уменьшенному кадру. Человека из него
+// исключаем (по маске), иначе вокруг силуэта остаётся светящийся ореол его цвета.
+// В прозрачности хранится вес: где был человек, цвет берётся у соседнего фона.
+const PREPARE = `
+precision mediump float;
+varying vec2 uv;
+uniform sampler2D frame;
+uniform sampler2D personMask;
+uniform vec2 offset;
+void main() {
+    vec3 sum = vec3(0.0);
+    float total = 0.0;
+    for (int x = 0; x < 2; x++) {
+        for (int y = 0; y < 2; y++) {
+            vec2 at = uv + (vec2(float(x), float(y)) - 0.5) * offset;
+            float weight = 1.0 - smoothstep(0.1, 0.55, texture2D(personMask, at).r) * 0.998;
+            sum += texture2D(frame, at).rgb * weight;
+            total += weight;
+        }
+    }
+    gl_FragColor = vec4(sum / 4.0, total / 4.0);
+}`;
+
+const BLUR = `
+precision mediump float;
+varying vec2 uv;
+uniform sampler2D source;
+uniform vec2 offset;
+void main() {
+    vec4 sum = texture2D(source, uv) * 0.1964825501511404;
+    sum += (texture2D(source, uv + offset * 1.411764705882353) + texture2D(source, uv - offset * 1.411764705882353)) * 0.2969069646728344;
+    sum += (texture2D(source, uv + offset * 3.2941176470588234) + texture2D(source, uv - offset * 3.2941176470588234)) * 0.09447039785044732;
+    sum += (texture2D(source, uv + offset * 5.176470588235294) + texture2D(source, uv - offset * 5.176470588235294)) * 0.010381362401148057;
+    gl_FragColor = sum;
+}`;
+
+// делим на вес — получаем цвет фона, в том числе там, где его закрывал человек
+const RESOLVE = `
+precision mediump float;
+varying vec2 uv;
+uniform sampler2D source;
+uniform sampler2D wide;
+void main() {
+    vec4 near = texture2D(source, uv);
+    vec4 far = texture2D(wide, uv);
+    vec3 fallback = far.rgb / max(far.a, 0.004);
+    vec3 color = near.rgb / max(near.a, 0.004);
+    gl_FragColor = vec4(mix(fallback, color, smoothstep(0.02, 0.25, near.a)), 1.0);
+}`;
+
+const BLUR_SIDE = 320;
 
 function setupGL(canvas) {
     const gl = canvas.getContext("webgl", {alpha: false, antialias: false, preserveDrawingBuffer: true});
@@ -122,34 +207,44 @@ function setupGL(canvas) {
         if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
         return shader;
     };
-    const program = gl.createProgram();
-    gl.attachShader(program, compile(gl.VERTEX_SHADER, VERTEX));
-    gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FRAGMENT));
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
-    gl.useProgram(program);
+    const vertex = compile(gl.VERTEX_SHADER, VERTEX);
+    const build = (source, names, samplers) => {
+        const program = gl.createProgram();
+        gl.attachShader(program, vertex);
+        gl.attachShader(program, compile(gl.FRAGMENT_SHADER, source));
+        gl.bindAttribLocation(program, 0, "position");
+        gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+        gl.useProgram(program);
+        Object.entries(samplers).forEach(([name, unit]) => gl.uniform1i(gl.getUniformLocation(program, name), unit));
+        const uniforms = {};
+        ["flip", ...names].forEach((name) => { uniforms[name] = gl.getUniformLocation(program, name); });
+        return {program, uniforms};
+    };
+    // блоки текстур: 0 — кадр, 1 — фон, 2 — маска, 3 и 4 — для проходов размытия
+    const main = build(FRAGMENT,
+        ["texel", "maskTexel", "mirror", "light", "smoothing", "mode", "blurred", "keyColor", "tolerance"],
+        {frame: 0, backdrop: 1, personMask: 2});
+    const prepare = build(PREPARE, ["offset"], {frame: 0, personMask: 2});
+    const blur = build(BLUR, ["offset"], {source: 3});
+    const resolve = build(RESOLVE, [], {source: 3, wide: 4});
 
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    const position = gl.getAttribLocation(program, "position");
-    gl.enableVertexAttribArray(position);
-    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
-    const textures = ["frame", "backdrop", "personMask"].map((name, unit) => {
+    const createTexture = (unit) => {
         const texture = gl.createTexture();
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, texture);
         [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
             [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]
             .forEach(([key, value]) => gl.texParameteri(gl.TEXTURE_2D, key, value));
-        gl.uniform1i(gl.getUniformLocation(program, name), unit);
         return texture;
-    });
+    };
+    const textures = [0, 1, 2].map(createTexture);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-
-    const uniforms = {};
-    ["texel", "maskTexel", "mirror", "light", "smoothing", "mode", "blurred", "keyColor", "tolerance"]
-        .forEach((name) => { uniforms[name] = gl.getUniformLocation(program, name); });
 
     const upload = (unit, source) => {
         gl.activeTexture(gl.TEXTURE0 + unit);
@@ -161,10 +256,101 @@ function setupGL(canvas) {
         gl.bindTexture(gl.TEXTURE_2D, textures[2]);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, width, height, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, data);
     };
-    return {gl, uniforms, upload, uploadMask};
+
+    // промежуточные картинки размытия: основная пара и вчетверо меньшая
+    const targets = [0, 1, 2, 3].map(() => ({texture: createTexture(3), buffer: gl.createFramebuffer()}));
+    let blurWidth = 0;
+    let blurHeight = 0;
+    const resize = (width, height) => {
+        if (width === blurWidth && height === blurHeight) return;
+        blurWidth = width;
+        blurHeight = height;
+        targets.forEach((target, i) => {
+            target.width = i < 2 ? width : Math.max(1, width >> 2);
+            target.height = i < 2 ? height : Math.max(1, height >> 2);
+            gl.activeTexture(gl.TEXTURE3);
+            gl.bindTexture(gl.TEXTURE_2D, target.texture);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, target.width, target.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, target.buffer);
+            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target.texture, 0);
+        });
+    };
+    const bind = (unit, texture) => {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+    };
+    const pass = (pipeline, target) => {
+        gl.useProgram(pipeline.program);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target.buffer);
+        gl.viewport(0, 0, target.width, target.height);
+        gl.uniform1f(pipeline.uniforms.flip, 1);
+    };
+    const quad = () => gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    const gaussian = (from, to, x, y) => {
+        pass(blur, to);
+        bind(3, from.texture);
+        gl.uniform2f(blur.uniforms.offset, x / to.width, y / to.height);
+        quad();
+    };
+
+    // кадр из блока 0 → размытый фон в блоке 1 (результат — targets[1])
+    const blurBackdrop = (frameWidth, frameHeight) => {
+        const scale = BLUR_SIDE / Math.max(frameWidth, frameHeight);
+        resize(Math.max(1, Math.round(frameWidth * scale)), Math.max(1, Math.round(frameHeight * scale)));
+        const [a, b, c, d] = targets;
+        bind(1, null); // нельзя читать картинку, в которую рисуем
+        pass(prepare, a);
+        gl.uniform2f(prepare.uniforms.offset, 0.5 / a.width, 0.5 / a.height);
+        quad();
+        gaussian(a, b, 1, 0);
+        gaussian(b, a, 0, 1);
+        gaussian(a, b, 1, 0);
+        gaussian(b, a, 0, 1);
+        // совсем широкое — чем закрыть середину силуэта
+        gaussian(a, c, 1, 0);
+        gaussian(c, d, 0, 1);
+        gaussian(d, c, 1.5, 0);
+        gaussian(c, d, 0, 1.5);
+        pass(resolve, b);
+        bind(3, a.texture);
+        bind(4, d.texture);
+        quad();
+        bind(4, null);
+        bind(3, null);
+        bind(1, b.texture);
+    };
+
+    // итоговый кадр на холст; backdrop — своя картинка или уже размытый кадр
+    const present = (width, height) => {
+        gl.useProgram(main.program);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, width, height);
+        gl.uniform1f(main.uniforms.flip, -1);
+        quad();
+    };
+    const showImage = () => bind(1, textures[1]);
+    gl.useProgram(main.program);
+    return {gl, uniforms: main.uniforms, upload, uploadMask, showImage, blurBackdrop, present, mainProgram: main.program};
 }
 
 const hexColor = (hex) => [1, 3, 5].map((i) => parseInt(String(hex).slice(i, i + 2), 16) / 255 || 0);
+
+// Цвет экрана по самому кадру: средний (по медиане) цвет верхних углов, где за
+// спиной почти наверняка экран, а не человек.
+export function screenColor(pixels, width, height) {
+    const channels = [[], [], []];
+    for (let y = 0; y < Math.round(height / 3); y += 1) {
+        for (let x = 0; x < width; x += 1) {
+            if (x >= width / 5 && x < width - width / 5) continue;
+            const i = (y * width + x) * 4;
+            channels.forEach((values, c) => values.push(pixels[i + c]));
+        }
+    }
+    return "#" + channels.map((values) => {
+        values.sort((a, b) => a - b);
+        return values[values.length >> 1].toString(16).padStart(2, "0");
+    }).join("");
+}
 
 // таймер в отдельном потоке: в свёрнутой вкладке обычный почти останавливается,
 // и собеседник видел бы застывший кадр
@@ -186,7 +372,7 @@ export function createVideoPipeline(rawTrack, settings) {
     const canvas = document.createElement("canvas");
     canvas.width = 640;
     canvas.height = 360;
-    const {gl, uniforms, upload, uploadMask} = setupGL(canvas);
+    const {gl, uniforms, upload, uploadMask, showImage, blurBackdrop, present, mainProgram} = setupGL(canvas);
     if (!canvas.captureStream) throw new Error("Video effects are not supported");
 
     const video = document.createElement("video");
@@ -206,10 +392,6 @@ export function createVideoPipeline(rawTrack, settings) {
         push = () => {};
     }
 
-    const small = document.createElement("canvas"); // для размытого фона
-    small.width = 160;
-    small.height = 90;
-    const smallContext = small.getContext("2d");
     const cover = document.createElement("canvas"); // фото фона под размер кадра
     let current = settings;
     let image = null;
@@ -292,13 +474,24 @@ export function createVideoPipeline(rawTrack, settings) {
             canvas.height = height;
             coverDirty = true;
         }
-        gl.viewport(0, 0, width, height);
+
+        if (current.keyColor === "auto") {
+            const probe = document.createElement("canvas");
+            probe.width = 64;
+            probe.height = 36;
+            const context = probe.getContext("2d", {willReadFrequently: true});
+            context.drawImage(video, 0, 0, 64, 36);
+            const keyColor = screenColor(context.getImageData(0, 0, 64, 36).data, 64, 36);
+            current = {...current, keyColor};
+            saveEffects({keyColor});
+        }
 
         const wanted = current.background;
         let mode = 0;
         let blurred = wanted === "blur";
         if (wanted !== "none") {
-            if (current.greenScreen) {
+            // размывать сам зелёный экран незачем — для размытия всегда нейросеть
+            if (current.greenScreen && !blurred) {
                 mode = 2;
             } else {
                 askSegmenter();
@@ -308,9 +501,12 @@ export function createVideoPipeline(rawTrack, settings) {
             // пока фон не готов, прячем комнату за размытием, а не показываем как есть
             if (mode === 3 || (!blurred && !image)) blurred = true;
         }
+        // порядок важен: размытию нужны уже загруженные кадр и маска
+        if (mode === 1) uploadMask(mask, maskWidth, maskHeight);
+        else uploadMask(new Uint8Array([0]), 1, 1);
+        upload(0, video);
         if (blurred) {
-            smallContext.drawImage(video, 0, 0, small.width, small.height);
-            upload(1, small);
+            blurBackdrop(width, height);
         } else if (wanted !== "none") {
             if (coverDirty) {
                 cover.width = width;
@@ -321,14 +517,13 @@ export function createVideoPipeline(rawTrack, settings) {
                 cover.getContext("2d").drawImage(image, (width - w) / 2, (height - h) / 2, w, h);
                 coverDirty = false;
             }
+            showImage();
             upload(1, cover);
         } else {
-            upload(1, small); // не используется, но текстура должна быть
+            showImage();
         }
-        if (mode === 1) uploadMask(mask, maskWidth, maskHeight);
-        else uploadMask(new Uint8Array([255]), 1, 1);
-        upload(0, video);
 
+        gl.useProgram(mainProgram);
         gl.uniform2f(uniforms.texel, 1 / width, 1 / height);
         gl.uniform2f(uniforms.maskTexel, 1 / (maskWidth || 256), 1 / (maskHeight || 256));
         gl.uniform1f(uniforms.mirror, current.mirror ? 1 : 0);
@@ -338,7 +533,7 @@ export function createVideoPipeline(rawTrack, settings) {
         gl.uniform1f(uniforms.blurred, blurred ? 1 : 0);
         gl.uniform3fv(uniforms.keyColor, hexColor(current.keyColor));
         gl.uniform1f(uniforms.tolerance, 0.03 + (current.keyTolerance / 100) * 0.22);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        present(width, height);
         push();
     };
 

@@ -1345,6 +1345,28 @@
     cursor: pointer;
 }
 
+.call-fx-pick {
+    align-self: flex-start;
+    margin: 2px 0 6px;
+    padding: 7px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    font: inherit;
+    font-size: 0.82rem;
+    cursor: pointer;
+}
+
+.call-fx-pick:hover:not(:disabled) {
+    background: rgba(143, 233, 207, 0.16);
+}
+
+.call-fx-pick:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
 .call-fx-switch {
     appearance: none;
     position: relative;

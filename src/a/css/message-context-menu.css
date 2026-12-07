@@ -123,6 +123,20 @@
     font-weight: 700;
 }
 
+/* чат в списке, над которым открыто меню */
+.search-result-item.is-menu-open:not(.is-selected) {
+    filter: brightness(1.25);
+}
+
+/* долгое нажатие открывает наше меню, а не выделяет текст и не тянет аватарку */
+@media (pointer: coarse) {
+    #parent-chatlist-item-container {
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+    }
+}
+
 /* ===== Стеклянные диалоги: пересылка и информация о сообщении ===== */
 .fg-glass-dialog.MuiPaper-root {
     max-width: 420px;

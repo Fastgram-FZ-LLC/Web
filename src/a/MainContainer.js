@@ -57,6 +57,7 @@ import {messagePhotos, preparePhoto, photoForUpload, isImageFile, PHOTO_MAX_COUN
 import ScrollDownIcon from '@mui/icons-material/KeyboardArrowDownRounded';
 import ArrowUpIcon from '@mui/icons-material/KeyboardArrowUpRounded';
 import ChatBubbleIcon from '@mui/icons-material/ChatBubbleOutlineRounded';
+import MarkReadIcon from '@mui/icons-material/MarkChatReadOutlined';
 import {sendWS, subscribeWS, onWS, isSessionReady, probeConnection, isUploading} from "../utils/Websocket";
 import {setUploadProgress, hasUploadProgress, isRevealed, markInstantUpload} from "../utils/UploadProgress";
 import {playSendSound, playReceiveSound} from "../utils/Sounds";
@@ -608,6 +609,10 @@ export default function MainContainer({setPage}) {
     // Контекстное меню сообщения (правый клик): где открыть и о каком сообщении.
     const [messageMenu, setMessageMenu] = useState(null);
     const [chatMenuAnchor, setChatMenuAnchor] = useState(null); // кнопка «три точки» в шапке чата
+    const [chatListMenu, setChatListMenu] = useState(null); // меню чата в списке
+    const longPressRef = useRef({timer: 0, fired: false, x: 0, y: 0});
+    const pendingProfileRef = useRef(null);
+    const [, setUnreadTick] = useState(0); // непрочитанные лежат вне состояния — перерисовать
     useEffect(() => initCalls(), []);
     const [muteMenuAnchor, setMuteMenuAnchor] = useState(null); // колокольчик: выбор, на сколько выключить
     const [, setMuteTick] = useState(0); // срок «без звука» истекает сам — перерисовываем список раз в полминуты
@@ -2596,8 +2601,7 @@ export default function MainContainer({setPage}) {
     };
 
     // Заблокировать / разблокировать собеседника.
-    const setPeerBlocked = async (isBlocked) => {
-        const chatId = currChatProfile?.chat_id;
+    const setPeerBlocked = async (isBlocked, chatId = currChatProfile?.chat_id) => {
         if (chatId == null) throw new Error("No chat");
         const res = await askWS("set-chat-block-state", {chat_id: chatId, is_blocked: isBlocked},
             (p) => p.chat_id === chatId || p.is_ok === false, 10000);
@@ -2608,8 +2612,7 @@ export default function MainContainer({setPage}) {
 
     // Уведомления чата: seconds > 0 — на время, 0 — насовсем, -1 — включить.
     // Применяем сразу, не дожидаясь сервера, и запоминаем на устройстве.
-    const setChatMute = async (seconds) => {
-        const chatId = currChatProfile?.chat_id;
+    const setChatMute = async (seconds, chatId = currChatProfile?.chat_id) => {
         if (chatId == null) return;
         const mutedUntil = seconds === -1 ? null : (seconds === 0 ? 0 : Math.floor(Date.now() / 1000) + seconds);
         writeLocalMute(chatId, mutedUntil);
@@ -2787,6 +2790,12 @@ export default function MainContainer({setPage}) {
     useEffect(() => {
         setCalendar(null);
         setProfileCardOpen(false);
+        // чат открыли пунктом «View profile» в списке
+        if (pendingProfileRef.current != null && pendingProfileRef.current === currentChatId) {
+            setProfileCardWho("peer");
+            setProfileCardOpen(true);
+        }
+        pendingProfileRef.current = null;
         setLoadingDay(null);
         setChatSearchOpen(false);
         setChatSearchQuery("");
@@ -3099,12 +3108,9 @@ export default function MainContainer({setPage}) {
     }
 
 
+    // в списке по записи на каждое непрочитанное сообщение — убираем все
     function removeFromUnread(num) {
-        const index = unreadChats.indexOf(num); // ищем индекс числа
-        if (index !== -1) {
-            unreadChats.splice(index, 1); // удаляем элемент по индексу
-        } else {
-        }
+        unreadChats = unreadChats.filter((id) => id !== num);
     }
 
     function isChatInUnread(num) {
@@ -3113,6 +3119,159 @@ export default function MainContainer({setPage}) {
         }
         return true;
     }
+
+    // ===== Список чатов: открыть, меню по правому клику и долгому нажатию =====
+    async function openFromList(chat) {
+        if (chat.user_id === undefined) return;
+        openChat(chat.user_id, chat.chat_id);
+        setCurrChatProfile(chat);
+        removeFromUnread(chat.chat_id);
+        setSearch("");
+        // к последним сообщениям прокручивает layout-эффект открытия чата
+        await dbmgr('acc1', 'users', 'set', {key: chat.user_id, value: chat});
+    }
+
+    const openChatListMenu = (chat, x, y) => {
+        setChatListMenu({open: true, view: "main", userId: chat.user_id, x, y});
+    };
+    const closeChatListMenu = () => setChatListMenu((menu) => menu && {...menu, open: false});
+
+    const cancelLongPress = () => clearTimeout(longPressRef.current.timer);
+    const chatListMenuHandlers = (chat) => ({
+        onContextMenu: (event) => {
+            event.preventDefault();
+            cancelLongPress();
+            openChatListMenu(chat, event.clientX + 2, event.clientY - 6);
+        },
+        // долгое нажатие: iPhone сам события contextmenu не присылает
+        onTouchStart: (event) => {
+            cancelLongPress();
+            const {clientX: x, clientY: y} = event.touches[0];
+            longPressRef.current = {
+                x, y, fired: false,
+                timer: setTimeout(() => {
+                    longPressRef.current.fired = true;
+                    openChatListMenu(chat, x, y);
+                }, 500),
+            };
+        },
+        onTouchMove: (event) => {
+            const {clientX, clientY} = event.touches[0];
+            const press = longPressRef.current;
+            if (Math.hypot(clientX - press.x, clientY - press.y) > 10) cancelLongPress(); // это прокрутка
+        },
+        onTouchEnd: (event) => {
+            cancelLongPress();
+            // иначе отпускание пальца сработало бы как нажатие и закрыло меню
+            if (longPressRef.current.fired && event.cancelable) event.preventDefault();
+        },
+        onTouchCancel: cancelLongPress,
+    });
+
+    // «Прочитано» без открытия чата: собеседник увидит две галочки
+    const markChatRead = (chat) => {
+        const myId = Number(myAccount?.id);
+        let latest = 0;
+        for (const m of messagesByChat.get(chat.chat_id) ?? NO_MESSAGES) {
+            const id = Number(m?.id) || 0;
+            if (id > latest && Number(m?.user_data?.from_user?.id) !== myId) latest = id;
+        }
+        removeFromUnread(chat.chat_id);
+        setUnreadTick((n) => n + 1);
+        if (latest > 0 && isSessionReady()) {
+            sendWS({
+                type: "mark-chat-read",
+                token: localStorage.getItem("DC1-DEVICE-TOKEN"),
+                chat_id: Number(chat.chat_id),
+                last_read_message_id: latest,
+            });
+        }
+    };
+
+    // карточка собеседника показывается в открытом чате
+    const viewProfileFromList = (chat) => {
+        const alreadyCurrent = chat.chat_id === currentChatId;
+        if (!alreadyCurrent) pendingProfileRef.current = chat.chat_id;
+        openFromList(chat);
+        if (alreadyCurrent) {
+            setProfileCardWho("peer");
+            setProfileCardOpen(true);
+        }
+    };
+
+    const toggleBlockFromList = async (chat) => {
+        if (!chat.is_blocked) {
+            const answer = await Swal.fire({
+                title: `Block ${chat.name}?`,
+                text: 'They will not be able to message or call you.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Block',
+                cancelButtonText: 'Cancel',
+                customClass: {confirmButton: 'fg-swal-danger'},
+            });
+            if (!answer.isConfirmed) return;
+        }
+        try {
+            await setPeerBlocked(!chat.is_blocked, chat.chat_id);
+        } catch (e) {
+            showTopHint(e?.message || "Could not change the block", 3500);
+        }
+    };
+
+    const renderChatListMenu = () => {
+        const chat = chatListMenu && userChats.find((c) => c.user_id === chatListMenu.userId);
+        if (!chat) return null;
+        const saved = Boolean(chat.is_saved_messages);
+        const hasChat = chat.chat_id != null;
+        const muted = isChatMuted(chat);
+        const isOpen = selectedChat === chat.user_id;
+        const item = (icon, label, onClick, danger = false) => (
+            <button type="button" role="menuitem" className={`message-menu-item${danger ? " is-danger" : ""}`}
+                    onClick={onClick}>
+                <span className="message-menu-icon">{icon}</span>
+                <span className="message-menu-label">{label}</span>
+            </button>
+        );
+        const run = (action) => () => {
+            closeChatListMenu();
+            action();
+        };
+        return (
+            <div key={chatListMenu.view} className="message-menu" role="menu" aria-label="Chat actions"
+                 onKeyDown={handleMessageMenuKeyDown}>
+                {chatListMenu.view === "mute" ? (
+                    <>
+                        <div className="message-menu-title">Mute notifications for</div>
+                        {MUTE_OPTIONS.map((opt) => (
+                            <Fragment key={opt.label}>
+                                {item(<NotificationOffIcon/>, opt.label, run(() => setChatMute(opt.seconds, chat.chat_id)))}
+                            </Fragment>
+                        ))}
+                    </>
+                ) : (
+                    <>
+                        {isOpen
+                            ? item(<CloseIcon/>, "Close chat", run(handleShowSidebar))
+                            : item(<ChatBubbleIcon/>, "Open chat", run(() => openFromList(chat)))}
+                        {isChatInUnread(chat.chat_id) && item(<MarkReadIcon/>, "Mark as read", run(() => markChatRead(chat)))}
+                        {!saved && item(<PersonIcon/>, "View profile", run(() => viewProfileFromList(chat)))}
+                        {!saved && hasChat && (muted
+                            ? item(<NotificationIcon/>, "Turn on notifications", run(() => setChatMute(-1, chat.chat_id)))
+                            : item(<NotificationOffIcon/>, "Mute notifications",
+                                () => setChatListMenu((menu) => ({...menu, view: "mute"}))))}
+                        {!saved && !chat.is_service_account && hasChat && (
+                            <>
+                                <div className="message-menu-sep"/>
+                                {item(<BlockIcon/>, chat.is_blocked ? "Unblock user" : "Block user",
+                                    run(() => toggleBlockFromList(chat)), !chat.is_blocked)}
+                            </>
+                        )}
+                    </>
+                )}
+            </div>
+        );
+    };
 
     // ===== Контекстное меню сообщения (правый клик) =====
     const closeMessageMenu = () => setMessageMenu(null);
@@ -3438,30 +3597,9 @@ export default function MainContainer({setPage}) {
                                 sortedChats.length > 0 ? (
                                         sortedChats.map((chat) => (
                                             <div id="parent-chatlist-item-container" key={chat.user_id}>
-                                                <div className={`search-result-item${selectedChat === chat.user_id ? " is-selected" : ""}`} style={{cursor: "pointer", width: "100%"}}
-                                                     onClick={
-                                                         async (event) => {
-                                                             // setSelectedChat(Object.keys(data).find(key => data[key] === item));
-                                                             // window.history.replaceState(null, "", `/a/#${Object.keys(data).find(key => data[key] === item)}`);
-                                                             const chatId = chat.user_id; // вместо поиска ключа
-                                                             if (chatId !== undefined) {
-                                                                 openChat(chatId, chat.chat_id);
-                                                                 setCurrChatProfile(chat)
-                                                                 removeFromUnread(chat.chat_id);
-                                                                 setSearch("");
-                                                                 // к последним сообщениям прокручивает layout-эффект открытия чата
-
-                                                             } else {
-                                                                 return
-                                                             }
-
-                                                             // setCurrChatProfile(item);
-                                                             // await dbmgr('acc1', 'users', 'set', { key: Object.keys(data).find(key => data[key] === item), value: item });
-                                                             await dbmgr('acc1', 'users', 'set', {
-                                                                 key: chat.user_id,
-                                                                 value: chat
-                                                             });
-                                                         }}>
+                                                <div className={`search-result-item${selectedChat === chat.user_id ? " is-selected" : ""}${chatListMenu?.open && chatListMenu.userId === chat.user_id ? " is-menu-open" : ""}`} style={{cursor: "pointer", width: "100%"}}
+                                                     onClick={() => openFromList(chat)}
+                                                     {...chatListMenuHandlers(chat)}>
                                                     {getLastMessage(chat.chat_id) && (
                                                         <span className="chat-item-time">{chatListTime(getLastMessage(chat.chat_id))}</span>
                                                     )}
@@ -4130,6 +4268,23 @@ export default function MainContainer({setPage}) {
                         </>
                     )}
                 </div>
+            </Popover>
+
+            {/* Правый клик или долгое нажатие по чату в списке. */}
+            <Popover
+                open={Boolean(chatListMenu?.open)}
+                onClose={closeChatListMenu}
+                onContextMenu={(event) => {
+                    event.preventDefault();
+                    closeChatListMenu();
+                }}
+                anchorReference="anchorPosition"
+                anchorPosition={chatListMenu ? {top: chatListMenu.y, left: chatListMenu.x} : undefined}
+                className="message-menu-popper"
+                PaperProps={{className: "message-menu-paper"}}
+                transitionDuration={140}
+            >
+                {renderChatListMenu()}
             </Popover>
 
             {/* Правый клик по сообщению: действия с сообщением. */}

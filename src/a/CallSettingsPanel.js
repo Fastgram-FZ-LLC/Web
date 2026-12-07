@@ -143,9 +143,15 @@ export default function CallSettingsPanel({onClose, closing = false, onClosed}) 
                         <>
                             <label className="call-fx-row">
                                 <span>Screen color</span>
-                                <input type="color" value={fx.keyColor}
+                                <input type="color" value={fx.keyColor === "auto" ? "#00b140" : fx.keyColor}
                                        onChange={(e) => saveEffects({keyColor: e.target.value})}/>
                             </label>
+                            {/* цвет берётся из верхних углов кадра с камеры */}
+                            <button type="button" className="call-fx-pick"
+                                    disabled={fx.background === "none" || fx.background === "blur"}
+                                    onClick={() => saveEffects({keyColor: "auto"})}>
+                                Take the color from the camera
+                            </button>
                             <Slider label="Sensitivity" value={fx.keyTolerance}
                                     onChange={(keyTolerance) => saveEffects({keyTolerance})}/>
                         </>
