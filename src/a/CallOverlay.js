@@ -84,7 +84,7 @@ export default function CallOverlay() {
     });
 
     if (!call || call.phase === "idle") return null;
-    const {phase, peerName, peerAvatar, muted, cameraOn, peerCamera, cameraError, seconds, reason, reconnecting, direction} = call;
+    const {phase, peerName, peerAvatar, muted, cameraOn, peerCamera, peerMuted, cameraError, seconds, reason, reconnecting, direction} = call;
     const hasRemoteVideo = Boolean(peerCamera && remoteVideoStream && phase === "active");
     const hasLocalVideo = Boolean(cameraOn && localStream && phase !== "ended");
     // обе камеры — экран пополам; только моя (и пока дозваниваемся) — она на весь экран
@@ -114,6 +114,11 @@ export default function CallOverlay() {
         setSnapping(true);
         setPosition((p) => stickMini({...p, edge: nearestEdge(p)}));
     };
+    const peerMicOff = peerMuted && phase === "active" && (
+        <span className="call-peer-muted" role="img" aria-label="Microphone is off" title="Microphone is off">
+            <MicOffIcon/>
+        </span>
+    );
     const peerPicture = peerAvatar
         ? <img src={peerAvatar} alt=""/>
         : <span>{(peerName || "?").slice(0, 1).toUpperCase()}</span>;
@@ -144,7 +149,7 @@ export default function CallOverlay() {
                         {peerPicture}
                     </div>
                 )}
-                <h2 className="call-name">{peerName}</h2>
+                <h2 className="call-name"><span>{peerName}</span>{peerMicOff}</h2>
                 {!mini && selfFull && phase === "active" && (
                     <div className="call-peer-off" role="status">
                         <VideocamOffIcon/>
@@ -160,7 +165,7 @@ export default function CallOverlay() {
             <div className="call-stage">
                 <div className="call-tile">
                     <video ref={remoteRef} className="call-remote" autoPlay playsInline muted hidden={!hasRemoteVideo}/>
-                    {gallery && !mini && <span className="call-tile-label">{peerName}</span>}
+                    {gallery && !mini && <span className="call-tile-label"><span>{peerName}</span>{peerMicOff}</span>}
                 </div>
                 {hasLocalVideo && (
                     <div className="call-tile">

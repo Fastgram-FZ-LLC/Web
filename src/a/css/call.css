@@ -1160,6 +1160,57 @@
     }
 }
 
+/* ===== У собеседника выключен микрофон — значок возле ника ===== */
+.call-name,
+.call-overlay.is-gallery .call-tile-label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    max-width: 100%;
+    min-width: 0;
+}
+
+.call-overlay.is-gallery .call-name {
+    display: none; /* в галерее ник подписан под кадром */
+}
+
+.call-name > span:first-child,
+.call-tile-label > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.call-peer-muted {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: rgba(229, 72, 77, 0.68);
+    animation: fg-call-pop 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+}
+
+.call-peer-muted .MuiSvgIcon-root {
+    font-size: 1rem;
+}
+
+.call-overlay.is-mini .call-name {
+    gap: 5px;
+}
+
+.call-overlay.is-mini .call-peer-muted {
+    width: 18px;
+    height: 18px;
+}
+
+.call-overlay.is-mini .call-peer-muted .MuiSvgIcon-root {
+    font-size: 0.75rem;
+}
+
 /* ===== Кнопки звонка — полупрозрачные стеклянные капли =====
    Цвет капли задаёт только --drop-tint: так он не спорит с фоном из правил выше. */
 :is(.call-overlay, .call-setup) :is(button.call-btn, button.call-minimize, button.call-setup-toggle,

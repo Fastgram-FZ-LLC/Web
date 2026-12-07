@@ -6,7 +6,7 @@ import {openDevice} from "./CallDevices";
 // Звонок один: начинается голосом, камеру каждый включает и выключает сам по ходу
 // разговора. Место под видео заложено в соединение сразу, поэтому повторно
 // договариваться (offer/answer) не нужно; о состоянии камеры собеседники сообщают
-// друг другу по data-каналу того же соединения.
+// и микрофона друг другу по data-каналу того же соединения.
 // Звук и видео идут по WebRTC, но только через наш relay-сервер (TURN): прямых
 // соединений между участниками нет (iceTransportPolicy: "relay"), адреса
 // собеседников друг другу не раскрываются. Через fastcore — сигнализация
@@ -30,7 +30,7 @@ let localStream = null;
 let remoteStream = null; // звук собеседника
 let remoteVideoStream = null; // его видео
 let videoSender = null; // через него отправляем свою камеру
-let stateChannel = null; // data-канал: включена ли камера
+let stateChannel = null; // data-канал: включены ли камера и микрофон
 let cameraBusy = false;
 let pendingIce = [];
 let ringTimer = 0;
@@ -129,9 +129,9 @@ async function getMicrophone() {
     }
 }
 
-function sendCameraState() {
+function sendMediaState() {
     if (stateChannel?.readyState === "open") {
-        stateChannel.send(JSON.stringify({camera: Boolean(state.cameraOn)}));
+        stateChannel.send(JSON.stringify({camera: Boolean(state.cameraOn), muted: Boolean(state.muted)}));
     }
 }
 
@@ -149,10 +149,11 @@ async function createPeerConnection() {
     localStream.getAudioTracks().forEach((track) => pc.addTrack(track, localStream));
     // канал с заранее согласованным номером: обе стороны создают его сами
     stateChannel = pc.createDataChannel("state", {negotiated: true, id: 0});
-    stateChannel.onopen = sendCameraState;
+    stateChannel.onopen = sendMediaState;
     stateChannel.onmessage = (event) => {
         try {
-            setState({peerCamera: Boolean(JSON.parse(event.data).camera)});
+            const peer = JSON.parse(event.data);
+            setState({peerCamera: Boolean(peer.camera), peerMuted: Boolean(peer.muted)});
         } catch (e) { /* не наше сообщение */ }
     };
     // ошибки обращения к relay (401 — неверный секрет, 701 — сервер недоступен)
@@ -302,6 +303,7 @@ export async function startCall(peer, {muted = false, camera = false} = {}) {
         muted,
         cameraOn,
         peerCamera: false,
+        peerMuted: false,
         cameraError: "",
         direction: "out",
         reason: "",
@@ -333,7 +335,7 @@ export async function acceptCall() {
         finish(e.message);
         return;
     }
-    setState({phase: "connecting", muted: false, cameraOn: false, peerCamera: false, cameraError: ""});
+    setState({phase: "connecting", muted: false, cameraOn: false, peerCamera: false, peerMuted: false, cameraError: ""});
     try {
         await createPeerConnection();
     } catch (e) {
@@ -366,6 +368,7 @@ export function toggleMute() {
     const next = !state.muted;
     localStream?.getAudioTracks().forEach((t) => { t.enabled = !next; });
     setState({muted: next});
+    sendMediaState();
 }
 
 // Включить или выключить камеру прямо во время звонка
@@ -392,7 +395,7 @@ export async function toggleCamera() {
             await attachCamera();
             setState({cameraOn: true, cameraError: ""});
         }
-        sendCameraState();
+        sendMediaState();
     } catch (e) {
         if (state.callId !== callId) return;
         const text = e?.name === "NotAllowedError" ? "Allow camera access to turn video on"
