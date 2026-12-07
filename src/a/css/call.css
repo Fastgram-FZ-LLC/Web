@@ -382,6 +382,7 @@
 .call-overlay.is-gallery .call-tile {
     position: relative;
     display: block;
+    flex: 1 1 0; /* экран пополам, кадры одного размера при любых камерах */
     min-width: 0;
     max-width: calc(50% - 6px);
     line-height: 0;
@@ -392,12 +393,13 @@
 .call-overlay.is-gallery .call-local {
     position: static;
     display: block;
-    width: auto;
+    width: 100%;
     height: auto;
-    max-width: 100%;
+    aspect-ratio: 16 / 9;
     max-height: 48vh;
     margin: 0 auto;
-    object-fit: contain;
+    object-fit: contain; /* картинка целиком, без обрезки */
+    background: #000;
     border: 0;
     border-radius: 18px;
     box-shadow: 0 0 0 1px rgba(143, 233, 207, 0.25), 0 18px 46px rgba(0, 0, 0, 0.5);
@@ -447,12 +449,16 @@
     }
 
     .call-overlay.is-gallery .call-tile {
+        flex: none;
+        width: 100%;
         max-width: 100%;
     }
 
     .call-overlay.is-gallery .call-remote,
     .call-overlay.is-gallery .call-local {
-        max-height: calc((100vh - 330px) / 2);
+        aspect-ratio: auto;
+        height: calc((100vh - 330px) / 2);
+        max-height: none;
     }
 }
 

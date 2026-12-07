@@ -19,6 +19,7 @@ import {openDevice} from "./CallDevices";
 const RING_TIMEOUT_MS = 45000; // сколько звоним, пока не ответили
 const INVITE_REPEAT_MS = 3000; // повтор вызова, пока звоним
 const DISCONNECT_GRACE_MS = 8000; // обрыв связи: ждём, вдруг вернётся
+const VIDEO_MAX_BITRATE = 3000000; // потолок своего видео, бит/с (идёт через relay)
 
 const IDLE = {phase: "idle"};
 let state = IDLE; // см. setState
@@ -172,6 +173,7 @@ async function createPeerConnection() {
     pc.onconnectionstatechange = () => {
         const s = pc?.connectionState;
         if (s === "connected") {
+            tuneVideo();
             clearTimeout(graceTimer);
             if (state.phase !== "active") {
                 stopRingtone();
@@ -198,6 +200,18 @@ async function createPeerConnection() {
 async function attachCamera() {
     const track = localStream?.getVideoTracks()[0] || null;
     if (videoSender) await videoSender.replaceTrack(track);
+}
+
+// Качество своего видео. По умолчанию при слабой сети браузер уменьшает
+// разрешение, и у собеседника «пиксели»: лучше пусть реже кадры, но чётко.
+async function tuneVideo() {
+    try {
+        const params = videoSender?.getParameters?.();
+        if (!params?.encodings?.length) return;
+        params.degradationPreference = "maintain-resolution";
+        params.encodings[0].maxBitrate = VIDEO_MAX_BITRATE;
+        await videoSender.setParameters(params);
+    } catch (e) { /* браузер не умеет — остаётся как есть */ }
 }
 
 async function flushIce() {
