@@ -105,6 +105,7 @@ export default function CallOverlay() {
     const selfFull = hasLocalVideo && !hasRemoteVideo && !screenOn;
     const mini = minimized && phase !== "incoming";
     const showSettings = !mini && phase !== "incoming" && phase !== "ended";
+    const showCode = !mini && phase === "active";
     const minimize = () => {
         // в первый раз — справа под шапкой чата, дальше — где оставили
         setPosition((p) => stickMini(p || {x: miniMaxX(), y: 76, edge: "right"}));
@@ -147,7 +148,7 @@ export default function CallOverlay() {
     return (
         <div className={mini
             ? `call-overlay is-mini is-${phase}${reason ? " has-reason" : ""}${hasRemoteVideo || hasLocalVideo ? " has-video" : ""}${gallery ? " is-both" : ""}${peerSharing ? " is-peer-screen" : ""}${dragging ? " is-dragging" : ""}${snapping && !dragging ? " is-snapping" : ""}`
-            : `call-overlay is-${phase}${reason ? " has-reason" : ""}${hasRemoteVideo || selfFull ? " has-video" : ""}${selfFull ? " is-self-video" : ""}${gallery ? " is-gallery" : ""}${peerSharing ? " is-peer-screen" : ""}${showSettings && settings.open ? " has-panel" : ""}`}
+            : `call-overlay is-${phase}${reason ? " has-reason" : ""}${hasRemoteVideo || selfFull ? " has-video" : ""}${selfFull ? " is-self-video" : ""}${gallery ? " is-gallery" : ""}${peerSharing ? " is-peer-screen" : ""}${showSettings && settings.open ? " has-panel" : ""}${showCode ? " has-code" : ""}`}
              style={mini ? {left: position.x, top: position.y} : undefined}
              onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={stopDrag} onPointerCancel={stopDrag}
              role="dialog" aria-label="Call">
@@ -159,6 +160,17 @@ export default function CallOverlay() {
             {showSettings && settings.panel}
             {/* звук собеседника отдельно; его видео на весь экран, пока камера включена */}
             <audio ref={audioRef} autoPlay/>
+            {/* код сверки — наверху по центру */}
+            {showCode && (
+                <div className="call-secure">
+                    {securityCode ? (
+                        <>
+                            <span className="call-secure-code"><LockIcon/><span>{securityCode}</span></span>
+                            <span className="call-secure-text">If {peerName} sees the same numbers, the call is secure</span>
+                        </>
+                    ) : <span className="call-secure-text">Securing the call…</span>}
+                </div>
+            )}
             <div className="call-center">
                 {!hasRemoteVideo && (!hasLocalVideo || screenOn) && (
                     <div className={`call-avatar${phase === "incoming" || phase === "outgoing" ? " is-pulsing" : ""}`}>
@@ -182,14 +194,6 @@ export default function CallOverlay() {
                    aria-live={phase === "active" ? "off" : "polite"}>
                     {(phase !== "ended" && cameraError) || title}
                 </p>
-                {!mini && phase === "active" && (securityCode ? (
-                    <div className="call-secure">
-                        <span className="call-secure-code"><LockIcon/><span>{securityCode}</span></span>
-                        <span className="call-secure-text">If {peerName} sees the same numbers, the call is secure</span>
-                    </div>
-                ) : (
-                    <div className="call-secure"><span className="call-secure-text">Securing the call…</span></div>
-                ))}
             </div>
 
             <div className="call-stage">

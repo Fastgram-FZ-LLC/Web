@@ -1754,12 +1754,18 @@ button.call-setup-caret, button.call-setup-close, button.call-setup-cancel, butt
 
 /* ===== Код сверки: звонок защищён ===== */
 .call-secure {
+    position: absolute;
+    top: calc(12px + env(safe-area-inset-top));
+    left: 0;
+    right: 0;
+    z-index: 2;
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 2px;
-    max-width: min(100%, 340px);
-    margin-top: 4px;
+    width: fit-content;
+    max-width: min(calc(100% - 136px), 380px); /* слева кнопка «свернуть» */
+    margin: 0 auto;
     padding: 8px 16px;
     box-sizing: border-box;
     border: 1px solid rgba(255, 255, 255, 0.2);
@@ -1794,7 +1800,37 @@ button.call-setup-caret, button.call-setup-close, button.call-setup-cancel, butt
     text-align: center;
 }
 
-/* обе камеры: над кадрами нужно место и под код */
-.call-overlay.is-gallery.is-active:not(.is-mini) .call-stage {
-    top: calc(138px + env(safe-area-inset-top));
+/* всё, что было наверху, — ниже кода */
+.call-overlay.has-code .call-center {
+    margin-top: max(6vh, 92px);
+}
+
+.call-overlay.has-code.has-video .call-center,
+.call-overlay.has-code.is-gallery .call-center {
+    margin-top: 92px;
+}
+
+.call-overlay.has-code.is-gallery .call-stage {
+    top: calc(142px + env(safe-area-inset-top));
+}
+
+.call-overlay.has-code:not(.is-gallery):not(.is-peer-screen) .call-local:not(.is-full) {
+    top: calc(106px + env(safe-area-inset-top));
+}
+
+/* чужой экран: места над ним мало, имя уже есть в подписи кода */
+.call-overlay.has-code.is-peer-screen .call-name {
+    display: none;
+}
+
+.call-overlay.has-code.is-peer-screen .call-center {
+    margin-top: 68px;
+}
+
+/* слева открыты настройки — код по центру оставшегося места */
+@media (min-width: 761px) {
+    .call-overlay.has-panel .call-secure {
+        left: 352px;
+        max-width: min(calc(100% - 368px), 380px);
+    }
 }
