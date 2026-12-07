@@ -21,6 +21,7 @@ const DISCONNECT_GRACE_MS = 8000; // обрыв связи: ждём, вдруг
 const IDLE = {phase: "idle"};
 let state = IDLE; // см. setState
 const listeners = new Set();
+const logListeners = new Set(); // кому сообщить, чем закончился исходящий звонок
 let pc = null;
 let localStream = null;
 let remoteStream = null; // звук собеседника
@@ -48,6 +49,23 @@ export function subscribeCall(fn) {
 function setState(patch) {
     state = patch === IDLE ? IDLE : {...state, ...patch};
     listeners.forEach((fn) => fn(state));
+}
+
+// fn({peerId, callId, status, duration_s}) — см. utils/CallRecord
+export function onCallLog(fn) {
+    logListeners.add(fn);
+    return () => logListeners.delete(fn);
+}
+
+// Чем закончился наш звонок (до setState: смотрим на ещё живое состояние)
+function callStatus(reason) {
+    if (state.startedAt) return "completed";
+    if (reason === "Declined") return "declined";
+    if (reason === "Busy") return "busy";
+    if (reason === "No answer" || reason === "User is offline") return "missed";
+    // положили трубку сами или собеседник — до того как соединилось
+    if (reason === "" || reason === "Missed") return "cancelled";
+    return "failed";
 }
 
 export function getCallStreams() {
@@ -191,8 +209,18 @@ async function flushIce() {
 }
 
 // Закончить: освободить камеру/микрофон и соединение, показать итог на секунду.
-function finish(reason = "", notifyPeer = false) {
+function finish(reason = "", notifyPeer = false, log = true) {
     if (state.phase === "idle" || state.phase === "ended") return;
+    // запись в переписку делает только звонящий — иначе их было бы две
+    if (log && state.direction === "out") {
+        const record = {
+            peerId: state.peerId,
+            callId: state.callId,
+            status: callStatus(reason),
+            duration_s: state.startedAt ? Math.floor((Date.now() - state.startedAt) / 1000) : 0,
+        };
+        logListeners.forEach((fn) => fn(record));
+    }
     if (notifyPeer) signal("end");
     clearTimeout(ringTimer);
     clearTimeout(graceTimer);
@@ -248,6 +276,8 @@ export async function startCall(peer) {
         cameraError: "",
         direction: "out",
         reason: "",
+        startedAt: 0, // от прошлого звонка не должно остаться
+        seconds: 0,
     });
     startRingtone("outgoing");
     signal("invite");
@@ -365,6 +395,8 @@ export async function handleCallSignal(ev, resolvePeer) {
             peerAvatar: peer.avatar,
             direction: "in",
             reason: "",
+            startedAt: 0,
+            seconds: 0,
         });
         startRingtone("incoming");
         clearTimeout(ringTimer);
@@ -453,7 +485,9 @@ export function initCalls() {
     const off = onWS("call_signal", (payload) => {
         if (payload?.is_ok !== false || payload?.call_id !== state.callId) return;
         if (payload.kind !== "invite") return;
-        finish(payload.error === "offline" ? "User is offline" : (payload.error || "Could not call"));
+        const offline = payload.error === "offline";
+        // отказ сервера (нельзя звонить и т.п.) — звонка не было, записывать нечего
+        finish(offline ? "User is offline" : (payload.error || "Could not call"), false, offline);
     });
     offSignalReply = () => {
         off();

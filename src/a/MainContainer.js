@@ -40,7 +40,9 @@ import dbmgr from "../utils/IDB";
 import ChatMenuIcon from '@mui/icons-material/MoreVert';
 import CallIcon from '@mui/icons-material/CallOutlined';
 import CallOverlay from "./CallOverlay";
-import {startCall, handleCallSignal, initCalls} from "../utils/Calls";
+import {startCall, handleCallSignal, initCalls, onCallLog} from "../utils/Calls";
+import {callRecord, callTitle, callMessageText, isCallSeenByCallee} from "../utils/CallRecord";
+import CallRecordRow from "./CallRecordRow";
 import ArrowBackIcon from '@mui/icons-material/ArrowBackRounded';
 import CloseChatIcon from '@mui/icons-material/CloseRounded';
 import NotificationIcon from '@mui/icons-material/NotificationsNone';
@@ -170,7 +172,8 @@ async function sendPendingMessage(p) {
     sentHere.add(p.client_message_id);
     if (!isResend) sendStartedAt.set(p.client_message_id, performance.now());
     // фото, которое сервер уже хранит (по хешу), второй раз не грузим
-    const media = p.contents.media
+    const isCall = Boolean(p.contents.media?.call);
+    const media = p.contents.media && !isCall
         ? await dedupePhotos(p.contents.media, sendFullPhotos.has(p.client_message_id))
         : null;
     // всё это уже есть на сервере — ничего не грузим, показываем быструю волну
@@ -190,6 +193,8 @@ async function sendPendingMessage(p) {
                 content_type: "photo",
                 contents: {type: "photo", text: p.contents.text, media},
             } : {}),
+            // запись о звонке
+            ...(isCall ? {content_type: "call", contents: {type: "call", text: p.contents.text, media: p.contents.media}} : {}),
             client_message_id: p.client_message_id,
             ...(isResend ? {is_resend: true} : {}),
             from_user: {id: p.user_data.from_user.id},
@@ -1272,6 +1277,35 @@ export default function MainContainer({setPage}) {
         return false;
     }
 
+    // ===== Запись о звонке =====
+    // Закончился наш исходящий — кладём в переписку обычное сообщение (с повторами,
+    // если связи сейчас нет). Чат при этом может быть и не открыт.
+    const sendCallRecordRef = useRef(null);
+    sendCallRecordRef.current = ({peerId, callId, status, duration_s}) => {
+        const fromId = parseInt(JSON.parse(localStorage.getItem("DC1-USR-ACC"))?.id || 0);
+        const chatId = userChatsRef.current.find((c) => c?.user_id === peerId)?.chat_id
+            ?? (Number(selectedChat) === peerId ? currentChatId : null);
+        const call = {status, duration_s};
+        const clientMessageId = `web-call-${callId}`;
+        const pending = {
+            local_id: clientMessageId,
+            client_message_id: clientMessageId,
+            seq: ++sendSeq,
+            pending: true,
+            chat: {id: chatId},
+            target_id: peerId,
+            user_data: {from_user: {id: fromId}},
+            info: {sent_at: Math.floor(Date.now() / 1000)},
+            contents: {type: "call", text: callMessageText(call), media: {call}},
+            after_id: Number(lastMessageByChat.get(chatId)?.id) || 0,
+        };
+        pendingRef.current = [...pendingRef.current, pending];
+        if (!sendOrQueue(pending, findPending)) pending.throttled = true;
+        setPendingMessages((prev) => [...prev, pending]);
+        if (chatId === currentChatId && isChatNearEnd()) scrollChatToEnd();
+    };
+    useEffect(() => onCallLog((record) => sendCallRecordRef.current(record)), []);
+
     // ===== Чаты и сообщения =====
     // Сначала показываем сохранённые (кэш — мгновенно), затем свежие с
     // сервера. Чаты, сообщения и подписка на события запрашиваются разом, как
@@ -1691,12 +1725,14 @@ export default function MainContainer({setPage}) {
             if (type === "receive_message") setPeerTyping(msg['chat']?.['id'], false);
             addLive(msg);
             if (seenBefore) return;
-            if (type === "receive_message") {
+            // разговор, в котором участвовал сам, — не новость: без звука и счётчика
+            const ownCall = callRecord(msg) && isCallSeenByCallee(callRecord(msg));
+            if (type === "receive_message" && !ownCall) {
                 const chatOfMsg = userChatsRef.current.find((c) => c?.chat_id === msg['chat']?.['id']);
                 if (!isChatMuted(chatOfMsg)) playReceiveSound();
             }
             const isOpenChat = msg['chat']?.['id'] === currentChatIdRef.current;
-            if (type === "receive_message" && !isOpenChat) unreadChats.push(msg['chat']?.['id']);
+            if (type === "receive_message" && !isOpenChat && !ownCall) unreadChats.push(msg['chat']?.['id']);
             if (!isOpenChat) return;
             if (isChatNearEnd()) {
                 scrollChatToEnd();
@@ -2947,6 +2983,9 @@ export default function MainContainer({setPage}) {
                 sender = "Unknown";
             }
 
+            const call = callRecord(message);
+            if (call) return callTitle(call, sender === "You");
+
             // Определяем текст
             const photoCount = messagePhotos(message).length;
             if (photoCount) {
@@ -3063,7 +3102,7 @@ export default function MainContainer({setPage}) {
     const openMessageMenu = (event, item) => {
         const isOwn = Number(item?.user_data?.from_user?.id) === Number(myAccount?.id);
         const saved = !item?.pending && !item?.failed && Number(item?.id) > 0;
-        const hasText = Boolean(item?.contents?.text);
+        const hasText = Boolean(item?.contents?.text) && !callRecord(item);
         const canDeleteForMe = isOwn && saved;
         const canDeleteForEveryone = isOwn && saved;
         const canCopy = hasText;
@@ -3654,10 +3693,11 @@ export default function MainContainer({setPage}) {
                                         const photos = messagePhotos(item);
                                         const jumbo = photos.length ? 0 : emojiOnlyCount(item['contents']?.['text']);
                                         const jumboClass = jumbo ? ` is-jumbo jumbo-${jumbo}` : "";
+                                        const call = callRecord(item);
                                         return (
                                             <Fragment key={rowKey(item)}>
                                                 <div
-                                                    className={`message ${messageAuthor}${jumboClass}${isSeriesEnd ? " has-tail" : ""}${photos.length ? " has-photo" : ""}${photos.length && !item?.contents?.text ? " is-photo-only" : ""}${item.pending ? " is-pending" : ""}${item.failed ? " is-failed" : ""}${isNew ? " is-new" : ""}${searchHit && searchHit.chatId === currentChatId && Number(item.id) === searchHit.id ? " is-search-hit" : ""}`}
+                                                    className={`message ${messageAuthor}${jumboClass}${isSeriesEnd ? " has-tail" : ""}${photos.length ? " has-photo" : ""}${photos.length && !item?.contents?.text ? " is-photo-only" : ""}${item.pending ? " is-pending" : ""}${item.failed ? " is-failed" : ""}${call ? " is-call" : ""}${isNew ? " is-new" : ""}${searchHit && searchHit.chatId === currentChatId && Number(item.id) === searchHit.id ? " is-search-hit" : ""}`}
                                                     data-msg-id={Number(item.id) > 0 ? item.id : undefined}
                                                     onContextMenu={(event) => openMessageMenu(event, item)}
                                                 >
@@ -3684,7 +3724,11 @@ export default function MainContainer({setPage}) {
                                                     {photos.length > 0 && (
                                                         <MessagePhotos photos={photos} chatId={item?.chat?.id} messageId={item?.id} uploadId={!item.failed && item.client_message_id && ((item.pending) || (hasUploadProgress(item.client_message_id) && !isRevealed(item.client_message_id))) ? item.client_message_id : null}/>
                                                     )}
-                                                    <EmojiText text={item?.contents?.text ?? ""}/>
+                                                    {call ? (
+                                                        <CallRecordRow call={call} own={messageAuthor === "MessageFromMe"} onCall={handleCall}/>
+                                                    ) : (
+                                                        <EmojiText text={item?.contents?.text ?? ""}/>
+                                                    )}
                                                     {/* Невидимая копия времени в конце текста: держит для него место.
                                                         Само время закреплено в правом нижнем углу пузыря. */}
                                                     <small className="message-time-spacer" aria-hidden="true">

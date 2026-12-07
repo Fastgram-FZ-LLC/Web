@@ -238,3 +238,61 @@
 .ringtone-switch.is-on i {
     transform: translateX(18px);
 }
+
+/* ===== Запись о звонке в ленте ===== */
+.call-record {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 190px;
+    padding: 2px 4px 12px 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.call-record-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: rgba(143, 233, 207, 0.18);
+    color: #8fe9cf;
+}
+
+.call-record-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.call-record-title {
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.call-record-meta {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.82rem;
+    opacity: 0.75;
+}
+
+.call-record-meta svg {
+    font-size: 0.95rem;
+    color: #8fe9cf;
+}
+
+.call-record.is-unanswered .call-record-meta svg {
+    color: #ff8a8a;
+}
+
+.message.is-call .message-time-spacer {
+    display: none;
+}
