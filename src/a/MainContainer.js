@@ -34,7 +34,7 @@ import ChatMenuIcon from '@mui/icons-material/MoreVert';
 import CallIcon from '@mui/icons-material/CallOutlined';
 import CallOverlay from "./CallOverlay";
 import CallSetup from "./CallSetup";
-import {startCall, handleCallSignal, initCalls, onCallLog, subscribeCall, getCall} from "../utils/Calls";
+import {startCall, callSupportError, handleCallSignal, initCalls, onCallLog, subscribeCall, getCall} from "../utils/Calls";
 import {callRecord, callTitle, callMessageText, isCallSeenByCallee} from "../utils/CallRecord";
 import CallRecordRow, {ChatListCallIcon} from "./CallRecordRow";
 import ArrowBackIcon from '@mui/icons-material/ArrowBackRounded';
@@ -2524,6 +2524,12 @@ export default function MainContainer({setPage}) {
         // звонок свёрнут в окошко, а нажали «позвонить» ещё раз
         if (!["idle", "ended"].includes(getCall().phase)) {
             showTopHint("You are already in a call");
+            return;
+        }
+        // не умеет браузер — говорим сразу, не открывая окно звонка
+        const unsupported = callSupportError();
+        if (unsupported) {
+            showTopHint(unsupported, 4500);
             return;
         }
         // сначала окно с превью и настройками, звонок — по кнопке в нём

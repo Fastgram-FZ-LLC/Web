@@ -5,6 +5,7 @@ import VideocamIcon from "@mui/icons-material/VideocamRounded";
 import VideocamOffIcon from "@mui/icons-material/VideocamOffRounded";
 import CallEndIcon from "@mui/icons-material/CallEndRounded";
 import CallIcon from "@mui/icons-material/CallRounded";
+import LockIcon from "@mui/icons-material/LockRounded";
 import MinimizeIcon from "@mui/icons-material/CloseFullscreenRounded";
 import ExpandIcon from "@mui/icons-material/OpenInFullRounded";
 import SettingsIcon from "@mui/icons-material/SettingsRounded";
@@ -94,7 +95,7 @@ export default function CallOverlay() {
     });
 
     if (!call || call.phase === "idle") return null;
-    const {phase, peerName, peerAvatar, muted, cameraOn, peerCamera, peerScreen, screenOn, peerMuted, cameraError, seconds, reason, reconnecting, direction} = call;
+    const {phase, peerName, peerAvatar, muted, cameraOn, peerCamera, peerScreen, screenOn, peerMuted, cameraError, seconds, reason, reconnecting, direction, securityCode, unsupported} = call;
     const hasRemoteVideo = Boolean(peerCamera && remoteVideoStream && phase === "active");
     const hasLocalVideo = Boolean((cameraOn || screenOn) && localStream && phase !== "ended");
     const peerSharing = hasRemoteVideo && peerScreen;
@@ -137,7 +138,7 @@ export default function CallOverlay() {
         ? <img src={peerAvatar} alt=""/>
         : <span>{(peerName || "?").slice(0, 1).toUpperCase()}</span>;
     const title = phase === "incoming"
-        ? "Incoming call"
+        ? (unsupported || "Incoming call")
         : phase === "outgoing" ? "Calling…"
             : phase === "connecting" ? "Connecting…"
                 : phase === "ended" ? (reason || "Call ended")
@@ -181,6 +182,14 @@ export default function CallOverlay() {
                    aria-live={phase === "active" ? "off" : "polite"}>
                     {(phase !== "ended" && cameraError) || title}
                 </p>
+                {!mini && phase === "active" && (securityCode ? (
+                    <div className="call-secure">
+                        <span className="call-secure-code"><LockIcon/><span>{securityCode}</span></span>
+                        <span className="call-secure-text">If {peerName} sees the same numbers, the call is secure</span>
+                    </div>
+                ) : (
+                    <div className="call-secure"><span className="call-secure-text">Securing the call…</span></div>
+                ))}
             </div>
 
             <div className="call-stage">
@@ -202,9 +211,11 @@ export default function CallOverlay() {
                         <button type="button" className="call-btn is-decline" onClick={rejectCall} aria-label="Decline">
                             <CallEndIcon/>
                         </button>
-                        <button type="button" className="call-btn is-accept" onClick={acceptCall} aria-label="Accept">
-                            <CallIcon/>
-                        </button>
+                        {!unsupported && (
+                            <button type="button" className="call-btn is-accept" onClick={acceptCall} aria-label="Accept">
+                                <CallIcon/>
+                            </button>
+                        )}
                     </>
                 ) : phase === "ended" ? null : (
                     <>

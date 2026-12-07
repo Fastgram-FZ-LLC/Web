@@ -1,6 +1,8 @@
 import {onWS, sendWS} from "./Websocket";
 import {startRingtone, stopRingtone, playCallEndSound} from "./Sounds";
 import {createCamera, createMicrophone} from "./CallMedia";
+import {commitment, createKeys, deriveSecrets, fingerprintOf} from "./CallCrypto";
+import {canSecureCalls, createShield, preferVP8} from "./CallShield";
 
 // ===== Звонки (голос и видео) =====
 // Звонок один: начинается голосом, камеру каждый включает и выключает сам по ходу
@@ -12,6 +14,8 @@ import {createCamera, createMicrophone} from "./CallMedia";
 // собеседников друг другу не раскрываются. Через fastcore — сигнализация
 // (call_signal): кто кому звонит, SDP, ICE. Адрес relay и временные ключи
 // выдаёт fastcore (call_config); если relay не настроен, звонок не начинаем.
+// Шифрование сквозное: поверх DTLS-SRTP каждый кадр ещё раз шифруется AES-256, а
+// участники сверяют код из 8 цифр (см. CallCrypto). Незащищённых звонков нет.
 //
 // Порядок: звонящий шлёт invite → у собеседника звонит → accept → звонящий делает
 // offer → собеседник отвечает answer → обмен ICE → связь (connected).
@@ -20,6 +24,9 @@ const RING_TIMEOUT_MS = 45000; // сколько звоним, пока не о�
 const INVITE_REPEAT_MS = 3000; // повтор вызова, пока звоним
 const DISCONNECT_GRACE_MS = 8000; // обрыв связи: ждём, вдруг вернётся
 const VIDEO_MAX_BITRATE = 3000000; // потолок своего видео, бит/с (идёт через relay)
+const SECURE_TIMEOUT_MS = 15000; // соединились, а ключи так и не сошлись
+const OLD_PEER = "The other side needs to reload Fastgram";
+const UNSUPPORTED = "Calls are not supported in this browser. Please update it";
 
 const IDLE = {phase: "idle"};
 let state = IDLE; // см. setState
@@ -46,6 +53,10 @@ let secondTimer = 0;
 let offSignalReply = null;
 let iceConfig = null; // ответ call_config для текущего звонка
 let relayCandidates = 0; // сколько кандидатов через relay нашлось (для подсказки об ошибке)
+let shield = null; // второй слой шифрования (CallShield)
+let secure = null; // обмен ключами текущего звонка
+let remoteTaken = false; // SDP собеседника принимаем один раз: подменить его по ходу нельзя
+let secureTimer = 0;
 
 export function getCall() {
     return state;
@@ -183,24 +194,45 @@ function sendMediaState() {
     }
 }
 
+// Шифрование обоих направлений дорожки. Подключать сразу, как она появилась в
+// соединении: у получателя, подключённого позже, видео идёт мимо расшифровки.
+function protectBoth(transceiver, kind) {
+    shield.protect(transceiver.sender, "encrypt", kind);
+    shield.protect(transceiver.receiver, "decrypt", kind);
+}
+
 // Соединение с собеседником: добавляем свои дорожки, ловим его
 async function createPeerConnection() {
     const config = iceConfig || await askIceServers();
     if (!config.relay) throw new Error("The call server is not available");
+    shield?.stop();
+    shield = createShield();
+    secure = null;
+    remoteTaken = false;
     // только через relay: никаких прямых (P2P) путей
-    pc = new RTCPeerConnection({iceServers: config.servers, iceTransportPolicy: "relay"});
+    pc = new RTCPeerConnection({...shield.config, iceServers: config.servers, iceTransportPolicy: "relay"});
     remoteStream = new MediaStream();
     remoteVideoStream = null;
     videoSender = null;
     pendingIce = [];
     relayCandidates = 0;
-    localStream.getAudioTracks().forEach((track) => { audioSender = pc.addTrack(track, localStream); });
+    localStream.getAudioTracks().forEach((track) => {
+        audioSender = pc.addTrack(track, localStream);
+        protectBoth(pc.getTransceivers().find((t) => t.sender === audioSender), "audio");
+    });
     // канал с заранее согласованным номером: обе стороны создают его сами
     stateChannel = pc.createDataChannel("state", {negotiated: true, id: 0});
-    stateChannel.onopen = sendMediaState;
+    stateChannel.onopen = () => {
+        sendReveal();
+        sendMediaState();
+    };
     stateChannel.onmessage = (event) => {
         try {
             const peer = JSON.parse(event.data);
+            if (peer.key !== undefined) {
+                checkReveal(peer.key);
+                return;
+            }
             setState({
                 peerCamera: Boolean(peer.camera),
                 peerScreen: Boolean(peer.screen),
@@ -228,6 +260,12 @@ async function createPeerConnection() {
         if (s === "connected") {
             tuneVideo();
             clearTimeout(graceTimer);
+            if (!state.securityCode) {
+                clearTimeout(secureTimer);
+                secureTimer = setTimeout(() => {
+                    if (!state.securityCode) finish("Could not secure the call", true);
+                }, SECURE_TIMEOUT_MS);
+            }
             if (state.phase !== "active") {
                 stopRingtone();
                 setState({phase: "active", startedAt: Date.now(), seconds: 0});
@@ -247,6 +285,39 @@ async function createPeerConnection() {
         }
         if (s === "connected") setState({reconnecting: false});
     };
+}
+
+// ----- Обмен ключами (порядок — в CallCrypto) -----
+
+// Ключи сошлись: включаем шифрование кадров и показываем код сверки
+async function applySecrets(exchange) {
+    const secrets = await deriveSecrets(exchange);
+    if (secure !== exchange.owner || !shield) return; // звонок уже другой
+    shield.setKeys(secrets);
+    clearTimeout(secureTimer);
+    setState({securityCode: secrets.code});
+}
+
+// звонящий раскрывает свой ключ — только получив ключ собеседника
+function sendReveal() {
+    if (secure?.reveal && stateChannel?.readyState === "open") {
+        stateChannel.send(JSON.stringify({key: secure.reveal}));
+    }
+}
+
+// собеседник звонящего: ключ должен совпасть с обещанным в начале
+async function checkReveal(callerPublicKey) {
+    const current = secure;
+    if (!current?.promise || current.revealed || typeof callerPublicKey !== "string") return;
+    current.revealed = true;
+    try {
+        if (await commitment(current.callerFingerprint, callerPublicKey) !== current.promise) {
+            throw new Error("commitment mismatch");
+        }
+        await applySecrets({...current, callerPublicKey, owner: current});
+    } catch (e) {
+        if (secure === current) finish("Security check failed", true);
+    }
 }
 
 // Свою камеру (если уже включена) подключаем к месту под видео
@@ -296,9 +367,13 @@ function finish(reason = "", notifyPeer = false, log = true) {
     clearTimeout(ringTimer);
     clearTimeout(graceTimer);
     clearInterval(secondTimer);
+    clearTimeout(secureTimer);
     stopRingtone();
     try { pc?.close(); } catch (e) { /* уже закрыто */ }
     pc = null;
+    shield?.stop();
+    shield = null;
+    secure = null;
     videoSender = null;
     audioSender = null;
     stateChannel = null;
@@ -320,11 +395,19 @@ function finish(reason = "", notifyPeer = false, log = true) {
 
 // ----- Действия пользователя -----
 
+// "" — звонить можно; иначе почему нет (показываем это человеку)
+export function callSupportError() {
+    if (typeof RTCPeerConnection !== "function" || !canSecureCalls()) return UNSUPPORTED;
+    if (!navigator.mediaDevices?.getUserMedia) return "Calls need a secure (https) connection";
+    return "";
+}
+
 // peer: {id, name, avatar}
 // options из окна перед звонком: микрофон выключен / камера включена
 export async function startCall(peer, {muted = false, camera: withCamera = false} = {}) {
     if (state.phase !== "idle" && state.phase !== "ended") return {error: "You are already in a call"};
-    if (typeof RTCPeerConnection !== "function") return {error: "Calls are not supported in this browser"};
+    const unsupported = callSupportError();
+    if (unsupported) return {error: unsupported};
     // без relay-сервера звонков нет (прямых соединений мы не делаем)
     const config = await askIceServers();
     if (!config.relay) {
@@ -363,6 +446,7 @@ export async function startCall(peer, {muted = false, camera: withCamera = false
         cameraError: "",
         direction: "out",
         reason: "",
+        securityCode: "",
         startedAt: 0, // от прошлого звонка не должно остаться
         seconds: 0,
     });
@@ -380,7 +464,7 @@ export async function startCall(peer, {muted = false, camera: withCamera = false
 }
 
 export async function acceptCall() {
-    if (state.phase !== "incoming") return;
+    if (state.phase !== "incoming" || state.unsupported) return;
     stopRingtone();
     try {
         iceConfig = await askIceServers();
@@ -411,7 +495,8 @@ export async function acceptCall() {
 
 export function rejectCall() {
     if (state.phase !== "incoming") return;
-    signal("reject");
+    // звонящему — настоящая причина, а не просто «отклонил»
+    signal("reject", state.unsupported ? {reason: "unsupported"} : null);
     finish("");
 }
 
@@ -548,6 +633,9 @@ export async function handleCallSignal(ev, resolvePeer) {
             peerAvatar: peer.avatar,
             direction: "in",
             reason: "",
+            securityCode: "",
+            // здесь ответить нельзя; сами не сбрасываем — ответят на другом устройстве
+            unsupported: callSupportError(),
             startedAt: 0,
             seconds: 0,
         });
@@ -574,39 +662,86 @@ export async function handleCallSignal(ev, resolvePeer) {
             try {
                 await createPeerConnection();
                 // звонящий сразу закладывает место под видео, даже с выключенной камерой
-                videoSender = pc.addTransceiver("video", {direction: "sendrecv"}).sender;
+                const slot = pc.addTransceiver("video", {direction: "sendrecv"});
+                videoSender = slot.sender;
+                protectBoth(slot, "video");
+                preferVP8(slot);
                 await attachCamera();
                 const offer = await pc.createOffer();
                 await pc.setLocalDescription(offer);
-                signal("offer", {type: offer.type, sdp: offer.sdp});
+                const keys = await createKeys();
+                const callerFingerprint = fingerprintOf(pc.localDescription.sdp);
+                secure = {keys, callerFingerprint};
+                signal("offer", {
+                    type: offer.type,
+                    sdp: offer.sdp,
+                    e2e: await commitment(callerFingerprint, keys.publicKey),
+                });
             } catch (e) {
                 finish("Could not connect the call", true);
             }
             break;
         case "offer":
-            if (!pc) return;
+            if (!pc || state.direction !== "in" || remoteTaken) return;
+            remoteTaken = true;
+            if (typeof ev.data?.e2e !== "string") {
+                finish(OLD_PEER, true);
+                return;
+            }
             try {
-                await pc.setRemoteDescription(ev.data);
+                const callerFingerprint = fingerprintOf(ev.data.sdp);
+                await pc.setRemoteDescription({type: "offer", sdp: ev.data.sdp});
                 // место под видео пришло в offer — разрешаем себе тоже слать
                 const slot = pc.getTransceivers().find((t) => t.receiver.track.kind === "video");
                 if (slot) {
                     slot.direction = "sendrecv";
                     videoSender = slot.sender;
+                    protectBoth(slot, "video");
+                    preferVP8(slot);
                     await attachCamera();
                 }
                 await flushIce();
                 const answer = await pc.createAnswer();
                 await pc.setLocalDescription(answer);
-                signal("answer", {type: answer.type, sdp: answer.sdp});
+                const keys = await createKeys();
+                secure = {
+                    promise: ev.data.e2e,
+                    privateKey: keys.privateKey,
+                    isCaller: false,
+                    callId,
+                    callerFingerprint,
+                    calleeFingerprint: fingerprintOf(pc.localDescription.sdp),
+                    calleePublicKey: keys.publicKey,
+                };
+                signal("answer", {type: answer.type, sdp: answer.sdp, e2e: keys.publicKey});
             } catch (e) {
                 finish("Could not connect the call", true);
             }
             break;
         case "answer":
-            if (!pc) return;
+            if (!pc || state.direction !== "out" || !secure || remoteTaken) return;
+            remoteTaken = true;
+            if (typeof ev.data?.e2e !== "string") {
+                finish(OLD_PEER, true);
+                return;
+            }
             try {
-                await pc.setRemoteDescription(ev.data);
+                const current = secure;
+                const calleeFingerprint = fingerprintOf(ev.data.sdp);
+                await pc.setRemoteDescription({type: "answer", sdp: ev.data.sdp});
                 await flushIce();
+                await applySecrets({
+                    owner: current,
+                    privateKey: current.keys.privateKey,
+                    isCaller: true,
+                    callId,
+                    callerFingerprint: current.callerFingerprint,
+                    calleeFingerprint,
+                    callerPublicKey: current.keys.publicKey,
+                    calleePublicKey: ev.data.e2e,
+                });
+                current.reveal = current.keys.publicKey;
+                sendReveal();
             } catch (e) {
                 finish("Could not connect the call", true);
             }
@@ -620,7 +755,9 @@ export async function handleCallSignal(ev, resolvePeer) {
             }
             break;
         case "reject":
-            finish("Declined");
+            finish(ev.data?.reason === "unsupported"
+                ? `Calls are not supported in ${state.peerName}'s browser`
+                : "Declined");
             break;
         case "busy":
             finish("Busy");

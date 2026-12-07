@@ -98,6 +98,7 @@
 .call-status {
     margin: 0;
     font-size: 1rem;
+    text-wrap: balance;
     color: rgba(255, 255, 255, 0.72);
     font-variant-numeric: tabular-nums;
 }
@@ -1749,4 +1750,51 @@ button.call-setup-caret, button.call-setup-close, button.call-setup-cancel, butt
 
 .chat-list-call.MuiSvgIcon-root.is-unanswered {
     color: #ff8a8a;
+}
+
+/* ===== Код сверки: звонок защищён ===== */
+.call-secure {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    max-width: min(100%, 340px);
+    margin-top: 4px;
+    padding: 8px 16px;
+    box-sizing: border-box;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 16px;
+    background: rgba(0, 0, 0, 0.35);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    animation: fg-call-fade 0.3s ease-out both;
+}
+
+.call-secure-code {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #ffffff;
+    font-size: 1.3rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    font-variant-numeric: tabular-nums;
+    user-select: text;
+}
+
+.call-secure-code .MuiSvgIcon-root {
+    font-size: 1.05rem;
+    color: #2fd3b5;
+}
+
+.call-secure-text {
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 0.78rem;
+    line-height: 1.35;
+    text-align: center;
+}
+
+/* обе камеры: над кадрами нужно место и под код */
+.call-overlay.is-gallery.is-active:not(.is-mini) .call-stage {
+    top: calc(138px + env(safe-area-inset-top));
 }
