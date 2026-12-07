@@ -16,13 +16,36 @@ import "./css/call.css";
 
 // свёрнутое окошко (те же размеры в call.css)
 const MINI_WIDTH = 260;
-const MINI_HEIGHT = 190;
+const MINI_HEIGHT = 250;
+
+const MINI_GAP = 8; // зазор до края экрана
+const miniMaxX = () => Math.max(MINI_GAP, window.innerWidth - MINI_WIDTH - MINI_GAP);
+const miniMaxY = () => Math.max(MINI_GAP, window.innerHeight - MINI_HEIGHT - MINI_GAP);
 
 // не даём утащить окошко за край экрана
-const clampMini = ({x, y}) => ({
-    x: Math.max(8, Math.min(x, window.innerWidth - MINI_WIDTH - 8)),
-    y: Math.max(8, Math.min(y, window.innerHeight - MINI_HEIGHT - 8)),
+const clampMini = ({x, y, edge}) => ({
+    x: Math.max(MINI_GAP, Math.min(x, miniMaxX())),
+    y: Math.max(MINI_GAP, Math.min(y, miniMaxY())),
+    edge,
 });
+
+// прижать к своему краю (и после изменения размеров окна тоже)
+const stickMini = (p) => {
+    const next = clampMini(p);
+    if (p.edge === "left") next.x = MINI_GAP;
+    if (p.edge === "right") next.x = miniMaxX();
+    if (p.edge === "top") next.y = MINI_GAP;
+    if (p.edge === "bottom") next.y = miniMaxY();
+    return next;
+};
+
+// отпустили — окошко прилипает к ближайшему краю
+const nearestEdge = ({x, y}) => Object.entries({
+    left: x - MINI_GAP,
+    right: miniMaxX() - x,
+    top: y - MINI_GAP,
+    bottom: miniMaxY() - y,
+}).sort((a, b) => a[1] - b[1])[0][0];
 
 // Окно звонка поверх всего: входящий (принять/отклонить), исходящий, разговор.
 // Звонок можно свернуть в перетаскиваемое окошко и пользоваться мессенджером.
@@ -34,12 +57,13 @@ export default function CallOverlay() {
     useEffect(() => subscribeCall(setCall), []);
     const [minimized, setMinimized] = useState(false);
     const [position, setPosition] = useState(null);
+    const [dragging, setDragging] = useState(false);
     const dragRef = useRef(null);
 
     // новый звонок всегда открывается на весь экран
     useEffect(() => setMinimized(false), [call?.callId]);
     useEffect(() => {
-        const keepInside = () => setPosition((p) => p && clampMini(p));
+        const keepInside = () => setPosition((p) => p && stickMini(p));
         window.addEventListener("resize", keepInside);
         return () => window.removeEventListener("resize", keepInside);
     }, []);
@@ -68,19 +92,25 @@ export default function CallOverlay() {
     const mini = minimized && phase !== "incoming";
     const minimize = () => {
         // в первый раз — справа под шапкой чата, дальше — где оставили
-        setPosition((p) => clampMini(p || {x: window.innerWidth, y: 76}));
+        setPosition((p) => stickMini(p || {x: miniMaxX(), y: 76, edge: "right"}));
         setMinimized(true);
     };
     const startDrag = (e) => {
         if (!mini || e.button !== 0 || e.target.closest("button")) return;
         dragRef.current = {dx: e.clientX - position.x, dy: e.clientY - position.y};
         e.currentTarget.setPointerCapture?.(e.pointerId);
+        setDragging(true);
     };
     const moveDrag = (e) => {
         const drag = dragRef.current;
         if (drag) setPosition(clampMini({x: e.clientX - drag.dx, y: e.clientY - drag.dy}));
     };
-    const stopDrag = () => { dragRef.current = null; };
+    const stopDrag = () => {
+        if (!dragRef.current) return;
+        dragRef.current = null;
+        setDragging(false);
+        setPosition((p) => stickMini({...p, edge: nearestEdge(p)}));
+    };
     const peerPicture = peerAvatar
         ? <img src={peerAvatar} alt=""/>
         : <span>{(peerName || "?").slice(0, 1).toUpperCase()}</span>;
@@ -93,7 +123,7 @@ export default function CallOverlay() {
 
     return (
         <div className={mini
-            ? `call-overlay is-mini is-${phase}${hasRemoteVideo || hasLocalVideo ? " has-video" : ""}`
+            ? `call-overlay is-mini is-${phase}${hasRemoteVideo || hasLocalVideo ? " has-video" : ""}${gallery ? " is-both" : ""}${dragging ? " is-dragging" : ""}`
             : `call-overlay is-${phase}${hasRemoteVideo || selfFull ? " has-video" : ""}${selfFull ? " is-self-video" : ""}${gallery ? " is-gallery" : ""}`}
              style={mini ? {left: position.x, top: position.y} : undefined}
              onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={stopDrag} onPointerCancel={stopDrag}
@@ -105,36 +135,37 @@ export default function CallOverlay() {
             )}
             {/* звук собеседника отдельно; его видео на весь экран, пока камера включена */}
             <audio ref={audioRef} autoPlay/>
-            <video ref={remoteRef} className="call-remote" autoPlay playsInline muted hidden={!hasRemoteVideo}/>
             <div className="call-center">
                 {!hasRemoteVideo && !hasLocalVideo && (
                     <div className={`call-avatar${phase === "incoming" || phase === "outgoing" ? " is-pulsing" : ""}`}>
                         {peerPicture}
                     </div>
                 )}
-                <div className="call-title">
-                    {/* на экране своё видео — аватарка собеседника рядом с именем */}
-                    {!mini && selfFull && <span className="call-title-avatar">{peerPicture}</span>}
-                    <h2 className="call-name">{peerName}</h2>
-                </div>
+                <h2 className="call-name">{peerName}</h2>
                 {!mini && selfFull && phase === "active" && (
                     <div className="call-peer-off" role="status">
                         <VideocamOffIcon/>
                         <span>{peerName}'s camera is off</span>
                     </div>
                 )}
-                <p className="call-status" aria-live="polite">{(phase !== "ended" && cameraError) || title}</p>
+                <p className={`call-status${phase === "active" && !reconnecting && !cameraError ? " is-timer" : ""}`}
+                   aria-live={phase === "active" ? "off" : "polite"}>
+                    {(phase !== "ended" && cameraError) || title}
+                </p>
             </div>
 
-            {hasLocalVideo && (
-                <video ref={localRef} className={`call-local${selfFull ? " is-full" : ""}`} autoPlay playsInline muted/>
-            )}
-            {gallery && !mini && (
-                <>
-                    <span className="call-tile-label is-peer">{peerName}</span>
-                    <span className="call-tile-label is-me">You</span>
-                </>
-            )}
+            <div className="call-stage">
+                <div className="call-tile">
+                    <video ref={remoteRef} className="call-remote" autoPlay playsInline muted hidden={!hasRemoteVideo}/>
+                    {gallery && !mini && <span className="call-tile-label">{peerName}</span>}
+                </div>
+                {hasLocalVideo && (
+                    <div className="call-tile">
+                        <video ref={localRef} className={`call-local${selfFull ? " is-full" : ""}`} autoPlay playsInline muted/>
+                        {gallery && !mini && <span className="call-tile-label is-me">You</span>}
+                    </div>
+                )}
+            </div>
 
             <div className="call-controls">
                 {phase === "incoming" ? (

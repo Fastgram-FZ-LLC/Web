@@ -542,123 +542,145 @@
     white-space: nowrap;
 }
 
-/* имя собеседника, при своём видео на весь экран — с аватаркой слева */
-.call-title {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    max-width: 100%;
-}
-
-.call-title .call-name {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.call-title-avatar {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 42px;
-    height: 42px;
-    overflow: hidden;
-    border-radius: 50%;
-    background: rgba(143, 233, 207, 0.35);
-    box-shadow: 0 0 0 2px rgba(143, 233, 207, 0.45);
-    font-size: 1.15rem;
-    font-weight: 700;
-    text-shadow: none;
-}
-
-.call-title-avatar img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-
 .call-peer-off .MuiSvgIcon-root {
     flex: none;
 }
 
-/* ===== Обе камеры включены: экран пополам ===== */
-.call-overlay.is-gallery {
-    padding-top: calc(16px + env(safe-area-inset-top));
-    background: #000;
+/* ===== Обе камеры включены: два кадра целиком, без обрезки ===== */
+.call-stage,
+.call-tile {
+    display: contents; /* вне галереи не влияют на расположение видео */
+}
+
+.call-overlay.is-gallery .call-stage {
+    position: absolute;
+    inset: calc(70px + env(safe-area-inset-top)) 12px calc(124px + env(safe-area-inset-bottom));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+}
+
+.call-overlay.is-gallery .call-tile {
+    position: relative;
+    display: block;
+    min-width: 0;
+    max-width: calc(50% - 6px);
+    line-height: 0;
 }
 
 .call-overlay.is-gallery .call-remote,
 .call-overlay.is-gallery .call-local {
-    position: absolute;
-    inset: 0 auto auto 0;
-    z-index: 0;
-    width: calc(50% - 2px);
-    height: 100%;
+    position: static;
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: calc(100vh - 200px);
+    object-fit: contain;
     border: 0;
-    border-radius: 0;
-    box-shadow: none;
+    border-radius: 18px;
+    box-shadow: 0 0 0 1px rgba(143, 233, 207, 0.25), 0 18px 46px rgba(0, 0, 0, 0.5);
 }
 
-.call-overlay.is-gallery .call-local {
-    left: calc(50% + 2px);
+/* затемнение краёв поверх кадров здесь не нужно */
+.call-overlay.is-gallery::after {
+    display: none;
 }
 
-/* наверху по центру остаётся только таймер (имена подписаны на половинах) */
+.call-overlay.is-gallery {
+    padding-top: calc(18px + env(safe-area-inset-top));
+}
+
 .call-overlay.is-gallery .call-center {
     align-self: center;
     align-items: center;
-    padding: 4px 14px;
-    border-radius: 999px;
-    background: rgba(0, 0, 0, 0.5);
+    margin: 0;
 }
 
 .call-overlay.is-gallery .call-name {
-    display: none;
+    display: none; /* кто есть кто — подписано на кадрах */
 }
 
 .call-tile-label {
     position: absolute;
-    z-index: 2;
-    bottom: calc(16px + env(safe-area-inset-bottom));
-    max-width: calc(50% - 150px);
-    padding: 4px 10px;
+    left: 10px;
+    bottom: 10px;
+    max-width: calc(100% - 20px);
+    box-sizing: border-box;
+    padding: 6px 13px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    border: 1px solid rgba(255, 255, 255, 0.18);
     border-radius: 999px;
-    background: rgba(0, 0, 0, 0.5);
-    font-size: 0.85rem;
-}
-
-.call-tile-label.is-peer {
-    left: 14px;
+    background: rgba(4, 18, 15, 0.62);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.3;
 }
 
 .call-tile-label.is-me {
-    right: 14px;
+    border-color: transparent;
+    background: #2fd3b5;
+    color: #04120f;
 }
 
-/* узкий (вертикальный) экран — половины друг над другом */
+/* вертикальный экран — кадры друг над другом */
 @media (orientation: portrait) {
+    .call-overlay.is-gallery .call-stage {
+        flex-direction: column;
+    }
+
+    .call-overlay.is-gallery .call-tile {
+        max-width: 100%;
+    }
+
     .call-overlay.is-gallery .call-remote,
     .call-overlay.is-gallery .call-local {
-        width: 100%;
-        height: calc(50% - 2px);
+        max-height: calc((100vh - 220px) / 2);
     }
+}
 
-    .call-overlay.is-gallery .call-local {
-        top: calc(50% + 2px);
-        left: 0;
-    }
+/* ===== Время разговора ===== */
+.call-status.is-timer {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 14px 5px 12px;
+    border: 1px solid rgba(143, 233, 207, 0.3);
+    border-radius: 999px;
+    background: rgba(4, 18, 15, 0.55);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    color: #fff;
+    font-family: var(--fg-font-mono);
+    font-size: 0.95rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    line-height: 1.3;
+    text-shadow: none;
+}
 
-    .call-tile-label {
-        max-width: calc(100% - 28px);
-    }
+.call-status.is-timer::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #2fd3b5;
+    box-shadow: 0 0 8px #2fd3b5;
+    animation: fg-call-live 1.6s ease-in-out infinite;
+}
 
-    .call-tile-label.is-peer {
-        bottom: calc(50% + 12px);
+@keyframes fg-call-live {
+    50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .call-status.is-timer::before {
+        animation: none;
     }
 }
 
@@ -684,13 +706,14 @@
 .call-overlay.is-mini {
     inset: auto;
     width: 260px;
-    height: 190px;
+    height: 250px;
     padding: 10px;
     overflow: hidden;
     border: 1px solid rgba(143, 233, 207, 0.4);
     border-radius: 18px;
     box-shadow: 0 16px 44px rgba(0, 0, 0, 0.55);
     cursor: grab;
+    transition: left 0.22s ease, top 0.22s ease; /* плавно прилипает к краю */
     touch-action: none; /* палец тащит окошко, а не прокручивает страницу */
     user-select: none;
 }
@@ -749,4 +772,34 @@
 
 .call-overlay.is-mini .call-btn .MuiSvgIcon-root {
     font-size: 1.2rem;
+}
+
+.call-overlay.is-mini.is-dragging {
+    transition: none;
+}
+
+/* оба кадра: собеседник целиком по ширине, своё — в углу */
+.call-overlay.is-mini.is-both {
+    background: #04120f;
+}
+
+.call-overlay.is-mini.is-both .call-remote {
+    object-fit: contain;
+    background: transparent;
+}
+
+.call-overlay.is-mini .call-status.is-timer {
+    gap: 6px;
+    padding: 2px 9px;
+    font-size: 0.76rem;
+}
+
+.call-overlay.is-mini .call-status.is-timer::before {
+    width: 6px;
+    height: 6px;
+}
+
+/* без видео аватарка и имя — по центру окошка */
+.call-overlay.is-mini:not(.has-video) .call-center {
+    margin: auto 0;
 }
