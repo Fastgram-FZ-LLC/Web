@@ -16,6 +16,7 @@ import {startRingtone, stopRingtone, playCallEndSound} from "./Sounds";
 // offer → собеседник отвечает answer → обмен ICE → связь (connected).
 
 const RING_TIMEOUT_MS = 45000; // сколько звоним, пока не ответили
+const INVITE_REPEAT_MS = 3000; // повтор вызова, пока звоним
 const DISCONNECT_GRACE_MS = 8000; // обрыв связи: ждём, вдруг вернётся
 
 const IDLE = {phase: "idle"};
@@ -31,6 +32,8 @@ let stateChannel = null; // data-канал: включена ли камера
 let cameraBusy = false;
 let pendingIce = [];
 let ringTimer = 0;
+let inviteTimer = 0;
+const closedCalls = new Set(); // законченные: опоздавший повтор вызова не зазвонит снова
 let graceTimer = 0;
 let secondTimer = 0;
 let offSignalReply = null;
@@ -62,7 +65,7 @@ function callStatus(reason) {
     if (state.startedAt) return "completed";
     if (reason === "Declined") return "declined";
     if (reason === "Busy") return "busy";
-    if (reason === "No answer" || reason === "User is offline") return "missed";
+    if (reason === "No answer") return "missed";
     // положили трубку сами или собеседник — до того как соединилось
     if (reason === "" || reason === "Missed") return "cancelled";
     return "failed";
@@ -222,6 +225,8 @@ function finish(reason = "", notifyPeer = false, log = true) {
         logListeners.forEach((fn) => fn(record));
     }
     if (notifyPeer) signal("end");
+    closedCalls.add(state.callId);
+    clearInterval(inviteTimer);
     clearTimeout(ringTimer);
     clearTimeout(graceTimer);
     clearInterval(secondTimer);
@@ -281,6 +286,13 @@ export async function startCall(peer) {
     });
     startRingtone("outgoing");
     signal("invite");
+    // Собеседник мог быть как раз без связи (переподключался, только открывает
+    // приложение) — повторяем вызов, пока не ответят или не выйдет время.
+    clearInterval(inviteTimer);
+    inviteTimer = setInterval(() => {
+        if (state.phase === "outgoing") signal("invite");
+        else clearInterval(inviteTimer);
+    }, INVITE_REPEAT_MS);
     ringTimer = setTimeout(() => finish("No answer", true), RING_TIMEOUT_MS);
     return {};
 }
@@ -380,6 +392,9 @@ export async function handleCallSignal(ev, resolvePeer) {
     if (!callId || !kind) return;
 
     if (kind === "invite") {
+        // повтор того же вызова: уже звонит, идёт разговор или он закончен
+        if (callId === state.callId && state.phase !== "idle") return;
+        if (closedCalls.has(callId)) return;
         if (state.phase !== "idle" && state.phase !== "ended") {
             // уже говорим — собеседнику «занято» (без изменения нашего звонка)
             sendWS({type: "call_signal", token: token(), to_user_id: Number(from), call_id: callId, kind: "busy"});
@@ -485,9 +500,10 @@ export function initCalls() {
     const off = onWS("call_signal", (payload) => {
         if (payload?.is_ok !== false || payload?.call_id !== state.callId) return;
         if (payload.kind !== "invite") return;
-        const offline = payload.error === "offline";
+        // «не в сети» и «слишком часто» — не конец: вызов повторится
+        if (payload.error === "offline" || payload.error === "Too many calls") return;
         // отказ сервера (нельзя звонить и т.п.) — звонка не было, записывать нечего
-        finish(offline ? "User is offline" : (payload.error || "Could not call"), false, offline);
+        finish(payload.error || "Could not call", false, false);
     });
     offSignalReply = () => {
         off();

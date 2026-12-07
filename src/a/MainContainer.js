@@ -3701,7 +3701,8 @@ export default function MainContainer({setPage}) {
                                                     data-msg-id={Number(item.id) > 0 ? item.id : undefined}
                                                     onContextMenu={(event) => openMessageMenu(event, item)}
                                                 >
-                                                    {isSeriesStart && (
+                                                    {/* одиночные крупные эмодзи — без ника */}
+                                                    {isSeriesStart && !(jumbo && isSeriesEnd) && (
                                                         <div
                                                             id={`${messageAuthor}Nickname`}
                                                             className="message-author-link"

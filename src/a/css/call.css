@@ -245,7 +245,7 @@
     align-items: center;
     gap: 10px;
     min-width: 190px;
-    padding: 2px 4px 12px 0;
+    padding: 2px 0 0;
     border: 0;
     background: transparent;
     color: inherit;
@@ -280,6 +280,10 @@
     display: flex;
     align-items: center;
     gap: 4px;
+    /* справа в этой же строке стоит время сообщения (и галочки) */
+    padding-right: 70px;
+    line-height: 1.35;
+    white-space: nowrap;
     font-size: 0.82rem;
     opacity: 0.75;
 }
@@ -295,4 +299,10 @@
 
 .message.is-call .message-time-spacer {
     display: none;
+}
+
+/* время — на одной линии со второй строкой карточки (отступ пузыря снизу 8px) */
+.message.is-call #TimeMessageFromMe,
+.message.is-call #TimeMessageFromCompanion {
+    bottom: 8px;
 }
