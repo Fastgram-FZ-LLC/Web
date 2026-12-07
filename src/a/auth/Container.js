@@ -596,6 +596,10 @@ function MarqueeText({text, className = ""}) {
 }
 
 
+// В списке страны идут по алфавиту. Сам countryCodes не переставляем: по его
+// порядку страна определяется по набранному коду.
+const countriesByName = [...countryCodes].sort((a, b) => a.country.localeCompare(b.country, "en"));
+
 export function CountryList(
     {
         countryCode,
@@ -659,7 +663,7 @@ export function CountryList(
                 <MenuItem value="Select Country" disabled>
                     Select country
                 </MenuItem>
-                {countryCodes.map((country) => {
+                {countriesByName.map((country) => {
                     // Заблокированные на сервере страны видны, но выбрать их нельзя.
                     const blocked = Boolean(blockedCountries?.has(country['iso']));
                     return (<MenuItem key={`${country['iso']}-${country['code']}`} value={country['iso']} disabled={blocked}>
