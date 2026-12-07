@@ -17,13 +17,13 @@ export function saveCallPrefs(patch) {
     } catch (e) { /* не сохранилось — выбор действует только сейчас */ }
 }
 
-// ideal, а не exact: выбранное устройство могли отключить — тогда возьмётся другое
+// exact: пожелание (ideal) браузеры пропускают и берут устройство по умолчанию
 export function micConstraints(id = getCallPrefs().micId) {
     return {
         echoCancellation: true,
         noiseSuppression: true,
         autoGainControl: true,
-        ...(id ? {deviceId: {ideal: id}} : {}),
+        ...(id ? {deviceId: {exact: id}} : {}),
     };
 }
 
@@ -31,8 +31,21 @@ export function cameraConstraints(id = getCallPrefs().cameraId) {
     return {
         width: {ideal: 1280},
         height: {ideal: 720},
-        ...(id ? {deviceId: {ideal: id}} : {facingMode: "user"}),
+        ...(id ? {deviceId: {exact: id}} : {facingMode: "user"}),
     };
+}
+
+// Открыть микрофон ("audio") или камеру ("video"): выбранное устройство,
+// а если его отключили — то, что есть
+export async function openDevice(kind, id) {
+    const [constraints, key] = kind === "audio" ? [micConstraints, "micId"] : [cameraConstraints, "cameraId"];
+    const chosen = id ?? getCallPrefs()[key];
+    try {
+        return await navigator.mediaDevices.getUserMedia({[kind]: constraints(chosen)});
+    } catch (e) {
+        if (!chosen || !["OverconstrainedError", "NotFoundError"].includes(e?.name)) throw e;
+        return navigator.mediaDevices.getUserMedia({[kind]: constraints("")});
+    }
 }
 
 export function canChooseSpeaker() {

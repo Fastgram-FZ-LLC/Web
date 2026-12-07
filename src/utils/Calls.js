@@ -1,6 +1,6 @@
 import {onWS, sendWS} from "./Websocket";
 import {startRingtone, stopRingtone, playCallEndSound} from "./Sounds";
-import {cameraConstraints, micConstraints} from "./CallDevices";
+import {openDevice} from "./CallDevices";
 
 // ===== Звонки (голос и видео) =====
 // Звонок один: начинается голосом, камеру каждый включает и выключает сам по ходу
@@ -120,7 +120,7 @@ function askIceServers() {
 async function getMicrophone() {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("Calls need a secure (https) connection");
     try {
-        return await navigator.mediaDevices.getUserMedia({audio: micConstraints()});
+        return await openDevice("audio");
     } catch (e) {
         if (e?.name === "NotAllowedError") throw new Error("Allow microphone access to call");
         if (e?.name === "NotFoundError") throw new Error("Microphone not found");
@@ -273,7 +273,7 @@ export async function startCall(peer, {muted = false, camera = false} = {}) {
     if (camera) {
         // камера не завелась — звоним голосом, это не повод отменять звонок
         try {
-            const video = await navigator.mediaDevices.getUserMedia({video: cameraConstraints()});
+            const video = await openDevice("video");
             localStream = new MediaStream([...localStream.getAudioTracks(), ...video.getVideoTracks()]);
             cameraOn = true;
         } catch (e) { /* без видео */ }
@@ -368,7 +368,7 @@ export async function toggleCamera() {
             await attachCamera();
             setState({cameraOn: false});
         } else {
-            const camera = await navigator.mediaDevices.getUserMedia({video: cameraConstraints()});
+            const camera = await openDevice("video");
             // пока спрашивали разрешение, звонок мог закончиться
             if (state.callId !== callId || !localStream) {
                 camera.getTracks().forEach((t) => t.stop());

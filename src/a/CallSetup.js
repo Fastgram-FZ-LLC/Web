@@ -6,7 +6,7 @@ import VideocamOffIcon from "@mui/icons-material/VideocamOffRounded";
 import CaretIcon from "@mui/icons-material/KeyboardArrowUpRounded";
 import CheckIcon from "@mui/icons-material/CheckRounded";
 import CloseIcon from "@mui/icons-material/CloseRounded";
-import {cameraConstraints, canChooseSpeaker, getCallPrefs, micConstraints, saveCallPrefs} from "../utils/CallDevices";
+import {canChooseSpeaker, getCallPrefs, openDevice, saveCallPrefs} from "../utils/CallDevices";
 import "./css/call.css";
 
 const stopStream = (stream) => stream?.getTracks().forEach((t) => t.stop());
@@ -75,7 +75,7 @@ export default function CallSetup({peer, onCall, onClose}) {
             setMicError("Calls need a secure (https) connection");
             return undefined;
         }
-        navigator.mediaDevices.getUserMedia({audio: micConstraints(prefs.micId)}).then((got) => {
+        openDevice("audio", prefs.micId).then((got) => {
             if (!alive) {
                 stopStream(got);
                 return;
@@ -114,7 +114,7 @@ export default function CallSetup({peer, onCall, onClose}) {
         let stream = null;
         setCameraError("");
         if (prefs.camera && navigator.mediaDevices?.getUserMedia) {
-            navigator.mediaDevices.getUserMedia({video: cameraConstraints(prefs.cameraId)}).then((got) => {
+            openDevice("video", prefs.cameraId).then((got) => {
                 if (!alive) {
                     stopStream(got);
                     return;
@@ -216,11 +216,8 @@ export default function CallSetup({peer, onCall, onClose}) {
                         )}
                         {prefs.camera && !cameraError && (
                             <div className={`call-setup-loader${starting ? "" : " is-done"}`} aria-hidden={!starting}>
-                                <span className="call-setup-orbit">
-                                    <i/><i/>
-                                    <VideocamIcon/>
-                                </span>
-                                <p>Starting camera<span className="call-setup-dots"><b>.</b><b>.</b><b>.</b></span></p>
+                                <span className="call-setup-spinner"/>
+                                <p>Starting camera</p>
                             </div>
                         )}
                         {(!prefs.camera || cameraError) && (
