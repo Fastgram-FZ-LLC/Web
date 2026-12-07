@@ -1170,33 +1170,12 @@ button.call-setup-caret, button.call-setup-close, button.call-setup-cancel, butt
         0 8px 22px rgba(0, 0, 0, 0.3);
 }
 
-/* блик на капле */
-.call-btn::before, .call-minimize::before, .call-setup-toggle::before, .call-setup-close::before,
-.call-setup-cancel::before, .call-setup-go::before {
-    content: "";
-    position: absolute;
-    top: 9%;
-    left: 19%;
-    width: 34%;
-    height: 19%;
-    border-radius: 50%;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.06));
-    rotate: -26deg;
-    pointer-events: none;
-}
-
 .call-btn, .call-setup-cancel, .call-setup-go {
     position: relative;
 }
 
 .call-setup-cancel, .call-setup-go {
     border-radius: 999px;
-}
-
-.call-setup-cancel::before, .call-setup-go::before {
-    left: 12%;
-    width: 22%;
-    rotate: -7deg;
 }
 
 .call-btn:hover, .call-minimize:hover, .call-setup-toggle:hover, .call-setup-caret:hover,
