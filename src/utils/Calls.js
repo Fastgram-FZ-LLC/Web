@@ -1,5 +1,6 @@
 import {onWS, sendWS} from "./Websocket";
 import {startRingtone, stopRingtone, playCallEndSound} from "./Sounds";
+import {cameraConstraints, micConstraints} from "./CallDevices";
 
 // ===== Звонки (голос и видео) =====
 // Звонок один: начинается голосом, камеру каждый включает и выключает сам по ходу
@@ -119,9 +120,7 @@ function askIceServers() {
 async function getMicrophone() {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("Calls need a secure (https) connection");
     try {
-        return await navigator.mediaDevices.getUserMedia({
-            audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true},
-        });
+        return await navigator.mediaDevices.getUserMedia({audio: micConstraints()});
     } catch (e) {
         if (e?.name === "NotAllowedError") throw new Error("Allow microphone access to call");
         if (e?.name === "NotFoundError") throw new Error("Microphone not found");
@@ -253,7 +252,8 @@ function finish(reason = "", notifyPeer = false, log = true) {
 // ----- Действия пользователя -----
 
 // peer: {id, name, avatar}
-export async function startCall(peer) {
+// options из окна перед звонком: микрофон выключен / камера включена
+export async function startCall(peer, {muted = false, camera = false} = {}) {
     if (state.phase !== "idle" && state.phase !== "ended") return {error: "You are already in a call"};
     if (typeof RTCPeerConnection !== "function") return {error: "Calls are not supported in this browser"};
     // без relay-сервера звонков нет (прямых соединений мы не делаем)
@@ -268,6 +268,16 @@ export async function startCall(peer) {
         iceConfig = null;
         return {error: e.message};
     }
+    localStream.getAudioTracks().forEach((t) => { t.enabled = !muted; });
+    let cameraOn = false;
+    if (camera) {
+        // камера не завелась — звоним голосом, это не повод отменять звонок
+        try {
+            const video = await navigator.mediaDevices.getUserMedia({video: cameraConstraints()});
+            localStream = new MediaStream([...localStream.getAudioTracks(), ...video.getVideoTracks()]);
+            cameraOn = true;
+        } catch (e) { /* без видео */ }
+    }
     setState({
         ...IDLE,
         phase: "outgoing",
@@ -275,8 +285,8 @@ export async function startCall(peer) {
         peerId: Number(peer.id),
         peerName: peer.name,
         peerAvatar: peer.avatar,
-        muted: false,
-        cameraOn: false,
+        muted,
+        cameraOn,
         peerCamera: false,
         cameraError: "",
         direction: "out",
@@ -358,9 +368,7 @@ export async function toggleCamera() {
             await attachCamera();
             setState({cameraOn: false});
         } else {
-            const camera = await navigator.mediaDevices.getUserMedia({
-                video: {width: {ideal: 1280}, height: {ideal: 720}, facingMode: "user"},
-            });
+            const camera = await navigator.mediaDevices.getUserMedia({video: cameraConstraints()});
             // пока спрашивали разрешение, звонок мог закончиться
             if (state.callId !== callId || !localStream) {
                 camera.getTracks().forEach((t) => t.stop());

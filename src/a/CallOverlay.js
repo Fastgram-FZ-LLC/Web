@@ -9,6 +9,7 @@ import {
     acceptCall, endCall, formatCallTime, getCall, getCallStreams,
     rejectCall, subscribeCall, toggleCamera, toggleMute,
 } from "../utils/Calls";
+import {canChooseSpeaker, getCallPrefs} from "../utils/CallDevices";
 import "./css/call.css";
 
 // Окно звонка поверх всего: входящий (принять/отклонить), исходящий, разговор.
@@ -25,6 +26,12 @@ export default function CallOverlay() {
         [[audioRef, remoteStream], [remoteRef, remoteVideoStream], [localRef, localStream]].forEach(([ref, stream]) => {
             if (ref.current && ref.current.srcObject !== stream) ref.current.srcObject = stream;
         });
+        // выбранный динамик (где браузер это умеет)
+        const {speakerId} = getCallPrefs();
+        const audio = audioRef.current;
+        if (audio && speakerId && canChooseSpeaker() && audio.sinkId !== speakerId) {
+            audio.setSinkId(speakerId).catch(() => {}); // отключили — играет обычный
+        }
     });
 
     if (!call || call.phase === "idle") return null;

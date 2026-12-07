@@ -40,7 +40,8 @@ import dbmgr from "../utils/IDB";
 import ChatMenuIcon from '@mui/icons-material/MoreVert';
 import CallIcon from '@mui/icons-material/CallOutlined';
 import CallOverlay from "./CallOverlay";
-import {startCall, handleCallSignal, initCalls, onCallLog} from "../utils/Calls";
+import CallSetup from "./CallSetup";
+import {startCall, handleCallSignal, initCalls, onCallLog, subscribeCall} from "../utils/Calls";
 import {callRecord, callTitle, callMessageText, isCallSeenByCallee} from "../utils/CallRecord";
 import CallRecordRow from "./CallRecordRow";
 import ArrowBackIcon from '@mui/icons-material/ArrowBackRounded';
@@ -794,6 +795,7 @@ export default function MainContainer({setPage}) {
     // Отправленные, но ещё не подтверждённые сервером сообщения: показываются
     // сразу, пока сервер не пришлёт их обратно (событие или get_messages).
     const [pendingMessages, setPendingMessages] = useState([]);
+    const [callSetupPeer, setCallSetupPeer] = useState(null); // окно перед звонком
     const searchRequestId = useRef(0);
     // request_id -> запрос, на который ждём ответ; и недавние ответы по запросу
     // (повторный ввод того же — без сервера и мгновенно)
@@ -2491,13 +2493,26 @@ export default function MainContainer({setPage}) {
             showTopHint("No connection to the server");
             return;
         }
-        const res = await startCall({
+        // сначала окно с превью и настройками, звонок — по кнопке в нём
+        setCallSetupPeer({
             id: currChatProfile.user_id,
             name: userDisplayName(currChatProfile) || currChatProfile.name,
             avatar: avatarSrc(currChatProfile),
         });
+    };
+
+    const closeCallSetup = useCallback(() => setCallSetupPeer(null), []);
+    const confirmCall = async (options) => {
+        const peer = callSetupPeer;
+        setCallSetupPeer(null);
+        if (!peer) return;
+        const res = await startCall(peer, options);
         if (res?.error) showTopHint(res.error, 3500);
     };
+    // пока выбирали настройки, позвонили нам — окно закрываем
+    useEffect(() => subscribeCall((call) => {
+        if (call.phase === "incoming") setCallSetupPeer(null);
+    }), []);
 
     // Писать в чат нельзя: я заблокировал собеседника, он меня или это служебный аккаунт.
     const messagingRestricted = Boolean(currChatProfile && !currChatProfile.is_saved_messages && (
@@ -4003,6 +4018,7 @@ export default function MainContainer({setPage}) {
                 )}
                 </div>
             </div>
+            {callSetupPeer && <CallSetup peer={callSetupPeer} onCall={confirmCall} onClose={closeCallSetup}/>}
             <CallOverlay/>
 
             {/* Уведомления чата: на сколько выключить или включить обратно. */}
