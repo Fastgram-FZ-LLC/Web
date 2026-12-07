@@ -37,6 +37,8 @@ export default function CallOverlay() {
     if (!call || call.phase === "idle") return null;
     const {phase, peerName, peerAvatar, muted, cameraOn, peerCamera, cameraError, seconds, reason, reconnecting, direction} = call;
     const hasRemoteVideo = Boolean(peerCamera && remoteVideoStream && phase === "active");
+    // я с видео, собеседник без: своё на весь экран и пометка сверху
+    const selfFull = Boolean(cameraOn && localStream && phase === "active" && !hasRemoteVideo);
     const title = phase === "incoming"
         ? "Incoming call"
         : phase === "outgoing" ? "Calling…"
@@ -45,12 +47,19 @@ export default function CallOverlay() {
                     : reconnecting ? "Reconnecting…" : formatCallTime(seconds);
 
     return (
-        <div className={`call-overlay is-${phase}${hasRemoteVideo ? " has-video" : ""}`} role="dialog" aria-label="Call">
+        <div className={`call-overlay is-${phase}${hasRemoteVideo || selfFull ? " has-video" : ""}${selfFull ? " is-self-video" : ""}`}
+             role="dialog" aria-label="Call">
             {/* звук собеседника отдельно; его видео на весь экран, пока камера включена */}
             <audio ref={audioRef} autoPlay/>
             <video ref={remoteRef} className="call-remote" autoPlay playsInline muted hidden={!hasRemoteVideo}/>
             <div className="call-center">
-                {!hasRemoteVideo && (
+                {selfFull && (
+                    <div className="call-peer-off" role="status">
+                        <VideocamOffIcon/>
+                        <span>{peerName}'s camera is off</span>
+                    </div>
+                )}
+                {!hasRemoteVideo && !selfFull && (
                     <div className={`call-avatar${phase === "incoming" || phase === "outgoing" ? " is-pulsing" : ""}`}>
                         {peerAvatar ? <img src={peerAvatar} alt=""/> : <span>{(peerName || "?").slice(0, 1).toUpperCase()}</span>}
                     </div>
@@ -60,7 +69,7 @@ export default function CallOverlay() {
             </div>
 
             {cameraOn && localStream && phase !== "ended" && (
-                <video ref={localRef} className="call-local" autoPlay playsInline muted/>
+                <video ref={localRef} className={`call-local${selfFull ? " is-full" : ""}`} autoPlay playsInline muted/>
             )}
 
             <div className="call-controls">
