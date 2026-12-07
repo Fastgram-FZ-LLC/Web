@@ -266,6 +266,7 @@
 }
 
 .call-record-text {
+    flex: 1;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -280,8 +281,6 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    /* справа в этой же строке стоит время сообщения (и галочки) */
-    padding-right: 70px;
     line-height: 1.35;
     white-space: nowrap;
     font-size: 0.82rem;
@@ -297,12 +296,20 @@
     color: #ff8a8a;
 }
 
-.message.is-call .message-time-spacer {
-    display: none;
+/* в этой же строке справа стоит время сообщения: место под него держит его
+   невидимая копия — ровно той же ширины при любом формате времени */
+.call-record-meta .message-time-spacer {
+    flex: none;
 }
 
 /* время — на одной линии со второй строкой карточки (отступ пузыря снизу 8px) */
 .message.is-call #TimeMessageFromMe,
 .message.is-call #TimeMessageFromCompanion {
     bottom: 8px;
+}
+
+/* карточке нужна своя ширина: общий предел пузыря на узком окне (240px) мал для
+   строки «длительность + время», и они наезжали друг на друга */
+.message.is-call {
+    max-width: min(20rem, 100%) !important;
 }

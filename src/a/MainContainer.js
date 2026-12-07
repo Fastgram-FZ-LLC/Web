@@ -3694,6 +3694,18 @@ export default function MainContainer({setPage}) {
                                         const jumbo = photos.length ? 0 : emojiOnlyCount(item['contents']?.['text']);
                                         const jumboClass = jumbo ? ` is-jumbo jumbo-${jumbo}` : "";
                                         const call = callRecord(item);
+                                        // Невидимая копия времени: держит для него место в конце
+                                        // текста (в карточке звонка — в её нижней строке). Само
+                                        // время закреплено в правом нижнем углу пузыря.
+                                        const timeSpacer = (
+                                            <small className="message-time-spacer" aria-hidden="true">
+                                                {new Date((item?.info?.sent_at ?? 0) * 1000)
+                                                    .toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}
+                                                {messageAuthor === "MessageFromMe" && !item.pending && !item.failed && (
+                                                    <MessageTicks read={false}/>
+                                                )}
+                                            </small>
+                                        );
                                         return (
                                             <Fragment key={rowKey(item)}>
                                                 <div
@@ -3726,19 +3738,11 @@ export default function MainContainer({setPage}) {
                                                         <MessagePhotos photos={photos} chatId={item?.chat?.id} messageId={item?.id} uploadId={!item.failed && item.client_message_id && ((item.pending) || (hasUploadProgress(item.client_message_id) && !isRevealed(item.client_message_id))) ? item.client_message_id : null}/>
                                                     )}
                                                     {call ? (
-                                                        <CallRecordRow call={call} own={messageAuthor === "MessageFromMe"} onCall={handleCall}/>
+                                                        <CallRecordRow call={call} own={messageAuthor === "MessageFromMe"} onCall={handleCall} timeSpace={timeSpacer}/>
                                                     ) : (
                                                         <EmojiText text={item?.contents?.text ?? ""}/>
                                                     )}
-                                                    {/* Невидимая копия времени в конце текста: держит для него место.
-                                                        Само время закреплено в правом нижнем углу пузыря. */}
-                                                    <small className="message-time-spacer" aria-hidden="true">
-                                                        {new Date((item?.info?.sent_at ?? 0) * 1000)
-                                                            .toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}
-                                                        {messageAuthor === "MessageFromMe" && !item.pending && !item.failed && (
-                                                            <MessageTicks read={false}/>
-                                                        )}
-                                                    </small>
+                                                    {!call && timeSpacer}
                                                     <small id={`Time${messageAuthor}`}>
                                                         {new Date((item?.info?.sent_at ?? 0) * 1000)
                                                             .toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}

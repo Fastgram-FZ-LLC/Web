@@ -4,7 +4,7 @@ import CallIcon from "@mui/icons-material/CallRounded";
 import {callDuration, callTitle, isCallUnanswered} from "../utils/CallRecord";
 
 // Пузырь звонка в ленте; нажатие — перезвонить.
-export default function CallRecordRow({call, own, onCall}) {
+export default function CallRecordRow({call, own, onCall, timeSpace}) {
     const Arrow = own ? CallMadeIcon : CallReceivedIcon;
     return (
         <button type="button" className={`call-record${isCallUnanswered(call) ? " is-unanswered" : ""}`}
@@ -15,6 +15,7 @@ export default function CallRecordRow({call, own, onCall}) {
                 <span className="call-record-meta">
                     <Arrow/>
                     {call.status === "completed" ? callDuration(call.duration_s) : "Tap to call"}
+                    {timeSpace}
                 </span>
             </span>
         </button>
