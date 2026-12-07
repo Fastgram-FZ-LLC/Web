@@ -41,7 +41,7 @@ import ChatMenuIcon from '@mui/icons-material/MoreVert';
 import CallIcon from '@mui/icons-material/CallOutlined';
 import CallOverlay from "./CallOverlay";
 import CallSetup from "./CallSetup";
-import {startCall, handleCallSignal, initCalls, onCallLog, subscribeCall} from "../utils/Calls";
+import {startCall, handleCallSignal, initCalls, onCallLog, subscribeCall, getCall} from "../utils/Calls";
 import {callRecord, callTitle, callMessageText, isCallSeenByCallee} from "../utils/CallRecord";
 import CallRecordRow from "./CallRecordRow";
 import ArrowBackIcon from '@mui/icons-material/ArrowBackRounded';
@@ -2491,6 +2491,11 @@ export default function MainContainer({setPage}) {
         }
         if (!isSessionReady()) {
             showTopHint("No connection to the server");
+            return;
+        }
+        // звонок свёрнут в окошко, а нажали «позвонить» ещё раз
+        if (!["idle", "ended"].includes(getCall().phase)) {
+            showTopHint("You are already in a call");
             return;
         }
         // сначала окно с превью и настройками, звонок — по кнопке в нём

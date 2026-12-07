@@ -524,7 +524,7 @@
     align-items: center;
     gap: 8px;
     max-width: 100%;
-    margin-bottom: 4px;
+    margin: 2px 0;
     padding: 8px 16px;
     box-sizing: border-box;
     border: 1px solid rgba(255, 255, 255, 0.2);
@@ -542,21 +542,38 @@
     white-space: nowrap;
 }
 
-.call-peer-off-avatar {
+/* имя собеседника, при своём видео на весь экран — с аватаркой слева */
+.call-title {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    max-width: 100%;
+}
+
+.call-title .call-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.call-title-avatar {
     display: grid;
     place-items: center;
     flex: none;
-    width: 28px;
-    height: 28px;
-    margin-left: -9px;
+    width: 42px;
+    height: 42px;
     overflow: hidden;
     border-radius: 50%;
-    background: rgba(143, 233, 207, 0.3);
-    font-size: 0.85rem;
+    background: rgba(143, 233, 207, 0.35);
+    box-shadow: 0 0 0 2px rgba(143, 233, 207, 0.45);
+    font-size: 1.15rem;
     font-weight: 700;
+    text-shadow: none;
 }
 
-.call-peer-off-avatar img {
+.call-title-avatar img {
     width: 100%;
     height: 100%;
     object-fit: cover;
@@ -643,4 +660,93 @@
     .call-tile-label.is-peer {
         bottom: calc(50% + 12px);
     }
+}
+
+/* ===== Свернуть звонок в окошко ===== */
+.call-minimize {
+    position: absolute;
+    top: calc(16px + env(safe-area-inset-top));
+    left: 16px;
+    z-index: 3;
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.35);
+    color: #fff;
+    cursor: pointer;
+}
+
+/* размеры — как MINI_WIDTH/MINI_HEIGHT в CallOverlay.js */
+.call-overlay.is-mini {
+    inset: auto;
+    width: 260px;
+    height: 190px;
+    padding: 10px;
+    overflow: hidden;
+    border: 1px solid rgba(143, 233, 207, 0.4);
+    border-radius: 18px;
+    box-shadow: 0 16px 44px rgba(0, 0, 0, 0.55);
+    cursor: grab;
+    touch-action: none; /* палец тащит окошко, а не прокручивает страницу */
+    user-select: none;
+}
+
+.call-overlay.is-mini:active {
+    cursor: grabbing;
+}
+
+.call-overlay.is-mini .call-center {
+    align-self: stretch;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    margin: 0;
+    text-align: center;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
+}
+
+.call-overlay.is-mini .call-avatar {
+    width: 58px;
+    height: 58px;
+    margin-bottom: 4px;
+    font-size: 1.5rem;
+    animation: none;
+}
+
+.call-overlay.is-mini .call-name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.95rem;
+}
+
+.call-overlay.is-mini .call-status {
+    font-size: 0.78rem;
+}
+
+/* видны оба: своё — маленьким в углу */
+.call-overlay.is-mini .call-local:not(.is-full) {
+    top: 8px;
+    right: 8px;
+    width: 52px;
+    height: 68px;
+    border-radius: 10px;
+}
+
+.call-overlay.is-mini .call-controls {
+    gap: 10px;
+}
+
+.call-overlay.is-mini .call-btn {
+    width: 40px;
+    height: 40px;
+}
+
+.call-overlay.is-mini .call-btn .MuiSvgIcon-root {
+    font-size: 1.2rem;
 }
