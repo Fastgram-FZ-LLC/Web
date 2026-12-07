@@ -704,16 +704,20 @@
     scale: 0.93;
 }
 
-/* ===== Окно перед звонком (в стиле Zoom): крупное превью, под ним панель ===== */
+/* ===== Окно перед звонком (раскладка как в Zoom, цвета мессенджера) ===== */
 .call-setup {
     position: fixed;
     inset: 0;
     z-index: 29000; /* ниже окна самого звонка: входящий перекроет */
     display: grid;
+    /* иначе превью 16:9 с min-height распирает окно шире узкого экрана */
+    grid-template-columns: minmax(0, 1fr);
     place-items: center;
     padding: 16px;
     box-sizing: border-box;
-    background: rgba(0, 0, 0, 0.68);
+    background: rgba(2, 12, 10, 0.66);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
     animation: fg-call-fade 0.22s ease-out both;
     transition: opacity 0.2s ease;
 }
@@ -723,9 +727,11 @@
     flex-direction: column;
     width: min(720px, 100%);
     max-height: 100%;
-    border: 1px solid #333;
-    border-radius: 14px;
-    background: #1c1c1e;
+    border: 1px solid rgba(143, 233, 207, 0.26);
+    border-radius: 22px;
+    background:
+        radial-gradient(120% 70% at 50% 0%, rgba(47, 211, 181, 0.2), rgba(47, 211, 181, 0) 62%),
+        linear-gradient(180deg, #10382f 0%, #08201b 100%);
     box-shadow: 0 28px 80px rgba(0, 0, 0, 0.6);
     color: #fff;
     animation: fg-call-card-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -748,7 +754,7 @@
 
 .call-setup-head {
     position: relative;
-    padding: 14px 52px;
+    padding: 15px 54px;
     text-align: center;
 }
 
@@ -757,8 +763,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 1.02rem;
-    font-weight: 600;
+    font-size: 1.05rem;
+    font-weight: 700;
 }
 
 .call-setup-close {
@@ -768,30 +774,39 @@
     translate: 0 -50%;
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: 34px;
+    height: 34px;
     border: 0;
-    border-radius: 8px;
+    border-radius: 50%;
     background: transparent;
-    color: #b9b9be;
+    color: rgba(255, 255, 255, 0.7);
     cursor: pointer;
-    transition: background-color 0.18s ease, color 0.18s ease;
+    transition: background-color 0.18s ease, color 0.18s ease, rotate 0.2s ease;
 }
 
 .call-setup-close:hover {
-    background: #333336;
+    background: rgba(255, 255, 255, 0.1);
     color: #fff;
+    rotate: 90deg;
+}
+
+.call-setup-stage {
+    position: relative;
+    flex: none;
+    margin: 0 16px;
 }
 
 .call-setup-preview {
     position: relative;
-    flex: 0 1 auto;
-    min-height: 140px;
     aspect-ratio: 16 / 9;
-    margin: 0 16px;
+    min-height: 190px;
+    max-height: calc(100vh - 230px);
+    width: 100%;
     overflow: hidden;
-    border-radius: 10px;
-    background: #000;
+    border: 1px solid rgba(143, 233, 207, 0.18);
+    border-radius: 18px;
+    box-sizing: border-box;
+    background: #03100d;
 }
 
 .call-setup-preview video {
@@ -799,20 +814,36 @@
     height: 100%;
     object-fit: contain;
     transform: scaleX(-1);
-    animation: fg-call-fade 0.4s ease-out both;
+    opacity: 0;
+    filter: blur(16px);
+    scale: 1.06;
+    transition: opacity 0.45s ease, filter 0.6s ease, scale 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+/* кадры пошли: картинка проступает из размытия */
+.call-setup-preview video.is-ready {
+    opacity: 1;
+    filter: blur(0);
+    scale: 1;
+}
+
+.call-setup-loader,
 .call-setup-placeholder {
+    position: absolute;
+    inset: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 10px;
-    height: 100%;
-    padding: 0 20px;
+    gap: 14px;
+    padding: 0 20px 56px;
     box-sizing: border-box;
     text-align: center;
-    color: #9a9aa0;
+    color: rgba(255, 255, 255, 0.65);
+    font-size: 0.9rem;
+}
+
+.call-setup-placeholder {
     animation: fg-call-fade 0.3s ease-out both;
 }
 
@@ -820,150 +851,278 @@
     font-size: 3rem;
 }
 
+/* ----- загрузка камеры: бегущий блик, орбита вокруг значка ----- */
+.call-setup-loader {
+    animation: fg-call-fade 0.3s ease-out both;
+    transition: opacity 0.4s ease;
+}
+
+.call-setup-loader.is-done {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.call-setup-loader::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 35%, rgba(143, 233, 207, 0.1) 50%, transparent 65%);
+    background-size: 250% 100%;
+    animation: fg-setup-shimmer 1.8s ease-in-out infinite;
+}
+
+.call-setup-orbit {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 78px;
+    height: 78px;
+}
+
+.call-setup-orbit i {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 3px solid transparent;
+    border-top-color: #2fd3b5;
+    border-right-color: rgba(47, 211, 181, 0.35);
+    animation: fg-setup-spin 1.1s cubic-bezier(0.5, 0.2, 0.5, 0.8) infinite;
+}
+
+.call-setup-orbit i + i {
+    inset: 10px;
+    border-width: 2px;
+    border-top-color: #3aa8ee;
+    border-right-color: rgba(58, 168, 238, 0.3);
+    animation-duration: 1.5s;
+    animation-direction: reverse;
+}
+
+.call-setup-orbit .MuiSvgIcon-root {
+    font-size: 1.6rem;
+    color: #8fe9cf;
+    animation: fg-setup-breathe 1.4s ease-in-out infinite;
+}
+
+.call-setup-loader p {
+    margin: 0;
+}
+
+.call-setup-dots b {
+    animation: fg-setup-dot 1.2s ease-in-out infinite;
+}
+
+.call-setup-dots b:nth-child(2) {
+    animation-delay: 0.15s;
+}
+
+.call-setup-dots b:nth-child(3) {
+    animation-delay: 0.3s;
+}
+
+.call-setup-loader.is-done *,
+.call-setup-loader.is-done::before {
+    animation-play-state: paused;
+}
+
+@keyframes fg-setup-shimmer {
+    from { background-position: 120% 0; }
+    to { background-position: -60% 0; }
+}
+
+@keyframes fg-setup-spin {
+    to { rotate: 360deg; }
+}
+
+@keyframes fg-setup-breathe {
+    50% { scale: 0.82; opacity: 0.6; }
+}
+
+@keyframes fg-setup-dot {
+    0%, 60%, 100% { opacity: 0.2; }
+    30% { opacity: 1; }
+}
+
 .call-setup-you {
     position: absolute;
-    left: 10px;
-    bottom: 10px;
+    left: 12px;
+    bottom: 12px;
     display: flex;
     align-items: center;
     gap: 5px;
-    padding: 3px 9px;
-    border-radius: 5px;
-    background: rgba(0, 0, 0, 0.65);
+    padding: 4px 11px;
+    border-radius: 999px;
+    background: rgba(4, 18, 15, 0.65);
     font-size: 0.82rem;
+    font-weight: 600;
 }
 
 .call-setup-you .MuiSvgIcon-root {
     font-size: 0.95rem;
-    color: #ff5a5a;
+    color: #ff8a8a;
 }
 
 .call-setup-hint {
     margin: 0;
-    padding: 8px 16px 0;
+    padding: 10px 16px 0;
     text-align: center;
-    font-size: 0.8rem;
-    color: #8d8d93;
+    font-size: 0.82rem;
+    color: rgba(255, 255, 255, 0.58);
 }
 
 .call-setup-hint.is-error {
-    color: #ff7b7b;
+    color: #ff9b9b;
 }
 
-.call-setup-toolbar {
+/* ----- микрофон и камера: снизу по центру поверх видео ----- */
+.call-setup-controls {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 12px;
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 16px 16px;
+    justify-content: center;
+    gap: 18px;
+    pointer-events: none; /* мимо кнопок клики не перехватываем */
 }
 
 .call-setup-control {
-    position: relative;
     display: flex;
-    align-items: stretch;
+    pointer-events: auto;
 }
 
-.call-setup-toggle,
-.call-setup-caret {
-    border: 0;
-    background: transparent;
-    color: #fff;
-    font: inherit;
-    cursor: pointer;
-    transition: background-color 0.18s ease;
+/* список устройств — над кнопками, по центру кадра */
+.call-setup-control:first-child .call-setup-toggle {
+    animation: fg-call-rise 0.36s ease-out 0.12s both;
+}
+
+.call-setup-control + .call-setup-control .call-setup-toggle {
+    animation: fg-call-rise 0.36s ease-out 0.18s both;
 }
 
 .call-setup-toggle {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 3px;
-    min-width: 82px;
-    padding: 6px 8px;
-    border-radius: 8px 0 0 8px;
-    font-size: 0.74rem;
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-radius: 50%;
+    background: rgba(8, 40, 33, 0.66);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    color: #fff;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease, scale 0.16s ease;
+}
+
+.call-setup-toggle:hover {
+    background: rgba(20, 78, 64, 0.82);
+    border-color: rgba(143, 233, 207, 0.6);
+    scale: 1.06;
+}
+
+.call-setup-toggle:active {
+    scale: 0.93;
+}
+
+.call-setup-toggle.is-off {
+    background: #fff;
+    border-color: transparent;
+    color: #e5484d;
+}
+
+.call-setup-toggle .MuiSvgIcon-root {
+    font-size: 1.55rem;
+    animation: fg-call-pop 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
 }
 
 .call-setup-caret {
     display: grid;
-    align-items: start;
-    width: 24px;
-    padding: 6px 0 0;
-    border-radius: 0 8px 8px 0;
-    color: #b9b9be;
+    place-items: center;
+    align-self: flex-start;
+    width: 22px;
+    height: 22px;
+    margin-left: -13px;
+    padding: 0;
+    z-index: 1;
+    border: 1px solid rgba(143, 233, 207, 0.5);
+    border-radius: 50%;
+    background: #0d2f28;
+    color: #8fe9cf;
+    cursor: pointer;
+    transition: background-color 0.18s ease, rotate 0.22s ease;
 }
 
-.call-setup-toggle:hover,
-.call-setup-caret:hover,
+.call-setup-caret:hover {
+    background: #17493d;
+}
+
 .call-setup-caret[aria-expanded="true"] {
-    background: #333336;
-}
-
-.call-setup-toggle .MuiSvgIcon-root {
-    font-size: 1.5rem;
-    animation: fg-call-pop 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
-}
-
-.call-setup-toggle.is-off .MuiSvgIcon-root {
-    color: #ff5a5a;
+    rotate: 180deg;
 }
 
 .call-setup-caret .MuiSvgIcon-root {
-    font-size: 1.1rem;
+    font-size: 1rem;
 }
 
-/* громкость микрофона — зелёная полоска под кнопкой */
+/* громкость микрофона — полоска внизу кнопки */
 .call-setup-level {
-    width: 44px;
+    position: absolute;
+    left: 15px;
+    right: 15px;
+    bottom: 6px;
     height: 3px;
     overflow: hidden;
     border-radius: 3px;
-    background: #3a3a3e;
+    background: rgba(255, 255, 255, 0.18);
     transition: opacity 0.2s ease;
 }
 
 .call-setup-level i {
     display: block;
     height: 100%;
-    background: #23d959;
+    background: #2fd3b5;
     transform: scaleX(0);
     transform-origin: left;
     transition: transform 0.08s linear;
 }
 
 .call-setup-level.is-muted {
-    opacity: 0.25;
+    opacity: 0;
 }
 
 .call-setup-menu {
     position: absolute;
     left: 0;
-    bottom: calc(100% + 8px);
+    right: 0;
+    bottom: 64px;
     z-index: 3;
     width: max-content;
     min-width: 220px;
-    max-width: min(300px, 80vw);
-    max-height: 260px;
+    max-width: min(300px, 100%);
+    max-height: 240px;
+    margin: 0 auto;
     overflow-y: auto;
     padding: 6px;
-    border: 1px solid #3a3a3e;
-    border-radius: 10px;
-    background: #242427;
+    border: 1px solid rgba(143, 233, 207, 0.3);
+    border-radius: 14px;
+    background: rgba(10, 41, 34, 0.96);
     box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
-    animation: fg-call-rise 0.18s ease-out both;
+    animation: fg-call-rise 0.2s ease-out both;
 }
 
 .call-setup-group + .call-setup-group {
     margin-top: 6px;
     padding-top: 6px;
-    border-top: 1px solid #3a3a3e;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .call-setup-group-title {
     padding: 4px 8px;
     font-size: 0.74rem;
-    color: #8d8d93;
+    color: #8fe9cf;
 }
 
 .call-setup-group button {
@@ -973,17 +1132,18 @@
     width: 100%;
     padding: 7px 8px;
     border: 0;
-    border-radius: 6px;
+    border-radius: 9px;
     background: transparent;
     color: #fff;
     font: inherit;
     font-size: 0.86rem;
     text-align: left;
     cursor: pointer;
+    transition: background-color 0.15s ease;
 }
 
 .call-setup-group button:hover {
-    background: #0e72ed;
+    background: rgba(47, 211, 181, 0.22);
 }
 
 .call-setup-check {
@@ -991,6 +1151,7 @@
     place-items: center;
     flex: none;
     width: 18px;
+    color: #2fd3b5;
 }
 
 .call-setup-check .MuiSvgIcon-root {
@@ -1004,38 +1165,49 @@
     white-space: nowrap;
 }
 
+/* ----- Cancel / Call ----- */
+.call-setup-toolbar {
+    display: flex;
+    justify-content: flex-end;
+    padding: 12px 16px 16px;
+}
+
 .call-setup-actions {
     display: flex;
-    gap: 8px;
-    margin-left: auto;
+    gap: 10px;
 }
 
 .call-setup-cancel,
 .call-setup-go {
-    min-width: 96px;
-    padding: 10px 18px;
-    border: 0;
-    border-radius: 8px;
+    min-width: 112px;
+    padding: 11px 22px;
+    border-radius: 12px;
     font: inherit;
-    font-size: 0.92rem;
-    font-weight: 600;
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: #fff;
     cursor: pointer;
-    transition: filter 0.18s ease, scale 0.14s ease, opacity 0.18s ease;
+    transition: background-color 0.2s ease, filter 0.2s ease, box-shadow 0.2s ease, scale 0.14s ease, opacity 0.2s ease;
 }
 
 .call-setup-cancel {
-    background: #333336;
-    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.call-setup-cancel:hover {
+    background: rgba(255, 255, 255, 0.16);
 }
 
 .call-setup-go {
-    background: #0e72ed;
-    color: #fff;
+    border: 0;
+    background: linear-gradient(100deg, #14b8a6, #1e90df);
+    box-shadow: 0 8px 22px rgba(20, 184, 166, 0.32);
 }
 
-.call-setup-cancel:hover,
 .call-setup-go:not(:disabled):hover {
-    filter: brightness(1.14);
+    filter: brightness(1.1);
+    box-shadow: 0 10px 28px rgba(20, 184, 166, 0.5);
 }
 
 .call-setup-cancel:active,
@@ -1048,12 +1220,8 @@
     cursor: default;
 }
 
-/* телефон: кнопки «Cancel / Call» отдельной строкой во всю ширину */
+/* телефон: «Cancel / Call» во всю ширину */
 @media (max-width: 480px) {
-    .call-setup-toolbar {
-        justify-content: center;
-    }
-
     .call-setup-actions {
         width: 100%;
     }

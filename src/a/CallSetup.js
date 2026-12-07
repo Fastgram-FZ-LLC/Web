@@ -28,6 +28,7 @@ export default function CallSetup({peer, onCall, onClose}) {
     const [cameraError, setCameraError] = useState("");
     const [cameraStream, setCameraStream] = useState(null);
     const [closing, setClosing] = useState(false);
+    const [videoReady, setVideoReady] = useState(false); // пошли кадры — убираем загрузку
     const [menu, setMenu] = useState(""); // открытый список устройств: "audio" | "video"
     const menuRef = useRef("");
     menuRef.current = menu;
@@ -127,6 +128,7 @@ export default function CallSetup({peer, onCall, onClose}) {
             alive = false;
             stopStream(stream);
             setCameraStream(null);
+            setVideoReady(false);
         };
     }, [prefs.camera, prefs.cameraId]);
 
@@ -168,12 +170,12 @@ export default function CallSetup({peer, onCall, onClose}) {
         );
     };
 
-    // кнопка панели с «уголком», открывающим список устройств
+    // круглая кнопка поверх видео и «уголок» у неё, открывающий список устройств
     const control = (name, off, icon, text, onToggle, list) => (
         <div className="call-setup-control">
-            <button type="button" className={`call-setup-toggle${off ? " is-off" : ""}`} onClick={onToggle} aria-pressed={off}>
+            <button type="button" className={`call-setup-toggle${off ? " is-off" : ""}`} onClick={onToggle}
+                    aria-label={text} aria-pressed={off} title={text}>
                 {icon}
-                <span>{text}</span>
                 {name === "audio" && (
                     <span className={`call-setup-level${muted ? " is-muted" : ""}`} aria-hidden="true"><i ref={levelRef}/></span>
                 )}
@@ -192,6 +194,8 @@ export default function CallSetup({peer, onCall, onClose}) {
         </div>
     );
 
+    const starting = prefs.camera && !cameraError && !videoReady;
+
     return (
         <div className={`call-setup${closing ? " is-closing" : ""}`} onClick={close}>
             <div className="call-setup-card" role="dialog" aria-modal="true" aria-label={`Call ${peer.name}`}
@@ -204,16 +208,41 @@ export default function CallSetup({peer, onCall, onClose}) {
                     <button type="button" className="call-setup-close" onClick={close} aria-label="Close"><CloseIcon/></button>
                 </div>
 
-                <div className="call-setup-preview">
-                    {prefs.camera && cameraStream ? (
-                        <video ref={videoRef} autoPlay playsInline muted/>
-                    ) : (
-                        <div className="call-setup-placeholder">
-                            <VideocamOffIcon/>
-                            <p>{!prefs.camera ? "Your camera is off" : cameraError || "Starting camera…"}</p>
-                        </div>
-                    )}
-                    <span className="call-setup-you">{muted && <MicOffIcon/>}You</span>
+                <div className="call-setup-stage">
+                    <div className="call-setup-preview">
+                        {prefs.camera && cameraStream && (
+                            <video ref={videoRef} className={videoReady ? "is-ready" : undefined}
+                                   onPlaying={() => setVideoReady(true)} autoPlay playsInline muted/>
+                        )}
+                        {prefs.camera && !cameraError && (
+                            <div className={`call-setup-loader${starting ? "" : " is-done"}`} aria-hidden={!starting}>
+                                <span className="call-setup-orbit">
+                                    <i/><i/>
+                                    <VideocamIcon/>
+                                </span>
+                                <p>Starting camera<span className="call-setup-dots"><b>.</b><b>.</b><b>.</b></span></p>
+                            </div>
+                        )}
+                        {(!prefs.camera || cameraError) && (
+                            <div className="call-setup-placeholder">
+                                <VideocamOffIcon/>
+                                <p>{!prefs.camera ? "Your camera is off" : cameraError}</p>
+                            </div>
+                        )}
+                        <span className="call-setup-you">{muted && <MicOffIcon/>}You</span>
+                    </div>
+                    <div className="call-setup-controls">
+                        {control("audio", muted, muted ? <MicOffIcon/> : <MicIcon/>, muted ? "Unmute" : "Mute",
+                            () => setMuted(!muted),
+                            <>
+                                {group("audioinput", "Microphone", prefs.micId, "micId")}
+                                {canChooseSpeaker() && group("audiooutput", "Speaker", prefs.speakerId, "speakerId")}
+                            </>)}
+                        {control("video", !prefs.camera, prefs.camera ? <VideocamIcon/> : <VideocamOffIcon/>,
+                            prefs.camera ? "Stop video" : "Start video",
+                            () => update({camera: !prefs.camera}),
+                            group("videoinput", "Camera", prefs.cameraId, "cameraId"))}
+                    </div>
                 </div>
 
                 <p className={`call-setup-hint${micError ? " is-error" : ""}`}>
@@ -221,16 +250,6 @@ export default function CallSetup({peer, onCall, onClose}) {
                 </p>
 
                 <div className="call-setup-toolbar">
-                    {control("audio", muted, muted ? <MicOffIcon/> : <MicIcon/>, muted ? "Unmute" : "Mute",
-                        () => setMuted(!muted),
-                        <>
-                            {group("audioinput", "Microphone", prefs.micId, "micId")}
-                            {canChooseSpeaker() && group("audiooutput", "Speaker", prefs.speakerId, "speakerId")}
-                        </>)}
-                    {control("video", !prefs.camera, prefs.camera ? <VideocamIcon/> : <VideocamOffIcon/>,
-                        prefs.camera ? "Stop Video" : "Start Video",
-                        () => update({camera: !prefs.camera}),
-                        group("videoinput", "Camera", prefs.cameraId, "cameraId"))}
                     <div className="call-setup-actions">
                         <button type="button" className="call-setup-cancel" onClick={close}>Cancel</button>
                         <button ref={callRef} type="button" className="call-setup-go" disabled={Boolean(micError)}
