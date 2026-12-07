@@ -8,15 +8,8 @@ import IconButton from "@mui/material/IconButton";
 import CircularProgress from "@mui/material/CircularProgress";
 import Popover from "@mui/material/Popover";
 import Dialog from "@mui/material/Dialog";
-import ContentCopyIcon from "@mui/icons-material/ContentCopyRounded";
-import ForwardIcon from "@mui/icons-material/ForwardRounded";
-import InfoIcon from "@mui/icons-material/InfoOutlined";
-import DeleteSweepIcon from "@mui/icons-material/DeleteSweepRounded";
-import DeleteForeverIcon from "@mui/icons-material/DeleteForeverRounded";
 import CloseIcon from "@mui/icons-material/CloseRounded";
 import SearchIcon from "@mui/icons-material/Search";
-import BlockIcon from "@mui/icons-material/BlockRounded";
-import PersonIcon from "@mui/icons-material/PersonOutlineRounded";
 import TextField from "@mui/material/TextField";
 import InputAdornment from "@mui/material/InputAdornment";
 import ProfileMenu from "./ProfileMenu";
@@ -58,6 +51,18 @@ import ScrollDownIcon from '@mui/icons-material/KeyboardArrowDownRounded';
 import ArrowUpIcon from '@mui/icons-material/KeyboardArrowUpRounded';
 import ChatBubbleIcon from '@mui/icons-material/ChatBubbleOutlineRounded';
 import MarkReadIcon from '@mui/icons-material/MarkChatReadOutlined';
+import MenuCopyIcon from "@mui/icons-material/ContentCopyOutlined";
+import MenuForwardIcon from "@mui/icons-material/ReplyOutlined";
+import MenuInfoIcon from "@mui/icons-material/InfoOutlined";
+import MenuDeleteMineIcon from "@mui/icons-material/DeleteOutlineOutlined";
+import MenuDeleteIcon from "@mui/icons-material/DeleteForeverOutlined";
+import MenuCloseIcon from "@mui/icons-material/CloseOutlined";
+import MenuSearchIcon from "@mui/icons-material/SearchOutlined";
+import MenuBlockIcon from "@mui/icons-material/BlockOutlined";
+import MenuPersonIcon from "@mui/icons-material/PersonOutlineOutlined";
+import MenuBellIcon from "@mui/icons-material/NotificationsNoneOutlined";
+import MenuBellOffIcon from "@mui/icons-material/NotificationsOffOutlined";
+import MenuChatIcon from "@mui/icons-material/ChatBubbleOutlineOutlined";
 import {sendWS, subscribeWS, onWS, isSessionReady, probeConnection, isUploading} from "../utils/Websocket";
 import {setUploadProgress, hasUploadProgress, isRevealed, markInstantUpload} from "../utils/UploadProgress";
 import {playSendSound, playReceiveSound} from "../utils/Sounds";
@@ -3284,7 +3289,7 @@ export default function MainContainer({setPage}) {
                 <p className="message-menu-text">{text}</p>
                 <div className="message-menu-sep"/>
                 {item(icon, label, run(action), true)}
-                {item(<CloseIcon/>, "Cancel", () => showChatListView("main"))}
+                {item(<MenuCloseIcon/>, "Cancel", () => showChatListView("main"))}
             </>
         );
         let content;
@@ -3294,7 +3299,7 @@ export default function MainContainer({setPage}) {
                     <div className="message-menu-title">Mute notifications for</div>
                     {MUTE_OPTIONS.map((opt) => (
                         <Fragment key={opt.label}>
-                            {item(<NotificationOffIcon/>, opt.label, run(() => setChatMute(opt.seconds, chat.chat_id)))}
+                            {item(<MenuBellOffIcon/>, opt.label, run(() => setChatMute(opt.seconds, chat.chat_id)))}
                         </Fragment>
                     ))}
                 </>
@@ -3303,7 +3308,7 @@ export default function MainContainer({setPage}) {
             content = warning(
                 `Block ${chat.name}?`,
                 "They will not be able to message or call you.",
-                <BlockIcon/>, "Block user", () => setBlockedFromList(chat, true),
+                <MenuBlockIcon/>, "Block user", () => setBlockedFromList(chat, true),
             );
         } else if (chatListMenu.view === "delete") {
             content = warning(
@@ -3311,24 +3316,24 @@ export default function MainContainer({setPage}) {
                 saved
                     ? "Everything you saved here will be deleted. This cannot be undone."
                     : `All messages will be deleted for you. ${chat.name} will keep their copy. This cannot be undone.`,
-                <DeleteForeverIcon/>, "Delete chat", () => deleteChat(chat),
+                <MenuDeleteIcon/>, "Delete chat", () => deleteChat(chat),
             );
         } else {
             content = (
                 <>
-                    {!isOpen && item(<ChatBubbleIcon/>, "Open chat", run(() => openFromList(chat)))}
+                    {!isOpen && item(<MenuChatIcon/>, "Open chat", run(() => openFromList(chat)))}
                     {isChatInUnread(chat.chat_id) && item(<MarkReadIcon/>, "Mark as read", run(() => markChatRead(chat)))}
-                    {!saved && item(<PersonIcon/>, "View profile", run(() => viewProfileFromList(chat)))}
+                    {!saved && item(<MenuPersonIcon/>, "View profile", run(() => viewProfileFromList(chat)))}
                     {!saved && hasChat && (muted
-                        ? item(<NotificationIcon/>, "Turn on notifications", run(() => setChatMute(-1, chat.chat_id)))
-                        : item(<NotificationOffIcon/>, "Mute notifications", () => showChatListView("mute")))}
+                        ? item(<MenuBellIcon/>, "Turn on notifications", run(() => setChatMute(-1, chat.chat_id)))
+                        : item(<MenuBellOffIcon/>, "Mute notifications", () => showChatListView("mute")))}
                     {hasChat && (
                         <>
                             <div className="message-menu-sep"/>
                             {canBlock && (chat.is_blocked
-                                ? item(<BlockIcon/>, "Unblock user", run(() => setBlockedFromList(chat, false)))
-                                : item(<BlockIcon/>, "Block user", () => showChatListView("block"), true))}
-                            {item(<DeleteForeverIcon/>, "Delete chat", () => showChatListView("delete"), true)}
+                                ? item(<MenuBlockIcon/>, "Unblock user", run(() => setBlockedFromList(chat, false)))
+                                : item(<MenuBlockIcon/>, "Block user", () => showChatListView("block"), true))}
+                            {item(<MenuDeleteIcon/>, "Delete chat", () => showChatListView("delete"), true)}
                         </>
                     )}
                 </>
@@ -4255,7 +4260,7 @@ export default function MainContainer({setPage}) {
                                 setMuteMenuAnchor(null);
                                 setChatMute(-1);
                             }}>
-                                <span className="message-menu-icon"><NotificationIcon/></span>
+                                <span className="message-menu-icon"><MenuBellIcon/></span>
                                 <span className="message-menu-label">Turn on notifications</span>
                             </button>
                             <div className="message-menu-sep"/>
@@ -4266,7 +4271,7 @@ export default function MainContainer({setPage}) {
                             setMuteMenuAnchor(null);
                             setChatMute(opt.seconds);
                         }}>
-                            <span className="message-menu-icon"><NotificationOffIcon/></span>
+                            <span className="message-menu-icon"><MenuBellOffIcon/></span>
                             <span className="message-menu-label">{opt.label}</span>
                         </button>
                     ))}
@@ -4290,7 +4295,7 @@ export default function MainContainer({setPage}) {
                             setChatMenuAnchor(null);
                             toggleHeadProfileCard();
                         }}>
-                            <span className="message-menu-icon"><PersonIcon/></span>
+                            <span className="message-menu-icon"><MenuPersonIcon/></span>
                             <span className="message-menu-label">View profile</span>
                         </button>
                     )}
@@ -4298,21 +4303,21 @@ export default function MainContainer({setPage}) {
                         setChatMenuAnchor(null);
                         openChatSearch();
                     }}>
-                        <span className="message-menu-icon"><SearchIcon/></span>
+                        <span className="message-menu-icon"><MenuSearchIcon/></span>
                         <span className="message-menu-label">Search in chat</span>
                     </button>
                     <button type="button" role="menuitem" className="message-menu-item" onClick={() => {
                         setMuteMenuAnchor(chatMenuAnchor);
                         setChatMenuAnchor(null);
                     }}>
-                        <span className="message-menu-icon">{isChatMuted(currChatProfile) ? <NotificationOffIcon/> : <NotificationIcon/>}</span>
+                        <span className="message-menu-icon">{isChatMuted(currChatProfile) ? <MenuBellOffIcon/> : <MenuBellIcon/>}</span>
                         <span className="message-menu-label">{isChatMuted(currChatProfile) ? "Notifications off" : "Mute notifications"}</span>
                     </button>
                     <button type="button" role="menuitem" className="message-menu-item" onClick={() => {
                         setChatMenuAnchor(null);
                         closeChatView();
                     }}>
-                        <span className="message-menu-icon"><CloseIcon/></span>
+                        <span className="message-menu-icon"><MenuCloseIcon/></span>
                         <span className="message-menu-label">Close chat</span>
                     </button>
                     {!isSavedChat && !currChatProfile?.is_service_account && currChatProfile?.chat_id != null && (
@@ -4331,7 +4336,7 @@ export default function MainContainer({setPage}) {
                                     }
                                 }}
                             >
-                                <span className="message-menu-icon"><BlockIcon/></span>
+                                <span className="message-menu-icon"><MenuBlockIcon/></span>
                                 <span className="message-menu-label">{currChatProfile?.is_blocked ? "Unblock user" : "Block user"}</span>
                             </button>
                         </>
@@ -4376,19 +4381,19 @@ export default function MainContainer({setPage}) {
                     >
                         {messageMenu.canCopy && (
                             <button type="button" role="menuitem" className="message-menu-item" onClick={copyMenuMessage}>
-                                <span className="message-menu-icon"><ContentCopyIcon/></span>
+                                <span className="message-menu-icon"><MenuCopyIcon/></span>
                                 <span className="message-menu-label">Copy text</span>
                             </button>
                         )}
                         {messageMenu.canForward && (
                             <button type="button" role="menuitem" className="message-menu-item" onClick={forwardMenuMessage}>
-                                <span className="message-menu-icon"><ForwardIcon/></span>
+                                <span className="message-menu-icon"><MenuForwardIcon/></span>
                                 <span className="message-menu-label">Forward</span>
                             </button>
                         )}
                         {messageMenu.canShowInfo && (
                             <button type="button" role="menuitem" className="message-menu-item" onClick={showMenuMessageInfo}>
-                                <span className="message-menu-icon"><InfoIcon/></span>
+                                <span className="message-menu-icon"><MenuInfoIcon/></span>
                                 <span className="message-menu-label">Message info</span>
                             </button>
                         )}
@@ -4403,7 +4408,7 @@ export default function MainContainer({setPage}) {
                                 className="message-menu-item is-danger"
                                 onClick={() => deleteMenuMessage(false)}
                             >
-                                <span className="message-menu-icon"><DeleteSweepIcon/></span>
+                                <span className="message-menu-icon"><MenuDeleteMineIcon/></span>
                                 <span className="message-menu-label">Delete for me</span>
                             </button>
                         )}
@@ -4414,7 +4419,7 @@ export default function MainContainer({setPage}) {
                                 className="message-menu-item is-danger is-strong"
                                 onClick={() => deleteMenuMessage(true)}
                             >
-                                <span className="message-menu-icon"><DeleteForeverIcon/></span>
+                                <span className="message-menu-icon"><MenuDeleteIcon/></span>
                                 <span className="message-menu-label">Delete for everyone</span>
                             </button>
                         )}

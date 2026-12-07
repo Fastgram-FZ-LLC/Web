@@ -52,15 +52,15 @@
 .message-menu-item {
     display: flex;
     align-items: center;
-    gap: 11px;
+    gap: 10px;
     width: 100%;
-    padding: 6px 8px;
+    padding: 8px 16px 8px 12px;
     border: 0;
     border-radius: 12px;
     background: transparent;
     color: rgba(255, 255, 255, 0.92);
     font-family: var(--fg-font-ui);
-    font-size: 0.92rem;
+    font-size: 0.95rem;
     font-weight: 600;
     letter-spacing: 0.01em;
     text-align: left;
@@ -79,23 +79,15 @@
     transform: scale(0.985);
 }
 
+/* значки — как в левом верхнем меню: контурные, бирюзовые, без плашки */
 .message-menu-icon {
-    display: grid;
-    place-items: center;
+    display: inline-flex;
     flex: none;
-    width: 32px;
-    height: 32px;
-    border-radius: 10px;
-    color: #8fe9cf;
-    background: linear-gradient(150deg, rgba(143, 233, 207, 0.2), rgba(47, 211, 181, 0.06));
-    box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.18),
-        0 2px 6px rgba(0, 0, 0, 0.2);
-    transition: color 0.16s ease, background-color 0.16s ease;
+    color: #2fd3b5;
 }
 
 .message-menu-icon .MuiSvgIcon-root {
-    font-size: 1.1rem;
+    font-size: 1.2rem;
 }
 
 .message-menu-label {
@@ -110,7 +102,6 @@
 
 .message-menu-item.is-danger .message-menu-icon {
     color: #ff9a9a;
-    background: linear-gradient(150deg, rgba(255, 130, 130, 0.22), rgba(220, 70, 70, 0.06));
 }
 
 .message-menu-item.is-danger:hover,
@@ -330,7 +321,6 @@
     }
 
     .message-menu-item,
-    .message-menu-icon,
     .fg-dialog-close,
     .forward-chat {
         transition: none;
