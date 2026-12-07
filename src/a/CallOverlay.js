@@ -123,8 +123,8 @@ export default function CallOverlay() {
 
     return (
         <div className={mini
-            ? `call-overlay is-mini is-${phase}${hasRemoteVideo || hasLocalVideo ? " has-video" : ""}${gallery ? " is-both" : ""}${dragging ? " is-dragging" : ""}`
-            : `call-overlay is-${phase}${hasRemoteVideo || selfFull ? " has-video" : ""}${selfFull ? " is-self-video" : ""}${gallery ? " is-gallery" : ""}`}
+            ? `call-overlay is-mini is-${phase}${reason ? " has-reason" : ""}${hasRemoteVideo || hasLocalVideo ? " has-video" : ""}${gallery ? " is-both" : ""}${dragging ? " is-dragging" : ""}`
+            : `call-overlay is-${phase}${reason ? " has-reason" : ""}${hasRemoteVideo || selfFull ? " has-video" : ""}${selfFull ? " is-self-video" : ""}${gallery ? " is-gallery" : ""}`}
              style={mini ? {left: position.x, top: position.y} : undefined}
              onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={stopDrag} onPointerCancel={stopDrag}
              role="dialog" aria-label="Call">
@@ -148,7 +148,7 @@ export default function CallOverlay() {
                         <span>{peerName}'s camera is off</span>
                     </div>
                 )}
-                <p className={`call-status${phase === "active" && !reconnecting && !cameraError ? " is-timer" : ""}`}
+                <p key={`${phase}-${reconnecting ? "re" : ""}`} className={`call-status${phase === "active" && !reconnecting && !cameraError ? " is-timer" : ""}`}
                    aria-live={phase === "active" ? "off" : "polite"}>
                     {(phase !== "ended" && cameraError) || title}
                 </p>

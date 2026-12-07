@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from "react";
+import {useCallback, useEffect, useRef, useState} from "react";
 import MicIcon from "@mui/icons-material/MicRounded";
 import MicOffIcon from "@mui/icons-material/MicOffRounded";
 import VideocamIcon from "@mui/icons-material/VideocamRounded";
@@ -26,9 +26,20 @@ export default function CallSetup({peer, onCall, onClose}) {
     const [micError, setMicError] = useState("");
     const [cameraError, setCameraError] = useState("");
     const [cameraStream, setCameraStream] = useState(null);
+    const [closing, setClosing] = useState(false);
+    const closeTimer = useRef(0);
     const videoRef = useRef(null);
     const levelRef = useRef(null);
     const callRef = useRef(null);
+
+    // сначала проигрываем уход окна, потом делаем само действие
+    const leave = useCallback((then) => {
+        if (closeTimer.current) return;
+        setClosing(true);
+        closeTimer.current = setTimeout(then, 200);
+    }, []);
+    const close = useCallback(() => leave(onClose), [leave, onClose]);
+    useEffect(() => () => clearTimeout(closeTimer.current), []);
 
     const update = (patch) => {
         saveCallPrefs(patch);
@@ -124,11 +135,11 @@ export default function CallSetup({peer, onCall, onClose}) {
         const onKey = (e) => {
             if (e.key !== "Escape") return;
             e.stopPropagation(); // Esc закрывает только это окно, а не чат под ним
-            onClose();
+            close();
         };
         window.addEventListener("keydown", onKey, true);
         return () => window.removeEventListener("keydown", onKey, true);
-    }, [onClose]);
+    }, [close]);
 
     const select = (kind, label, value, key) => {
         const options = devices.filter((d) => d.kind === kind && d.deviceId);
@@ -145,12 +156,12 @@ export default function CallSetup({peer, onCall, onClose}) {
     };
 
     return (
-        <div className="call-setup" onClick={onClose}>
+        <div className={`call-setup${closing ? " is-closing" : ""}`} onClick={close}>
             <div className="call-setup-card" role="dialog" aria-modal="true" aria-label={`Call ${peer.name}`}
                  onClick={(e) => e.stopPropagation()}>
                 <div className="call-setup-head">
                     <h2>Call {peer.name}</h2>
-                    <button type="button" className="call-setup-close" onClick={onClose} aria-label="Close"><CloseIcon/></button>
+                    <button type="button" className="call-setup-close" onClick={close} aria-label="Close"><CloseIcon/></button>
                 </div>
 
                 <div className="call-setup-preview">
@@ -185,7 +196,10 @@ export default function CallSetup({peer, onCall, onClose}) {
                 {canChooseSpeaker() && select("audiooutput", "Speaker", prefs.speakerId, "speakerId")}
 
                 <button ref={callRef} type="button" className="call-setup-go" disabled={Boolean(micError)}
-                        onClick={() => onCall({muted, camera: prefs.camera && Boolean(cameraStream)})}>
+                        onClick={() => {
+                            const options = {muted, camera: prefs.camera && Boolean(cameraStream)};
+                            leave(() => onCall(options));
+                        }}>
                     <CallIcon/> Call
                 </button>
             </div>

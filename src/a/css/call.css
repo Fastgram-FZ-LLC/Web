@@ -1,7 +1,10 @@
 /* ===== Звонок: окно поверх всего ===== */
 .call-overlay {
     position: fixed;
-    inset: 0;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
     z-index: 30000;
     display: flex;
     flex-direction: column;
@@ -13,7 +16,6 @@
     background:
         radial-gradient(120% 80% at 50% 0%, rgba(47, 211, 181, 0.28), rgba(47, 211, 181, 0) 60%),
         linear-gradient(180deg, #0b2a24 0%, #04120f 100%);
-    animation: fg-lite-fade 0.18s ease-out;
 }
 
 .call-remote {
@@ -52,9 +54,8 @@
 
 .call-overlay.has-video .call-center {
     margin-top: 0;
-    align-self: flex-start;
-    align-items: flex-start;
-    text-align: left;
+    max-width: calc(100% - 120px); /* слева кнопка «свернуть» */
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.65);
 }
 
 .call-avatar {
@@ -567,6 +568,7 @@
     min-width: 0;
     max-width: calc(50% - 6px);
     line-height: 0;
+    text-align: center;
 }
 
 .call-overlay.is-gallery .call-remote,
@@ -576,7 +578,8 @@
     width: auto;
     height: auto;
     max-width: 100%;
-    max-height: calc(100vh - 200px);
+    max-height: 48vh;
+    margin: 0 auto;
     object-fit: contain;
     border: 0;
     border-radius: 18px;
@@ -602,30 +605,17 @@
     display: none; /* кто есть кто — подписано на кадрах */
 }
 
+/* чьё видео — крупно под кадром */
 .call-tile-label {
-    position: absolute;
-    left: 10px;
-    bottom: 10px;
-    max-width: calc(100% - 20px);
-    box-sizing: border-box;
-    padding: 6px 13px;
+    display: block;
+    margin-top: 12px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    border-radius: 999px;
-    background: rgba(4, 18, 15, 0.62);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
-    font-size: 0.9rem;
-    font-weight: 600;
-    line-height: 1.3;
-}
-
-.call-tile-label.is-me {
-    border-color: transparent;
-    background: #2fd3b5;
-    color: #04120f;
+    color: #fff;
+    font-size: 1.08rem;
+    font-weight: 700;
+    line-height: 1.35;
 }
 
 /* вертикальный экран — кадры друг над другом */
@@ -634,54 +624,27 @@
         flex-direction: column;
     }
 
+    .call-tile-label {
+        margin-top: 6px;
+        font-size: 0.95rem;
+    }
+
     .call-overlay.is-gallery .call-tile {
         max-width: 100%;
     }
 
     .call-overlay.is-gallery .call-remote,
     .call-overlay.is-gallery .call-local {
-        max-height: calc((100vh - 220px) / 2);
+        max-height: calc((100vh - 330px) / 2);
     }
 }
 
 /* ===== Время разговора ===== */
 .call-status.is-timer {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 5px 14px 5px 12px;
-    border: 1px solid rgba(143, 233, 207, 0.3);
-    border-radius: 999px;
-    background: rgba(4, 18, 15, 0.55);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
-    color: #fff;
-    font-family: var(--fg-font-mono);
-    font-size: 0.95rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    line-height: 1.3;
-    text-shadow: none;
-}
-
-.call-status.is-timer::before {
-    content: "";
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #2fd3b5;
-    box-shadow: 0 0 8px #2fd3b5;
-    animation: fg-call-live 1.6s ease-in-out infinite;
-}
-
-@keyframes fg-call-live {
-    50% { opacity: 0.35; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .call-status.is-timer::before {
-        animation: none;
-    }
+    color: rgba(255, 255, 255, 0.88);
+    font-size: 1.05rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
 }
 
 /* ===== Свернуть звонок в окошко ===== */
@@ -704,7 +667,6 @@
 
 /* размеры — как MINI_WIDTH/MINI_HEIGHT в CallOverlay.js */
 .call-overlay.is-mini {
-    inset: auto;
     width: 260px;
     height: 250px;
     padding: 10px;
@@ -713,7 +675,6 @@
     border-radius: 18px;
     box-shadow: 0 16px 44px rgba(0, 0, 0, 0.55);
     cursor: grab;
-    transition: left 0.22s ease, top 0.22s ease; /* плавно прилипает к краю */
     touch-action: none; /* палец тащит окошко, а не прокручивает страницу */
     user-select: none;
 }
@@ -789,17 +750,218 @@
 }
 
 .call-overlay.is-mini .call-status.is-timer {
-    gap: 6px;
-    padding: 2px 9px;
-    font-size: 0.76rem;
-}
-
-.call-overlay.is-mini .call-status.is-timer::before {
-    width: 6px;
-    height: 6px;
+    font-size: 0.8rem;
 }
 
 /* без видео аватарка и имя — по центру окошка */
 .call-overlay.is-mini:not(.has-video) .call-center {
     margin: auto 0;
+}
+
+/* =====================================================================
+   Плавность: всё, что связано со звонком, появляется, меняется и уходит
+   с анимацией. Для сдвига и масштаба — свойства scale/translate: они не
+   мешают transform (зеркальное «своё» видео).
+   ===================================================================== */
+@keyframes fg-call-in {
+    from { opacity: 0; scale: 1.04; }
+}
+
+@keyframes fg-call-out {
+    to { opacity: 0; scale: 0.96; visibility: hidden; }
+}
+
+@keyframes fg-call-rise {
+    from { opacity: 0; translate: 0 14px; }
+}
+
+@keyframes fg-call-drop {
+    from { opacity: 0; translate: 0 -12px; }
+}
+
+@keyframes fg-call-pop {
+    from { opacity: 0; scale: 0.8; }
+}
+
+@keyframes fg-call-fade {
+    from { opacity: 0; }
+}
+
+.call-overlay {
+    animation: fg-call-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    /* свернуть, развернуть и прилипнуть к краю — плавно */
+    transition: left 0.34s cubic-bezier(0.2, 0.8, 0.2, 1), top 0.34s cubic-bezier(0.2, 0.8, 0.2, 1),
+        width 0.34s cubic-bezier(0.2, 0.8, 0.2, 1), height 0.34s cubic-bezier(0.2, 0.8, 0.2, 1),
+        padding 0.34s ease, border-radius 0.34s ease, box-shadow 0.34s ease;
+}
+
+.call-overlay.is-mini.is-dragging {
+    transition: none;
+}
+
+/* звонок окончен: окно тает перед тем, как исчезнуть (см. таймер в Calls.finish) */
+.call-overlay.is-ended {
+    animation: fg-call-out 0.3s ease-in 0.58s forwards;
+}
+
+.call-overlay.is-ended.has-reason {
+    animation-delay: 2.18s;
+}
+
+.call-center {
+    animation: fg-call-drop 0.42s ease-out 0.06s both;
+}
+
+.call-controls {
+    animation: fg-call-rise 0.42s ease-out 0.1s both;
+}
+
+.call-avatar:not(.is-pulsing) {
+    animation: fg-call-pop 0.3s ease-out both;
+}
+
+.call-status:not(.is-timer),
+.call-status.is-timer {
+    animation: fg-call-fade 0.3s ease-out both;
+}
+
+.call-peer-off {
+    animation: fg-call-pop 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+}
+
+/* значок на кнопке меняется (микрофон, камера) */
+.call-btn .MuiSvgIcon-root {
+    animation: fg-call-pop 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+}
+
+.call-minimize {
+    animation: fg-call-pop 0.3s ease-out 0.12s both;
+    transition: background-color 0.18s ease, scale 0.18s ease;
+}
+
+.call-minimize:hover {
+    background: rgba(0, 0, 0, 0.55);
+    scale: 1.08;
+}
+
+.call-remote {
+    animation: fg-call-fade 0.4s ease-out both;
+}
+
+.call-local {
+    animation: fg-call-pop 0.34s ease-out both;
+    transition: width 0.34s ease, height 0.34s ease, top 0.34s ease, right 0.34s ease, border-radius 0.34s ease;
+}
+
+.call-local.is-full {
+    animation: fg-call-fade 0.4s ease-out both;
+}
+
+.call-overlay.is-gallery .call-remote {
+    animation: fg-call-pop 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.call-overlay.is-gallery .call-local {
+    animation: fg-call-pop 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) 0.08s both;
+}
+
+.call-tile-label {
+    animation: fg-call-rise 0.36s ease-out 0.18s both;
+}
+
+/* окно перед звонком */
+.call-setup {
+    animation: fg-call-fade 0.22s ease-out both;
+    transition: opacity 0.2s ease;
+}
+
+.call-setup-card {
+    animation: fg-call-card-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    transition: scale 0.2s ease, translate 0.2s ease;
+}
+
+@keyframes fg-call-card-in {
+    from { opacity: 0; scale: 0.94; translate: 0 18px; }
+}
+
+.call-setup.is-closing {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.call-setup.is-closing .call-setup-card {
+    scale: 0.95;
+    translate: 0 12px;
+}
+
+.call-setup-preview video {
+    animation: fg-call-fade 0.4s ease-out both;
+}
+
+.call-setup-placeholder {
+    animation: fg-call-fade 0.3s ease-out both;
+}
+
+.call-setup-level {
+    transition: opacity 0.2s ease;
+}
+
+.call-setup-level i {
+    transition: transform 0.08s linear;
+}
+
+.call-setup-close,
+.call-setup-go,
+.call-setup-field select {
+    transition: background-color 0.18s ease, border-color 0.18s ease, scale 0.14s ease, opacity 0.18s ease, filter 0.18s ease;
+}
+
+.call-setup-go:not(:disabled):hover {
+    filter: brightness(1.08);
+}
+
+.call-setup-go:not(:disabled):active {
+    scale: 0.97;
+}
+
+/* карточка звонка в ленте */
+.call-record-icon {
+    transition: scale 0.18s ease, background-color 0.18s ease;
+}
+
+.call-record:hover .call-record-icon {
+    background: rgba(143, 233, 207, 0.3);
+    scale: 1.07;
+}
+
+.call-record:active .call-record-icon {
+    scale: 0.93;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .call-overlay, .call-overlay *, .call-setup, .call-setup *, .call-record-icon {
+        animation-duration: 0.001s !important;
+        animation-delay: 0s !important;
+        transition: none !important;
+    }
+
+    .call-overlay.is-ended {
+        animation: none !important;
+    }
+
+    .call-avatar.is-pulsing, .call-btn.is-accept {
+        animation: none !important;
+    }
+}
+
+/* трубка перед текстом последнего сообщения в списке чатов */
+.chat-list-call.MuiSvgIcon-root {
+    margin-right: 5px;
+    font-size: 1rem;
+    vertical-align: -3px;
+    color: #5fe6cc;
+}
+
+.chat-list-call.MuiSvgIcon-root.is-unanswered {
+    color: #ff8a8a;
 }

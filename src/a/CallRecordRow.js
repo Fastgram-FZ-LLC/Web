@@ -1,7 +1,16 @@
 import CallMadeIcon from "@mui/icons-material/CallMadeRounded";
 import CallReceivedIcon from "@mui/icons-material/CallReceivedRounded";
 import CallIcon from "@mui/icons-material/CallRounded";
-import {callDuration, callTitle, isCallUnanswered} from "../utils/CallRecord";
+import {callDuration, callRecord, callTitle, isCallUnanswered} from "../utils/CallRecord";
+import "./css/call.css";
+
+// В списке чатов: последнее сообщение — звонок, перед текстом трубка (красная,
+// если разговора не было).
+export function ChatListCallIcon({message}) {
+    const call = callRecord(message);
+    if (!call) return null;
+    return <CallIcon className={`chat-list-call${isCallUnanswered(call) ? " is-unanswered" : ""}`} aria-hidden="true"/>;
+}
 
 // Пузырь звонка в ленте; нажатие — перезвонить.
 export default function CallRecordRow({call, own, onCall, timeSpace}) {

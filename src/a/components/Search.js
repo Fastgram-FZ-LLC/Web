@@ -4,6 +4,7 @@ import dbmgr from "../../utils/IDB";
 import {avatarSrc} from "../../utils/Avatars";
 import VerifiedBadge from "./VerifiedBadge";
 import {EmojiText} from "../emoji/Emoji";
+import {ChatListCallIcon} from "../CallRecordRow";
 
 export const SEARCH_MIN_CHARS = 3;
 
@@ -123,7 +124,7 @@ export function SearchResults({
                                         : `${item.first_name ?? ""} ${item.last_name || ""}`.trim()}/> {item['is_verified'] &&
                                     <VerifiedBadge/>}
                                 </h2>
-                                <p style={{color: "#aaa"}}><EmojiText text={processMessageToChatList(getLastMessage(item.chat_id), item.name, item.is_saved_messages)}/> {isChatInUnread(item.chat_id) && <span className="unread-badge"></span>}</p>
+                                <p style={{color: "#aaa"}}><ChatListCallIcon message={getLastMessage(item.chat_id)}/><EmojiText text={processMessageToChatList(getLastMessage(item.chat_id), item.name, item.is_saved_messages)}/> {isChatInUnread(item.chat_id) && <span className="unread-badge"></span>}</p>
 
                             </div>
                         </div>

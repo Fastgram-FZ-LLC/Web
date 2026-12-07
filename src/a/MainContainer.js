@@ -43,7 +43,7 @@ import CallOverlay from "./CallOverlay";
 import CallSetup from "./CallSetup";
 import {startCall, handleCallSignal, initCalls, onCallLog, subscribeCall, getCall} from "../utils/Calls";
 import {callRecord, callTitle, callMessageText, isCallSeenByCallee} from "../utils/CallRecord";
-import CallRecordRow from "./CallRecordRow";
+import CallRecordRow, {ChatListCallIcon} from "./CallRecordRow";
 import ArrowBackIcon from '@mui/icons-material/ArrowBackRounded';
 import CloseChatIcon from '@mui/icons-material/CloseRounded';
 import NotificationIcon from '@mui/icons-material/NotificationsNone';
@@ -3501,6 +3501,7 @@ export default function MainContainer({setPage}) {
                                                                 <span className="chat-item-typing">typing<span className="typing-dots" aria-hidden="true"><i/><i/><i/></span></span>
                                                             ) : (<>
                                                                 <ChatListTicks message={getLastMessage(chat.chat_id)} myId={myAccount?.id} isRead={isReadByPeer}/>
+                                                                <ChatListCallIcon message={getLastMessage(chat.chat_id)}/>
                                                                 <EmojiText text={processMessageToChatList(getLastMessage(chat.chat_id), chat.name, chat.is_saved_messages)}/>
                                                             </>)}
                                                                 {isChatInUnread(chat.chat_id) && <span className={`unread-badge${isChatMuted(chat) ? " is-muted" : ""}`}></span>}</p>
