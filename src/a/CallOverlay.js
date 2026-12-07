@@ -59,6 +59,7 @@ export default function CallOverlay() {
     const [position, setPosition] = useState(null);
     const [dragging, setDragging] = useState(false);
     const dragRef = useRef(null);
+    const [snapping, setSnapping] = useState(false); // плавно доезжает до края после перетаскивания
 
     // новый звонок всегда открывается на весь экран
     useEffect(() => setMinimized(false), [call?.callId]);
@@ -93,6 +94,7 @@ export default function CallOverlay() {
     const minimize = () => {
         // в первый раз — справа под шапкой чата, дальше — где оставили
         setPosition((p) => stickMini(p || {x: miniMaxX(), y: 76, edge: "right"}));
+        setSnapping(false);
         setMinimized(true);
     };
     const startDrag = (e) => {
@@ -109,6 +111,7 @@ export default function CallOverlay() {
         if (!dragRef.current) return;
         dragRef.current = null;
         setDragging(false);
+        setSnapping(true);
         setPosition((p) => stickMini({...p, edge: nearestEdge(p)}));
     };
     const peerPicture = peerAvatar
@@ -123,7 +126,7 @@ export default function CallOverlay() {
 
     return (
         <div className={mini
-            ? `call-overlay is-mini is-${phase}${reason ? " has-reason" : ""}${hasRemoteVideo || hasLocalVideo ? " has-video" : ""}${gallery ? " is-both" : ""}${dragging ? " is-dragging" : ""}`
+            ? `call-overlay is-mini is-${phase}${reason ? " has-reason" : ""}${hasRemoteVideo || hasLocalVideo ? " has-video" : ""}${gallery ? " is-both" : ""}${dragging ? " is-dragging" : ""}${snapping && !dragging ? " is-snapping" : ""}`
             : `call-overlay is-${phase}${reason ? " has-reason" : ""}${hasRemoteVideo || selfFull ? " has-video" : ""}${selfFull ? " is-self-video" : ""}${gallery ? " is-gallery" : ""}`}
              style={mini ? {left: position.x, top: position.y} : undefined}
              onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={stopDrag} onPointerCancel={stopDrag}

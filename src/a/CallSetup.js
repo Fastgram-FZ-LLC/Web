@@ -30,8 +30,14 @@ export default function CallSetup({peer, onCall, onClose}) {
     const [closing, setClosing] = useState(false);
     const [videoReady, setVideoReady] = useState(false); // пошли кадры — убираем загрузку
     const [menu, setMenu] = useState(""); // открытый список устройств: "audio" | "video"
+    const [leavingMenu, setLeavingMenu] = useState(""); // список, который ещё втягивается
     const menuRef = useRef("");
     menuRef.current = menu;
+    // открыть другой список или закрыть ("") — прежний доигрывает уход
+    const switchMenu = useCallback((next) => {
+        setLeavingMenu(menuRef.current === next ? "" : menuRef.current);
+        setMenu(next);
+    }, []);
     const closeTimer = useRef(0);
     const videoRef = useRef(null);
     const levelRef = useRef(null);
@@ -141,12 +147,12 @@ export default function CallSetup({peer, onCall, onClose}) {
         const onKey = (e) => {
             if (e.key !== "Escape") return;
             e.stopPropagation(); // Esc закрывает только это окно, а не чат под ним
-            if (menuRef.current) setMenu("");
+            if (menuRef.current) switchMenu("");
             else close();
         };
         window.addEventListener("keydown", onKey, true);
         return () => window.removeEventListener("keydown", onKey, true);
-    }, [close]);
+    }, [close, switchMenu]);
 
     // раздел выпадающего списка: устройства одного вида, выбранное отмечено
     const group = (kind, label, value, key) => {
@@ -160,7 +166,7 @@ export default function CallSetup({peer, onCall, onClose}) {
                     <button key={d.deviceId} type="button" role="menuitemradio" aria-checked={d.deviceId === selected}
                             onClick={() => {
                                 update({[key]: d.deviceId});
-                                setMenu("");
+                                switchMenu("");
                             }}>
                         <span className="call-setup-check">{d.deviceId === selected && <CheckIcon/>}</span>
                         <span className="call-setup-device">{d.label || `${label} ${i + 1}`}</span>
@@ -184,12 +190,16 @@ export default function CallSetup({peer, onCall, onClose}) {
                     aria-label={name === "audio" ? "Choose microphone and speaker" : "Choose camera"}
                     onClick={(e) => {
                         e.stopPropagation();
-                        setMenu(menu === name ? "" : name);
+                        switchMenu(menu === name ? "" : name);
                     }}>
                 <CaretIcon/>
             </button>
-            {menu === name && (
-                <div className="call-setup-menu" role="menu" onClick={(e) => e.stopPropagation()}>{list}</div>
+            {(menu === name || leavingMenu === name) && (
+                <div className={`call-setup-menu ${menu === name ? "is-in" : "is-out"}`} role="menu"
+                     onClick={(e) => e.stopPropagation()}
+                     onAnimationEnd={(e) => {
+                         if (menu !== name && e.target === e.currentTarget) setLeavingMenu("");
+                     }}>{list}</div>
             )}
         </div>
     );
@@ -201,7 +211,7 @@ export default function CallSetup({peer, onCall, onClose}) {
             <div className="call-setup-card" role="dialog" aria-modal="true" aria-label={`Call ${peer.name}`}
                  onClick={(e) => {
                      e.stopPropagation();
-                     setMenu("");
+                     switchMenu("");
                  }}>
                 <div className="call-setup-head">
                     <h2>Call {peer.name}</h2>
@@ -242,9 +252,7 @@ export default function CallSetup({peer, onCall, onClose}) {
                     </div>
                 </div>
 
-                <p className={`call-setup-hint${micError ? " is-error" : ""}`}>
-                    {micError || (muted ? "You will join with the microphone off" : "Say something to test the microphone")}
-                </p>
+                {micError && <p className="call-setup-hint is-error" role="alert">{micError}</p>}
 
                 <div className="call-setup-toolbar">
                     <div className="call-setup-actions">
