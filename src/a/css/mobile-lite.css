@@ -22,8 +22,9 @@
     }
 
     .quick-menu,
-    .message-menu-paper.MuiPaper-root,
-    .fg-glass-dialog.MuiPaper-root,
+    /* body — чтобы перебить стили меню и диалогов: они подгружаются позже */
+    body .message-menu-paper.MuiPaper-root,
+    body .fg-glass-dialog.MuiPaper-root,
     .chat-calendar,
     .chat-history-loader,
     .profile-card,

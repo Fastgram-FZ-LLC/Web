@@ -610,6 +610,10 @@ export default function MainContainer({setPage}) {
     const [messageMenu, setMessageMenu] = useState(null);
     const [chatMenuAnchor, setChatMenuAnchor] = useState(null); // кнопка «три точки» в шапке чата
     const [chatListMenu, setChatListMenu] = useState(null); // меню чата в списке
+    const chatListPopoverRef = useRef(null);
+    useLayoutEffect(() => {
+        chatListPopoverRef.current?.updatePosition();
+    }, [chatListMenu?.view]);
     const longPressRef = useRef({timer: 0, fired: false, x: 0, y: 0});
     const pendingProfileRef = useRef(null);
     const [, setUnreadTick] = useState(0); // непрочитанные лежат вне состояния — перерисовать
@@ -1661,6 +1665,11 @@ export default function MainContainer({setPage}) {
                 deletedAt.set(goneKey, ++liveSeq);
                 setUserMessages((prev) => prev.filter((m) => idKey(m) !== goneKey));
                 showTopHint("Message was not sent. Please try again", 4000);
+                return;
+            }
+            // чат удалён мной (здесь или на другом устройстве)
+            if (type === "chat_deleted") {
+                removeChatRef.current(Number(data['chat_id']));
                 return;
             }
             // изменилась запись чата (например, собеседник заблокировал или разблокировал)
@@ -3208,25 +3217,46 @@ export default function MainContainer({setPage}) {
         }
     };
 
-    const toggleBlockFromList = async (chat) => {
-        if (!chat.is_blocked) {
-            const answer = await Swal.fire({
-                title: `Block ${chat.name}?`,
-                text: 'They will not be able to message or call you.',
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonText: 'Block',
-                cancelButtonText: 'Cancel',
-                customClass: {confirmButton: 'fg-swal-danger'},
-            });
-            if (!answer.isConfirmed) return;
-        }
+    // чата больше нет: из списка, из памяти и из сохранённой в браузере истории
+    const removeChatRef = useRef(null);
+    removeChatRef.current = (chatId) => {
+        const chat = userChatsRef.current.find((c) => c?.chat_id === chatId);
+        if (chat && String(selectedChatRef.current) === String(chat.user_id)) handleShowSidebar();
+        removeFromUnread(chatId);
+        parkedRef.current.delete(chatId);
+        dropHistoryChat(chatId);
+        setUserChats((prev) => prev.filter((c) => c.chat_id !== chatId));
+        setUserMessages((prev) => prev.filter((m) => m?.chat?.id !== chatId));
+        setPendingMessages((prev) => prev.filter((m) => m?.chat?.id !== chatId));
+        setOlderByChat((prev) => {
+            if (!prev.has(chatId)) return prev;
+            const next = new Map(prev);
+            next.delete(chatId);
+            return next;
+        });
+    };
+
+    const deleteChat = async (chat) => {
+        const chatId = Number(chat.chat_id);
         try {
-            await setPeerBlocked(!chat.is_blocked, chat.chat_id);
+            const res = await askWS("delete-chat", {chat_id: chatId}, (p) => p.chat_id === chatId, 20000);
+            if (!res.is_ok) throw new Error(res.error);
+            removeChatRef.current(chatId);
+            showTopHint("Chat deleted");
+        } catch (e) {
+            showTopHint("Could not delete the chat", 3500);
+        }
+    };
+
+    const setBlockedFromList = async (chat, isBlocked) => {
+        try {
+            await setPeerBlocked(isBlocked, chat.chat_id);
         } catch (e) {
             showTopHint(e?.message || "Could not change the block", 3500);
         }
     };
+
+    const showChatListView = (view) => setChatListMenu((menu) => menu && {...menu, view});
 
     const renderChatListMenu = () => {
         const chat = chatListMenu && userChats.find((c) => c.user_id === chatListMenu.userId);
@@ -3235,6 +3265,7 @@ export default function MainContainer({setPage}) {
         const hasChat = chat.chat_id != null;
         const muted = isChatMuted(chat);
         const isOpen = selectedChat === chat.user_id;
+        const canBlock = !saved && !chat.is_service_account && hasChat;
         const item = (icon, label, onClick, danger = false) => (
             <button type="button" role="menuitem" className={`message-menu-item${danger ? " is-danger" : ""}`}
                     onClick={onClick}>
@@ -3246,38 +3277,67 @@ export default function MainContainer({setPage}) {
             closeChatListMenu();
             action();
         };
+        // предупреждение — в том же меню: что будет, подтвердить или вернуться
+        const warning = (title, text, icon, label, action) => (
+            <>
+                <div className="message-menu-title">{title}</div>
+                <p className="message-menu-text">{text}</p>
+                <div className="message-menu-sep"/>
+                {item(icon, label, run(action), true)}
+                {item(<CloseIcon/>, "Cancel", () => showChatListView("main"))}
+            </>
+        );
+        let content;
+        if (chatListMenu.view === "mute") {
+            content = (
+                <>
+                    <div className="message-menu-title">Mute notifications for</div>
+                    {MUTE_OPTIONS.map((opt) => (
+                        <Fragment key={opt.label}>
+                            {item(<NotificationOffIcon/>, opt.label, run(() => setChatMute(opt.seconds, chat.chat_id)))}
+                        </Fragment>
+                    ))}
+                </>
+            );
+        } else if (chatListMenu.view === "block") {
+            content = warning(
+                `Block ${chat.name}?`,
+                "They will not be able to message or call you.",
+                <BlockIcon/>, "Block user", () => setBlockedFromList(chat, true),
+            );
+        } else if (chatListMenu.view === "delete") {
+            content = warning(
+                saved ? "Delete Saved Messages?" : `Delete the chat with ${chat.name}?`,
+                saved
+                    ? "Everything you saved here will be deleted. This cannot be undone."
+                    : `All messages will be deleted for you. ${chat.name} will keep their copy. This cannot be undone.`,
+                <DeleteForeverIcon/>, "Delete chat", () => deleteChat(chat),
+            );
+        } else {
+            content = (
+                <>
+                    {!isOpen && item(<ChatBubbleIcon/>, "Open chat", run(() => openFromList(chat)))}
+                    {isChatInUnread(chat.chat_id) && item(<MarkReadIcon/>, "Mark as read", run(() => markChatRead(chat)))}
+                    {!saved && item(<PersonIcon/>, "View profile", run(() => viewProfileFromList(chat)))}
+                    {!saved && hasChat && (muted
+                        ? item(<NotificationIcon/>, "Turn on notifications", run(() => setChatMute(-1, chat.chat_id)))
+                        : item(<NotificationOffIcon/>, "Mute notifications", () => showChatListView("mute")))}
+                    {hasChat && (
+                        <>
+                            <div className="message-menu-sep"/>
+                            {canBlock && (chat.is_blocked
+                                ? item(<BlockIcon/>, "Unblock user", run(() => setBlockedFromList(chat, false)))
+                                : item(<BlockIcon/>, "Block user", () => showChatListView("block"), true))}
+                            {item(<DeleteForeverIcon/>, "Delete chat", () => showChatListView("delete"), true)}
+                        </>
+                    )}
+                </>
+            );
+        }
         return (
             <div key={chatListMenu.view} className="message-menu" role="menu" aria-label="Chat actions"
                  onKeyDown={handleMessageMenuKeyDown}>
-                {chatListMenu.view === "mute" ? (
-                    <>
-                        <div className="message-menu-title">Mute notifications for</div>
-                        {MUTE_OPTIONS.map((opt) => (
-                            <Fragment key={opt.label}>
-                                {item(<NotificationOffIcon/>, opt.label, run(() => setChatMute(opt.seconds, chat.chat_id)))}
-                            </Fragment>
-                        ))}
-                    </>
-                ) : (
-                    <>
-                        {isOpen
-                            ? item(<CloseIcon/>, "Close chat", run(handleShowSidebar))
-                            : item(<ChatBubbleIcon/>, "Open chat", run(() => openFromList(chat)))}
-                        {isChatInUnread(chat.chat_id) && item(<MarkReadIcon/>, "Mark as read", run(() => markChatRead(chat)))}
-                        {!saved && item(<PersonIcon/>, "View profile", run(() => viewProfileFromList(chat)))}
-                        {!saved && hasChat && (muted
-                            ? item(<NotificationIcon/>, "Turn on notifications", run(() => setChatMute(-1, chat.chat_id)))
-                            : item(<NotificationOffIcon/>, "Mute notifications",
-                                () => setChatListMenu((menu) => ({...menu, view: "mute"}))))}
-                        {!saved && !chat.is_service_account && hasChat && (
-                            <>
-                                <div className="message-menu-sep"/>
-                                {item(<BlockIcon/>, chat.is_blocked ? "Unblock user" : "Block user",
-                                    run(() => toggleBlockFromList(chat)), !chat.is_blocked)}
-                            </>
-                        )}
-                    </>
-                )}
+                {content}
             </div>
         );
     };
@@ -4282,6 +4342,7 @@ export default function MainContainer({setPage}) {
             {/* Правый клик или долгое нажатие по чату в списке. */}
             <Popover
                 open={Boolean(chatListMenu?.open)}
+                action={chatListPopoverRef}
                 onClose={closeChatListMenu}
                 onContextMenu={(event) => {
                     event.preventDefault();

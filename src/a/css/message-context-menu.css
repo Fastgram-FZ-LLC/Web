@@ -123,6 +123,17 @@
     font-weight: 700;
 }
 
+/* пояснение в предупреждении */
+.message-menu-text {
+    margin: 0;
+    padding: 0 12px 6px;
+    color: rgba(255, 255, 255, 0.86);
+    font-family: var(--fg-font-ui);
+    font-size: 0.84rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
 /* чат в списке, над которым открыто меню */
 .search-result-item.is-menu-open:not(.is-selected) {
     filter: brightness(1.25);
