@@ -4497,6 +4497,7 @@ function ChatSearchBar({
 function ChatListTicks({message, myId, isRead}) {
     if (!message || myId == null || Number(message?.user_data?.from_user?.id) !== Number(myId)) return null;
     if ((Number(message.id) || 0) <= 0) return null;
+    if (callRecord(message)) return null; // у звонка перед текстом только трубка
     return <MessageTicks read={isRead(message)} className="chat-list-ticks"/>;
 }
 
