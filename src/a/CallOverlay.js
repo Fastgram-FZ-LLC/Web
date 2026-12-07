@@ -37,8 +37,13 @@ export default function CallOverlay() {
     if (!call || call.phase === "idle") return null;
     const {phase, peerName, peerAvatar, muted, cameraOn, peerCamera, cameraError, seconds, reason, reconnecting, direction} = call;
     const hasRemoteVideo = Boolean(peerCamera && remoteVideoStream && phase === "active");
-    // я с видео, собеседник без: своё на весь экран и пометка сверху
-    const selfFull = Boolean(cameraOn && localStream && phase === "active" && !hasRemoteVideo);
+    const hasLocalVideo = Boolean(cameraOn && localStream && phase !== "ended");
+    // обе камеры — экран пополам; только моя (и пока дозваниваемся) — она на весь экран
+    const gallery = hasLocalVideo && hasRemoteVideo;
+    const selfFull = hasLocalVideo && !hasRemoteVideo;
+    const peerPicture = peerAvatar
+        ? <img src={peerAvatar} alt=""/>
+        : <span>{(peerName || "?").slice(0, 1).toUpperCase()}</span>;
     const title = phase === "incoming"
         ? "Incoming call"
         : phase === "outgoing" ? "Calling…"
@@ -47,29 +52,36 @@ export default function CallOverlay() {
                     : reconnecting ? "Reconnecting…" : formatCallTime(seconds);
 
     return (
-        <div className={`call-overlay is-${phase}${hasRemoteVideo || selfFull ? " has-video" : ""}${selfFull ? " is-self-video" : ""}`}
+        <div className={`call-overlay is-${phase}${hasRemoteVideo || selfFull ? " has-video" : ""}${selfFull ? " is-self-video" : ""}${gallery ? " is-gallery" : ""}`}
              role="dialog" aria-label="Call">
             {/* звук собеседника отдельно; его видео на весь экран, пока камера включена */}
             <audio ref={audioRef} autoPlay/>
             <video ref={remoteRef} className="call-remote" autoPlay playsInline muted hidden={!hasRemoteVideo}/>
             <div className="call-center">
-                {selfFull && (
+                {selfFull && phase === "active" && (
                     <div className="call-peer-off" role="status">
+                        <span className="call-peer-off-avatar">{peerPicture}</span>
                         <VideocamOffIcon/>
                         <span>{peerName}'s camera is off</span>
                     </div>
                 )}
                 {!hasRemoteVideo && !selfFull && (
                     <div className={`call-avatar${phase === "incoming" || phase === "outgoing" ? " is-pulsing" : ""}`}>
-                        {peerAvatar ? <img src={peerAvatar} alt=""/> : <span>{(peerName || "?").slice(0, 1).toUpperCase()}</span>}
+                        {peerPicture}
                     </div>
                 )}
                 <h2 className="call-name">{peerName}</h2>
                 <p className="call-status" aria-live="polite">{(phase !== "ended" && cameraError) || title}</p>
             </div>
 
-            {cameraOn && localStream && phase !== "ended" && (
+            {hasLocalVideo && (
                 <video ref={localRef} className={`call-local${selfFull ? " is-full" : ""}`} autoPlay playsInline muted/>
+            )}
+            {gallery && (
+                <>
+                    <span className="call-tile-label is-peer">{peerName}</span>
+                    <span className="call-tile-label is-me">You</span>
+                </>
             )}
 
             <div className="call-controls">

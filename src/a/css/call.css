@@ -541,3 +541,106 @@
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+
+.call-peer-off-avatar {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    margin-left: -9px;
+    overflow: hidden;
+    border-radius: 50%;
+    background: rgba(143, 233, 207, 0.3);
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.call-peer-off-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.call-peer-off .MuiSvgIcon-root {
+    flex: none;
+}
+
+/* ===== Обе камеры включены: экран пополам ===== */
+.call-overlay.is-gallery {
+    padding-top: calc(16px + env(safe-area-inset-top));
+    background: #000;
+}
+
+.call-overlay.is-gallery .call-remote,
+.call-overlay.is-gallery .call-local {
+    position: absolute;
+    inset: 0 auto auto 0;
+    z-index: 0;
+    width: calc(50% - 2px);
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.call-overlay.is-gallery .call-local {
+    left: calc(50% + 2px);
+}
+
+/* наверху по центру остаётся только таймер (имена подписаны на половинах) */
+.call-overlay.is-gallery .call-center {
+    align-self: center;
+    align-items: center;
+    padding: 4px 14px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.5);
+}
+
+.call-overlay.is-gallery .call-name {
+    display: none;
+}
+
+.call-tile-label {
+    position: absolute;
+    z-index: 2;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    max-width: calc(50% - 150px);
+    padding: 4px 10px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.5);
+    font-size: 0.85rem;
+}
+
+.call-tile-label.is-peer {
+    left: 14px;
+}
+
+.call-tile-label.is-me {
+    right: 14px;
+}
+
+/* узкий (вертикальный) экран — половины друг над другом */
+@media (orientation: portrait) {
+    .call-overlay.is-gallery .call-remote,
+    .call-overlay.is-gallery .call-local {
+        width: 100%;
+        height: calc(50% - 2px);
+    }
+
+    .call-overlay.is-gallery .call-local {
+        top: calc(50% + 2px);
+        left: 0;
+    }
+
+    .call-tile-label {
+        max-width: calc(100% - 28px);
+    }
+
+    .call-tile-label.is-peer {
+        bottom: calc(50% + 12px);
+    }
+}
