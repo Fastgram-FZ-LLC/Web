@@ -4356,7 +4356,7 @@ export default function MainContainer({setPage}) {
                 anchorReference="anchorPosition"
                 anchorPosition={chatListMenu ? {top: chatListMenu.y, left: chatListMenu.x} : undefined}
                 className="message-menu-popper"
-                PaperProps={{className: "message-menu-paper"}}
+                PaperProps={{className: "message-menu-paper chat-list-menu-paper"}}
                 transitionDuration={140}
             >
                 {renderChatListMenu()}

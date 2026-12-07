@@ -9,6 +9,7 @@ const GLASS_SELECTOR = [
     ".message",
     ".profile-menu-group",
     ".quick-menu",
+    ".chat-list-menu-paper",
     ".logout-btn",
 ].join(",");
 

@@ -3,7 +3,8 @@
    действий с иконками и аккуратной группой удаления. */
 
 .message-menu-popper {
-    z-index: 1400;
+    /* выше всего на главном экране, в том числе кнопки меню (9999) */
+    z-index: 10000 !important;
 }
 
 .message-menu-paper.MuiPaper-root {
@@ -334,4 +335,51 @@
     font-weight: 600;
     letter-spacing: 0.02em;
     color: rgba(255, 255, 255, 0.6);
+}
+
+/* Меню чата в списке — прозрачнее остальных, как левое верхнее меню.
+   :where не добавляет веса, поэтому на телефонах плотный фон из
+   mobile-lite.css по-прежнему сильнее. */
+.message-menu-paper:where(.chat-list-menu-paper).MuiPaper-root {
+    background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.02) 45%, rgba(255, 255, 255, 0.05) 100%),
+        rgba(8, 33, 28, 0.32) !important;
+    -webkit-backdrop-filter: blur(14px) saturate(170%);
+    backdrop-filter: blur(14px) saturate(170%);
+}
+
+/* блики за курсором. position не трогаем: окно меню ставит MUI */
+.chat-list-menu-paper {
+    isolation: isolate;
+}
+
+.chat-list-menu-paper::before,
+.chat-list-menu-paper::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+
+/* общее правило .is-glass-hovered подключено раньше и проиграло бы строкам выше */
+.chat-list-menu-paper.is-glass-hovered::before,
+.chat-list-menu-paper.is-glass-hovered::after {
+    opacity: 1;
+}
+
+.chat-list-menu-paper::before {
+    z-index: -1;
+    background: radial-gradient(70px circle at var(--mx, -200px) var(--my, -200px), rgba(143, 233, 207, 0.12), rgba(143, 233, 207, 0) 70%);
+}
+
+/* кромка: внутри рамки — меню обрезает всё, что выходит за неё */
+.chat-list-menu-paper::after {
+    padding: 1px;
+    background: radial-gradient(60px circle at var(--mx, -200px) var(--my, -200px), rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 70%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
