@@ -33,6 +33,8 @@ let videoSender = null; // через него отправляем свою к�
 let audioSender = null;
 let microphone = null; // {track, stop} — см. CallMedia
 let camera = null;
+let screen = null; // дорожка демонстрации экрана; пока она есть, камера не отправляется
+let screenBusy = false;
 let stateChannel = null; // data-канал: включены ли камера и микрофон
 let cameraBusy = false;
 let pendingIce = [];
@@ -150,7 +152,9 @@ async function openMicrophone() {
 
 // камера с эффектами; возвращает дорожку для отправки
 async function openCamera() {
-    const opened = await createCamera((track) => swapTrack("video", track));
+    const opened = await createCamera((track) => {
+        if (!screen) swapTrack("video", track);
+    });
     camera?.stop();
     camera = opened;
     return opened.track;
@@ -159,13 +163,23 @@ async function openCamera() {
 function releaseMedia() {
     microphone?.stop();
     camera?.stop();
+    if (screen) {
+        screen.onended = null;
+        screen.stop();
+    }
     microphone = null;
     camera = null;
+    screen = null;
 }
 
 function sendMediaState() {
     if (stateChannel?.readyState === "open") {
-        stateChannel.send(JSON.stringify({camera: Boolean(state.cameraOn), muted: Boolean(state.muted)}));
+        // camera — «идёт видео» (так экран увидит и прежняя версия), screen — что это экран
+        stateChannel.send(JSON.stringify({
+            camera: Boolean(state.cameraOn || state.screenOn),
+            screen: Boolean(state.screenOn),
+            muted: Boolean(state.muted),
+        }));
     }
 }
 
@@ -187,7 +201,11 @@ async function createPeerConnection() {
     stateChannel.onmessage = (event) => {
         try {
             const peer = JSON.parse(event.data);
-            setState({peerCamera: Boolean(peer.camera), peerMuted: Boolean(peer.muted)});
+            setState({
+                peerCamera: Boolean(peer.camera),
+                peerScreen: Boolean(peer.screen),
+                peerMuted: Boolean(peer.muted),
+            });
         } catch (e) { /* не наше сообщение */ }
     };
     // ошибки обращения к relay (401 — неверный секрет, 701 — сервер недоступен)
@@ -339,6 +357,8 @@ export async function startCall(peer, {muted = false, camera: withCamera = false
         muted,
         cameraOn,
         peerCamera: false,
+        peerScreen: false,
+        screenOn: false,
         peerMuted: false,
         cameraError: "",
         direction: "out",
@@ -371,7 +391,7 @@ export async function acceptCall() {
         finish(e.message);
         return;
     }
-    setState({phase: "connecting", muted: false, cameraOn: false, peerCamera: false, peerMuted: false, cameraError: ""});
+    setState({phase: "connecting", muted: false, cameraOn: false, peerCamera: false, peerScreen: false, screenOn: false, peerMuted: false, cameraError: ""});
     try {
         await createPeerConnection();
     } catch (e) {
@@ -417,8 +437,10 @@ export async function toggleCamera() {
             // дорожку останавливаем совсем, чтобы камера погасла
             camera?.stop();
             camera = null;
-            localStream = new MediaStream(localStream.getAudioTracks());
-            await attachCamera();
+            if (!screen) {
+                localStream = new MediaStream(localStream.getAudioTracks());
+                await attachCamera();
+            }
             setState({cameraOn: false});
         } else {
             const video = await openCamera();
@@ -428,8 +450,10 @@ export async function toggleCamera() {
                 camera = null;
                 return;
             }
-            localStream = new MediaStream([...localStream.getAudioTracks(), video]);
-            await attachCamera();
+            if (!screen) {
+                localStream = new MediaStream([...localStream.getAudioTracks(), video]);
+                await attachCamera();
+            }
             setState({cameraOn: true, cameraError: ""});
         }
         sendMediaState();
@@ -443,6 +467,58 @@ export async function toggleCamera() {
         }, 3500);
     } finally {
         cameraBusy = false;
+    }
+}
+
+// на телефонах браузеры экран не отдают
+export function canShareScreen() {
+    return Boolean(navigator.mediaDevices?.getDisplayMedia) && !window.matchMedia?.("(pointer: coarse)").matches;
+}
+
+function stopScreenShare() {
+    if (!screen) return;
+    screen.onended = null;
+    screen.stop();
+    screen = null;
+    setState({screenOn: false});
+    swapTrack("video", camera?.track || null); // обратно камера, если она включена
+    sendMediaState();
+}
+
+// Показать собеседнику свой экран или окно вместо камеры (и перестать)
+export async function toggleScreenShare() {
+    if (screen) {
+        stopScreenShare();
+        return;
+    }
+    if (screenBusy || state.phase !== "active" || !videoSender) return;
+    screenBusy = true;
+    const callId = state.callId;
+    try {
+        const stream = await navigator.mediaDevices.getDisplayMedia({video: {frameRate: {ideal: 30, max: 30}}});
+        const track = stream.getVideoTracks()[0];
+        // пока выбирали окно, звонок мог закончиться
+        if (state.callId !== callId || state.phase !== "active" || !localStream) {
+            track.stop();
+            return;
+        }
+        screen = track;
+        screen.contentHint = "detail"; // текст на экране важнее плавности
+        screen.onended = stopScreenShare; // «Закрыть доступ» в панели браузера
+        setState({screenOn: true});
+        swapTrack("video", screen);
+        sendMediaState();
+    } catch (e) {
+        // NotAllowedError — просто передумали в окне выбора
+        if (e?.name !== "NotAllowedError" && state.callId === callId) {
+            const text = "Could not share the screen";
+            setState({cameraError: text});
+            setTimeout(() => {
+                if (state.callId === callId && state.cameraError === text) setState({cameraError: ""});
+            }, 3500);
+        }
+    } finally {
+        screenBusy = false;
     }
 }
 

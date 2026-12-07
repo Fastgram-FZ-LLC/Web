@@ -1514,6 +1514,77 @@
     }
 }
 
+/* ===== Демонстрация экрана ===== */
+/* чужой экран — целиком, между именем и кнопками, чтобы ничего его не закрывало */
+.call-overlay.is-peer-screen .call-remote {
+    inset: calc(130px + env(safe-area-inset-top)) 8px calc(128px + env(safe-area-inset-bottom));
+    width: calc(100% - 16px);
+    height: calc(100% - 258px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    object-fit: contain;
+    background: transparent;
+}
+
+.call-overlay.is-peer-screen {
+    padding-top: calc(18px + env(safe-area-inset-top));
+}
+
+.call-overlay.is-peer-screen .call-center {
+    margin-top: 0;
+}
+
+.call-overlay.is-peer-screen::after {
+    display: none;
+}
+
+.call-overlay.is-peer-screen.has-panel .call-remote {
+    left: 352px;
+    width: calc(100% - 360px);
+}
+
+/* своё окошко помещается в шапке и не наезжает на чужой экран */
+.call-overlay.is-peer-screen:not(.is-mini) .call-local {
+    top: calc(14px + env(safe-area-inset-top));
+    width: 78px;
+    height: 104px;
+}
+
+/* свой экран — маленькое горизонтальное окошко */
+.call-local.is-screen {
+    width: 220px;
+    height: 132px;
+    object-fit: contain;
+}
+
+.call-overlay.is-mini.is-peer-screen .call-remote {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.call-overlay.is-mini .call-local.is-screen:not(.is-full) {
+    width: 84px;
+    height: 52px;
+}
+
+@media (max-width: 760px) {
+    .call-overlay.is-peer-screen.has-panel .call-remote {
+        left: 8px;
+        width: calc(100% - 16px);
+    }
+}
+
+/* пять кнопок в узком окне */
+@media (max-width: 480px) {
+    .call-overlay:not(.is-mini) .call-controls {
+        gap: 12px;
+    }
+
+    .call-overlay:not(.is-mini) .call-btn {
+        width: 56px;
+        height: 56px;
+    }
+}
+
 /* ===== Кнопки звонка — полупрозрачные стеклянные капли =====
    Цвет капли задаёт только --drop-tint: так он не спорит с фоном из правил выше. */
 :is(.call-overlay, .call-setup) :is(button.call-btn, button.call-minimize, button.call-setup-toggle,

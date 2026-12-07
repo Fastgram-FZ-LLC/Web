@@ -22,6 +22,7 @@ uniform sampler2D frame;
 uniform sampler2D backdrop;
 uniform sampler2D personMask;
 uniform vec2 texel;
+uniform vec2 maskTexel;
 uniform float mirror;
 uniform float light;
 uniform float smoothing;
@@ -44,6 +45,24 @@ vec3 soft(vec2 at) {
         }
     }
     return sum / 25.0;
+}
+
+// Маска нейросети грубая (256 точек): уточняем край по самому кадру — берём соседние
+// точки маски тем охотнее, чем ближе там цвет к цвету этой точки.
+float refinedMask(vec2 at, vec3 color) {
+    float sum = 0.0;
+    float total = 0.0;
+    for (int x = -2; x <= 2; x++) {
+        for (int y = -2; y <= 2; y++) {
+            vec2 offset = vec2(float(x), float(y));
+            vec2 near = at + offset * maskTexel * 1.3;
+            vec3 diff = texture2D(frame, near).rgb - color;
+            float weight = exp(-dot(diff, diff) * 28.0 - dot(offset, offset) * 0.18);
+            sum += texture2D(personMask, near).r * weight;
+            total += weight;
+        }
+    }
+    return sum / total;
 }
 
 void main() {
@@ -70,7 +89,7 @@ void main() {
 
     float person = 1.0;
     if (mode > 0.5 && mode < 1.5) {
-        person = smoothstep(0.35, 0.65, texture2D(personMask, at).r);
+        person = smoothstep(0.38, 0.72, refinedMask(at, texture2D(frame, at).rgb));
     } else if (mode > 1.5 && mode < 2.5) {
         float distance = length(chroma(color) - chroma(keyColor));
         person = smoothstep(tolerance, tolerance + 0.08, distance);
@@ -129,7 +148,7 @@ function setupGL(canvas) {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
 
     const uniforms = {};
-    ["texel", "mirror", "light", "smoothing", "mode", "blurred", "keyColor", "tolerance"]
+    ["texel", "maskTexel", "mirror", "light", "smoothing", "mode", "blurred", "keyColor", "tolerance"]
         .forEach((name) => { uniforms[name] = gl.getUniformLocation(program, name); });
 
     const upload = (unit, source) => {
@@ -243,10 +262,12 @@ export function createVideoPipeline(rawTrack, settings) {
                 if (!confidence) return;
                 const values = confidence.getAsFloat32Array();
                 if (!mask || mask.length !== values.length) mask = new Uint8Array(values.length);
-                // чуть смешиваем с прошлым кадром, чтобы край не дрожал
+                // край не должен дрожать, а движение — тянуться шлейфом: мелкие
+                // изменения сглаживаем сильно, крупные принимаем почти сразу
                 for (let i = 0; i < values.length; i += 1) {
                     const next = values[i] * 255;
-                    mask[i] = hasMask ? mask[i] * 0.3 + next * 0.7 : next;
+                    const keep = hasMask ? Math.max(0.1, 0.75 - Math.abs(next - mask[i]) / 110) : 0;
+                    mask[i] = mask[i] * keep + next * (1 - keep);
                 }
                 maskWidth = confidence.width;
                 maskHeight = confidence.height;
@@ -309,6 +330,7 @@ export function createVideoPipeline(rawTrack, settings) {
         upload(0, video);
 
         gl.uniform2f(uniforms.texel, 1 / width, 1 / height);
+        gl.uniform2f(uniforms.maskTexel, 1 / (maskWidth || 256), 1 / (maskHeight || 256));
         gl.uniform1f(uniforms.mirror, current.mirror ? 1 : 0);
         gl.uniform1f(uniforms.light, current.light / 100);
         gl.uniform1f(uniforms.smoothing, current.touchUp / 100);

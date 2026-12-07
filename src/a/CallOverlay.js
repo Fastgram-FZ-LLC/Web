@@ -7,10 +7,12 @@ import CallEndIcon from "@mui/icons-material/CallEndRounded";
 import CallIcon from "@mui/icons-material/CallRounded";
 import MinimizeIcon from "@mui/icons-material/CloseFullscreenRounded";
 import ExpandIcon from "@mui/icons-material/OpenInFullRounded";
-import SettingsIcon from "@mui/icons-material/AutoFixHighRounded";
+import SettingsIcon from "@mui/icons-material/SettingsRounded";
+import ScreenShareIcon from "@mui/icons-material/ScreenShareRounded";
+import StopScreenShareIcon from "@mui/icons-material/StopScreenShareRounded";
 import {
     acceptCall, endCall, formatCallTime, getCall, getCallStreams,
-    rejectCall, subscribeCall, toggleCamera, toggleMute,
+    canShareScreen, rejectCall, subscribeCall, toggleCamera, toggleMute, toggleScreenShare,
 } from "../utils/Calls";
 import {canChooseSpeaker, getCallPrefs} from "../utils/CallDevices";
 import {useSettingsPanel} from "./CallSettingsPanel";
@@ -92,12 +94,14 @@ export default function CallOverlay() {
     });
 
     if (!call || call.phase === "idle") return null;
-    const {phase, peerName, peerAvatar, muted, cameraOn, peerCamera, peerMuted, cameraError, seconds, reason, reconnecting, direction} = call;
+    const {phase, peerName, peerAvatar, muted, cameraOn, peerCamera, peerScreen, screenOn, peerMuted, cameraError, seconds, reason, reconnecting, direction} = call;
     const hasRemoteVideo = Boolean(peerCamera && remoteVideoStream && phase === "active");
-    const hasLocalVideo = Boolean(cameraOn && localStream && phase !== "ended");
-    // обе камеры — экран пополам; только моя (и пока дозваниваемся) — она на весь экран
-    const gallery = hasLocalVideo && hasRemoteVideo;
-    const selfFull = hasLocalVideo && !hasRemoteVideo;
+    const hasLocalVideo = Boolean((cameraOn || screenOn) && localStream && phase !== "ended");
+    const peerSharing = hasRemoteVideo && peerScreen;
+    // обе камеры — экран пополам; только моя (и пока дозваниваемся) — она на весь экран.
+    // При демонстрации экрана своё всегда маленькое в углу
+    const gallery = hasLocalVideo && hasRemoteVideo && !screenOn && !peerSharing;
+    const selfFull = hasLocalVideo && !hasRemoteVideo && !screenOn;
     const mini = minimized && phase !== "incoming";
     const showSettings = !mini && phase !== "incoming" && phase !== "ended";
     const minimize = () => {
@@ -141,8 +145,8 @@ export default function CallOverlay() {
 
     return (
         <div className={mini
-            ? `call-overlay is-mini is-${phase}${reason ? " has-reason" : ""}${hasRemoteVideo || hasLocalVideo ? " has-video" : ""}${gallery ? " is-both" : ""}${dragging ? " is-dragging" : ""}${snapping && !dragging ? " is-snapping" : ""}`
-            : `call-overlay is-${phase}${reason ? " has-reason" : ""}${hasRemoteVideo || selfFull ? " has-video" : ""}${selfFull ? " is-self-video" : ""}${gallery ? " is-gallery" : ""}${showSettings && settings.open ? " has-panel" : ""}`}
+            ? `call-overlay is-mini is-${phase}${reason ? " has-reason" : ""}${hasRemoteVideo || hasLocalVideo ? " has-video" : ""}${gallery ? " is-both" : ""}${peerSharing ? " is-peer-screen" : ""}${dragging ? " is-dragging" : ""}${snapping && !dragging ? " is-snapping" : ""}`
+            : `call-overlay is-${phase}${reason ? " has-reason" : ""}${hasRemoteVideo || selfFull ? " has-video" : ""}${selfFull ? " is-self-video" : ""}${gallery ? " is-gallery" : ""}${peerSharing ? " is-peer-screen" : ""}${showSettings && settings.open ? " has-panel" : ""}`}
              style={mini ? {left: position.x, top: position.y} : undefined}
              onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={stopDrag} onPointerCancel={stopDrag}
              role="dialog" aria-label="Call">
@@ -155,7 +159,7 @@ export default function CallOverlay() {
             {/* звук собеседника отдельно; его видео на весь экран, пока камера включена */}
             <audio ref={audioRef} autoPlay/>
             <div className="call-center">
-                {!hasRemoteVideo && !hasLocalVideo && (
+                {!hasRemoteVideo && (!hasLocalVideo || screenOn) && (
                     <div className={`call-avatar${phase === "incoming" || phase === "outgoing" ? " is-pulsing" : ""}`}>
                         {peerPicture}
                     </div>
@@ -165,6 +169,12 @@ export default function CallOverlay() {
                     <div className="call-peer-off" role="status">
                         <VideocamOffIcon/>
                         <span>{peerName}'s camera is off</span>
+                    </div>
+                )}
+                {!mini && screenOn && phase === "active" && (
+                    <div className="call-peer-off" role="status">
+                        <ScreenShareIcon/>
+                        <span>You are sharing your screen</span>
                     </div>
                 )}
                 <p key={`${phase}-${reconnecting ? "re" : ""}`} className={`call-status${phase === "active" && !reconnecting && !cameraError ? " is-timer" : ""}`}
@@ -180,7 +190,7 @@ export default function CallOverlay() {
                 </div>
                 {hasLocalVideo && (
                     <div className="call-tile">
-                        <video ref={localRef} className={`call-local${selfFull ? " is-full" : ""}`} autoPlay playsInline muted/>
+                        <video ref={localRef} className={`call-local${selfFull ? " is-full" : ""}${screenOn ? " is-screen" : ""}`} autoPlay playsInline muted/>
                         {gallery && !mini && <span className="call-tile-label is-me">You</span>}
                     </div>
                 )}
@@ -206,6 +216,13 @@ export default function CallOverlay() {
                                 aria-label={cameraOn ? "Turn camera off" : "Turn camera on"} aria-pressed={cameraOn}>
                             {cameraOn ? <VideocamIcon/> : <VideocamOffIcon/>}
                         </button>
+                        {!mini && phase === "active" && canShareScreen() && (
+                            <button type="button" className={`call-btn${screenOn ? " is-active" : ""}`} onClick={toggleScreenShare}
+                                    aria-label={screenOn ? "Stop sharing the screen" : "Share the screen"}
+                                    title={screenOn ? "Stop sharing" : "Share screen"} aria-pressed={Boolean(screenOn)}>
+                                {screenOn ? <StopScreenShareIcon/> : <ScreenShareIcon/>}
+                            </button>
+                        )}
                         {!mini && (
                             <button type="button" className="call-btn" onClick={settings.toggle}
                                     aria-label="Video and audio settings" title="Video and audio settings"

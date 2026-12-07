@@ -6,7 +6,7 @@ import VideocamOffIcon from "@mui/icons-material/VideocamOffRounded";
 import CaretIcon from "@mui/icons-material/KeyboardArrowUpRounded";
 import CheckIcon from "@mui/icons-material/CheckRounded";
 import CloseIcon from "@mui/icons-material/CloseRounded";
-import SettingsIcon from "@mui/icons-material/AutoFixHighRounded";
+import SettingsIcon from "@mui/icons-material/SettingsRounded";
 import {canChooseSpeaker, getCallPrefs, saveCallPrefs} from "../utils/CallDevices";
 import {createCamera, createMicrophone} from "../utils/CallMedia";
 import {useSettingsPanel} from "./CallSettingsPanel";
