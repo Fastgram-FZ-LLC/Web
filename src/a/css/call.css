@@ -184,7 +184,6 @@
     }
 }
 
-
 /* ===== Настройки: переключатель звуков ===== */
 .ringtone-row {
     display: flex;
@@ -313,188 +312,6 @@
    строки «длительность + время», и они наезжали друг на друга */
 .message.is-call {
     max-width: min(20rem, 100%) !important;
-}
-
-/* ===== Окно перед звонком ===== */
-.call-setup {
-    position: fixed;
-    inset: 0;
-    z-index: 29000; /* ниже окна самого звонка: входящий перекроет */
-    display: grid;
-    place-items: center;
-    padding: 16px;
-    box-sizing: border-box;
-    background: rgba(2, 12, 10, 0.66);
-    -webkit-backdrop-filter: blur(6px);
-    backdrop-filter: blur(6px);
-}
-
-.call-setup-card {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    width: min(420px, 100%);
-    max-height: 100%;
-    overflow-y: auto;
-    padding: 18px;
-    box-sizing: border-box;
-    border: 1px solid rgba(143, 233, 207, 0.28);
-    border-radius: 22px;
-    background: linear-gradient(180deg, #103a32 0%, #0a231e 100%);
-    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
-    color: #fff;
-}
-
-.call-setup-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-}
-
-.call-setup-head h2 {
-    margin: 0;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 1.15rem;
-}
-
-.call-setup-close {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 34px;
-    height: 34px;
-    border: 0;
-    border-radius: 50%;
-    background: transparent;
-    color: rgba(255, 255, 255, 0.75);
-    cursor: pointer;
-}
-
-.call-setup-close:hover {
-    background: rgba(255, 255, 255, 0.1);
-}
-
-.call-setup-preview {
-    position: relative;
-    flex: none;
-    aspect-ratio: 4 / 3;
-    overflow: hidden;
-    border-radius: 16px;
-    background: #04120f;
-}
-
-.call-setup-preview video {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    transform: scaleX(-1);
-}
-
-.call-setup-placeholder {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    height: 100%;
-    padding: 0 20px 50px;
-    box-sizing: border-box;
-    text-align: center;
-    color: rgba(255, 255, 255, 0.6);
-}
-
-.call-setup-placeholder .MuiSvgIcon-root {
-    font-size: 2.6rem;
-}
-
-.call-setup-toggles {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 12px;
-    display: flex;
-    justify-content: center;
-    gap: 16px;
-}
-
-.call-setup-toggles .call-btn {
-    width: 52px;
-    height: 52px;
-}
-
-.call-setup-level {
-    flex: none;
-    height: 6px;
-    overflow: hidden;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.12);
-}
-
-.call-setup-level i {
-    display: block;
-    height: 100%;
-    background: #2fd3b5;
-    transform: scaleX(0);
-    transform-origin: left;
-}
-
-.call-setup-hint {
-    margin: 0;
-    font-size: 0.82rem;
-    color: rgba(255, 255, 255, 0.6);
-}
-
-.call-setup-hint.is-error {
-    color: #ff9b9b;
-}
-
-.call-setup-field {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: 0.82rem;
-    color: rgba(255, 255, 255, 0.7);
-}
-
-.call-setup-field select {
-    width: 100%;
-    padding: 9px 10px;
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    border-radius: 10px;
-    background: #0d2d27;
-    color: #fff;
-    font: inherit;
-    font-size: 0.92rem;
-}
-
-.call-setup-go {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    margin-top: 6px;
-    padding: 13px;
-    border: 0;
-    border-radius: 14px;
-    background: #2fd3b5;
-    color: #04120f;
-    font: inherit;
-    font-weight: 700;
-    cursor: pointer;
-}
-
-.call-setup-go:disabled {
-    opacity: 0.45;
-    cursor: default;
-}
-
-.call-setup-level.is-muted {
-    opacity: 0.3;
 }
 
 /* ===== Своё видео на весь экран: собеседник без камеры ===== */
@@ -869,13 +686,48 @@
     animation: fg-call-rise 0.36s ease-out 0.18s both;
 }
 
-/* окно перед звонком */
+@keyframes fg-call-card-in {
+    from { opacity: 0; scale: 0.94; translate: 0 18px; }
+}
+
+/* карточка звонка в ленте */
+.call-record-icon {
+    transition: scale 0.18s ease, background-color 0.18s ease;
+}
+
+.call-record:hover .call-record-icon {
+    background: rgba(143, 233, 207, 0.3);
+    scale: 1.07;
+}
+
+.call-record:active .call-record-icon {
+    scale: 0.93;
+}
+
+/* ===== Окно перед звонком (в стиле Zoom): крупное превью, под ним панель ===== */
 .call-setup {
+    position: fixed;
+    inset: 0;
+    z-index: 29000; /* ниже окна самого звонка: входящий перекроет */
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    box-sizing: border-box;
+    background: rgba(0, 0, 0, 0.68);
     animation: fg-call-fade 0.22s ease-out both;
     transition: opacity 0.2s ease;
 }
 
 .call-setup-card {
+    display: flex;
+    flex-direction: column;
+    width: min(720px, 100%);
+    max-height: 100%;
+    border: 1px solid #333;
+    border-radius: 14px;
+    background: #1c1c1e;
+    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.6);
+    color: #fff;
     animation: fg-call-card-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
     transition: scale 0.2s ease, translate 0.2s ease;
 }
@@ -894,48 +746,321 @@
     translate: 0 12px;
 }
 
+.call-setup-head {
+    position: relative;
+    padding: 14px 52px;
+    text-align: center;
+}
+
+.call-setup-head h2 {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 1.02rem;
+    font-weight: 600;
+}
+
+.call-setup-close {
+    position: absolute;
+    top: 50%;
+    right: 12px;
+    translate: 0 -50%;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #b9b9be;
+    cursor: pointer;
+    transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.call-setup-close:hover {
+    background: #333336;
+    color: #fff;
+}
+
+.call-setup-preview {
+    position: relative;
+    flex: 0 1 auto;
+    min-height: 140px;
+    aspect-ratio: 16 / 9;
+    margin: 0 16px;
+    overflow: hidden;
+    border-radius: 10px;
+    background: #000;
+}
+
 .call-setup-preview video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    transform: scaleX(-1);
     animation: fg-call-fade 0.4s ease-out both;
 }
 
 .call-setup-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    height: 100%;
+    padding: 0 20px;
+    box-sizing: border-box;
+    text-align: center;
+    color: #9a9aa0;
     animation: fg-call-fade 0.3s ease-out both;
 }
 
+.call-setup-placeholder .MuiSvgIcon-root {
+    font-size: 3rem;
+}
+
+.call-setup-you {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 5px;
+    background: rgba(0, 0, 0, 0.65);
+    font-size: 0.82rem;
+}
+
+.call-setup-you .MuiSvgIcon-root {
+    font-size: 0.95rem;
+    color: #ff5a5a;
+}
+
+.call-setup-hint {
+    margin: 0;
+    padding: 8px 16px 0;
+    text-align: center;
+    font-size: 0.8rem;
+    color: #8d8d93;
+}
+
+.call-setup-hint.is-error {
+    color: #ff7b7b;
+}
+
+.call-setup-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px 16px;
+}
+
+.call-setup-control {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+}
+
+.call-setup-toggle,
+.call-setup-caret {
+    border: 0;
+    background: transparent;
+    color: #fff;
+    font: inherit;
+    cursor: pointer;
+    transition: background-color 0.18s ease;
+}
+
+.call-setup-toggle {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    min-width: 82px;
+    padding: 6px 8px;
+    border-radius: 8px 0 0 8px;
+    font-size: 0.74rem;
+}
+
+.call-setup-caret {
+    display: grid;
+    align-items: start;
+    width: 24px;
+    padding: 6px 0 0;
+    border-radius: 0 8px 8px 0;
+    color: #b9b9be;
+}
+
+.call-setup-toggle:hover,
+.call-setup-caret:hover,
+.call-setup-caret[aria-expanded="true"] {
+    background: #333336;
+}
+
+.call-setup-toggle .MuiSvgIcon-root {
+    font-size: 1.5rem;
+    animation: fg-call-pop 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+}
+
+.call-setup-toggle.is-off .MuiSvgIcon-root {
+    color: #ff5a5a;
+}
+
+.call-setup-caret .MuiSvgIcon-root {
+    font-size: 1.1rem;
+}
+
+/* громкость микрофона — зелёная полоска под кнопкой */
 .call-setup-level {
+    width: 44px;
+    height: 3px;
+    overflow: hidden;
+    border-radius: 3px;
+    background: #3a3a3e;
     transition: opacity 0.2s ease;
 }
 
 .call-setup-level i {
+    display: block;
+    height: 100%;
+    background: #23d959;
+    transform: scaleX(0);
+    transform-origin: left;
     transition: transform 0.08s linear;
 }
 
-.call-setup-close,
-.call-setup-go,
-.call-setup-field select {
-    transition: background-color 0.18s ease, border-color 0.18s ease, scale 0.14s ease, opacity 0.18s ease, filter 0.18s ease;
+.call-setup-level.is-muted {
+    opacity: 0.25;
 }
 
+.call-setup-menu {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 8px);
+    z-index: 3;
+    width: max-content;
+    min-width: 220px;
+    max-width: min(300px, 80vw);
+    max-height: 260px;
+    overflow-y: auto;
+    padding: 6px;
+    border: 1px solid #3a3a3e;
+    border-radius: 10px;
+    background: #242427;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+    animation: fg-call-rise 0.18s ease-out both;
+}
+
+.call-setup-group + .call-setup-group {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid #3a3a3e;
+}
+
+.call-setup-group-title {
+    padding: 4px 8px;
+    font-size: 0.74rem;
+    color: #8d8d93;
+}
+
+.call-setup-group button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 7px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #fff;
+    font: inherit;
+    font-size: 0.86rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.call-setup-group button:hover {
+    background: #0e72ed;
+}
+
+.call-setup-check {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 18px;
+}
+
+.call-setup-check .MuiSvgIcon-root {
+    font-size: 1rem;
+}
+
+.call-setup-device {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.call-setup-actions {
+    display: flex;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.call-setup-cancel,
+.call-setup-go {
+    min-width: 96px;
+    padding: 10px 18px;
+    border: 0;
+    border-radius: 8px;
+    font: inherit;
+    font-size: 0.92rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: filter 0.18s ease, scale 0.14s ease, opacity 0.18s ease;
+}
+
+.call-setup-cancel {
+    background: #333336;
+    color: #fff;
+}
+
+.call-setup-go {
+    background: #0e72ed;
+    color: #fff;
+}
+
+.call-setup-cancel:hover,
 .call-setup-go:not(:disabled):hover {
-    filter: brightness(1.08);
+    filter: brightness(1.14);
 }
 
+.call-setup-cancel:active,
 .call-setup-go:not(:disabled):active {
-    scale: 0.97;
+    scale: 0.96;
 }
 
-/* карточка звонка в ленте */
-.call-record-icon {
-    transition: scale 0.18s ease, background-color 0.18s ease;
+.call-setup-go:disabled {
+    opacity: 0.45;
+    cursor: default;
 }
 
-.call-record:hover .call-record-icon {
-    background: rgba(143, 233, 207, 0.3);
-    scale: 1.07;
-}
+/* телефон: кнопки «Cancel / Call» отдельной строкой во всю ширину */
+@media (max-width: 480px) {
+    .call-setup-toolbar {
+        justify-content: center;
+    }
 
-.call-record:active .call-record-icon {
-    scale: 0.93;
+    .call-setup-actions {
+        width: 100%;
+    }
+
+    .call-setup-actions button {
+        flex: 1;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {

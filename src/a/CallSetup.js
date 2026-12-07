@@ -3,7 +3,8 @@ import MicIcon from "@mui/icons-material/MicRounded";
 import MicOffIcon from "@mui/icons-material/MicOffRounded";
 import VideocamIcon from "@mui/icons-material/VideocamRounded";
 import VideocamOffIcon from "@mui/icons-material/VideocamOffRounded";
-import CallIcon from "@mui/icons-material/CallRounded";
+import CaretIcon from "@mui/icons-material/KeyboardArrowUpRounded";
+import CheckIcon from "@mui/icons-material/CheckRounded";
 import CloseIcon from "@mui/icons-material/CloseRounded";
 import {cameraConstraints, canChooseSpeaker, getCallPrefs, micConstraints, saveCallPrefs} from "../utils/CallDevices";
 import "./css/call.css";
@@ -27,6 +28,9 @@ export default function CallSetup({peer, onCall, onClose}) {
     const [cameraError, setCameraError] = useState("");
     const [cameraStream, setCameraStream] = useState(null);
     const [closing, setClosing] = useState(false);
+    const [menu, setMenu] = useState(""); // открытый список устройств: "audio" | "video"
+    const menuRef = useRef("");
+    menuRef.current = menu;
     const closeTimer = useRef(0);
     const videoRef = useRef(null);
     const levelRef = useRef(null);
@@ -135,30 +139,66 @@ export default function CallSetup({peer, onCall, onClose}) {
         const onKey = (e) => {
             if (e.key !== "Escape") return;
             e.stopPropagation(); // Esc закрывает только это окно, а не чат под ним
-            close();
+            if (menuRef.current) setMenu("");
+            else close();
         };
         window.addEventListener("keydown", onKey, true);
         return () => window.removeEventListener("keydown", onKey, true);
     }, [close]);
 
-    const select = (kind, label, value, key) => {
+    // раздел выпадающего списка: устройства одного вида, выбранное отмечено
+    const group = (kind, label, value, key) => {
         const options = devices.filter((d) => d.kind === kind && d.deviceId);
         if (!options.length) return null;
+        const selected = options.some((d) => d.deviceId === value) ? value : options[0].deviceId;
         return (
-            <label className="call-setup-field">
-                <span>{label}</span>
-                <select value={options.some((d) => d.deviceId === value) ? value : options[0].deviceId}
-                        onChange={(e) => update({[key]: e.target.value})}>
-                    {options.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `${label} ${i + 1}`}</option>)}
-                </select>
-            </label>
+            <div className="call-setup-group" role="group" aria-label={label}>
+                <div className="call-setup-group-title">{label}</div>
+                {options.map((d, i) => (
+                    <button key={d.deviceId} type="button" role="menuitemradio" aria-checked={d.deviceId === selected}
+                            onClick={() => {
+                                update({[key]: d.deviceId});
+                                setMenu("");
+                            }}>
+                        <span className="call-setup-check">{d.deviceId === selected && <CheckIcon/>}</span>
+                        <span className="call-setup-device">{d.label || `${label} ${i + 1}`}</span>
+                    </button>
+                ))}
+            </div>
         );
     };
+
+    // кнопка панели с «уголком», открывающим список устройств
+    const control = (name, off, icon, text, onToggle, list) => (
+        <div className="call-setup-control">
+            <button type="button" className={`call-setup-toggle${off ? " is-off" : ""}`} onClick={onToggle} aria-pressed={off}>
+                {icon}
+                <span>{text}</span>
+                {name === "audio" && (
+                    <span className={`call-setup-level${muted ? " is-muted" : ""}`} aria-hidden="true"><i ref={levelRef}/></span>
+                )}
+            </button>
+            <button type="button" className="call-setup-caret" aria-haspopup="menu" aria-expanded={menu === name}
+                    aria-label={name === "audio" ? "Choose microphone and speaker" : "Choose camera"}
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        setMenu(menu === name ? "" : name);
+                    }}>
+                <CaretIcon/>
+            </button>
+            {menu === name && (
+                <div className="call-setup-menu" role="menu" onClick={(e) => e.stopPropagation()}>{list}</div>
+            )}
+        </div>
+    );
 
     return (
         <div className={`call-setup${closing ? " is-closing" : ""}`} onClick={close}>
             <div className="call-setup-card" role="dialog" aria-modal="true" aria-label={`Call ${peer.name}`}
-                 onClick={(e) => e.stopPropagation()}>
+                 onClick={(e) => {
+                     e.stopPropagation();
+                     setMenu("");
+                 }}>
                 <div className="call-setup-head">
                     <h2>Call {peer.name}</h2>
                     <button type="button" className="call-setup-close" onClick={close} aria-label="Close"><CloseIcon/></button>
@@ -170,38 +210,38 @@ export default function CallSetup({peer, onCall, onClose}) {
                     ) : (
                         <div className="call-setup-placeholder">
                             <VideocamOffIcon/>
-                            <p>{!prefs.camera ? "Camera is off" : cameraError || "Starting camera…"}</p>
+                            <p>{!prefs.camera ? "Your camera is off" : cameraError || "Starting camera…"}</p>
                         </div>
                     )}
-                    <div className="call-setup-toggles">
-                        <button type="button" className={`call-btn${muted ? " is-active" : ""}`} onClick={() => setMuted(!muted)}
-                                aria-label={muted ? "Unmute microphone" : "Mute microphone"} aria-pressed={muted}>
-                            {muted ? <MicOffIcon/> : <MicIcon/>}
-                        </button>
-                        <button type="button" className={`call-btn${prefs.camera ? " is-active" : ""}`}
-                                onClick={() => update({camera: !prefs.camera})}
-                                aria-label={prefs.camera ? "Turn camera off" : "Turn camera on"} aria-pressed={prefs.camera}>
-                            {prefs.camera ? <VideocamIcon/> : <VideocamOffIcon/>}
-                        </button>
-                    </div>
+                    <span className="call-setup-you">{muted && <MicOffIcon/>}You</span>
                 </div>
 
-                <div className={`call-setup-level${muted ? " is-muted" : ""}`} aria-hidden="true"><i ref={levelRef}/></div>
                 <p className={`call-setup-hint${micError ? " is-error" : ""}`}>
                     {micError || (muted ? "You will join with the microphone off" : "Say something to test the microphone")}
                 </p>
 
-                {select("audioinput", "Microphone", prefs.micId, "micId")}
-                {select("videoinput", "Camera", prefs.cameraId, "cameraId")}
-                {canChooseSpeaker() && select("audiooutput", "Speaker", prefs.speakerId, "speakerId")}
-
-                <button ref={callRef} type="button" className="call-setup-go" disabled={Boolean(micError)}
-                        onClick={() => {
-                            const options = {muted, camera: prefs.camera && Boolean(cameraStream)};
-                            leave(() => onCall(options));
-                        }}>
-                    <CallIcon/> Call
-                </button>
+                <div className="call-setup-toolbar">
+                    {control("audio", muted, muted ? <MicOffIcon/> : <MicIcon/>, muted ? "Unmute" : "Mute",
+                        () => setMuted(!muted),
+                        <>
+                            {group("audioinput", "Microphone", prefs.micId, "micId")}
+                            {canChooseSpeaker() && group("audiooutput", "Speaker", prefs.speakerId, "speakerId")}
+                        </>)}
+                    {control("video", !prefs.camera, prefs.camera ? <VideocamIcon/> : <VideocamOffIcon/>,
+                        prefs.camera ? "Stop Video" : "Start Video",
+                        () => update({camera: !prefs.camera}),
+                        group("videoinput", "Camera", prefs.cameraId, "cameraId"))}
+                    <div className="call-setup-actions">
+                        <button type="button" className="call-setup-cancel" onClick={close}>Cancel</button>
+                        <button ref={callRef} type="button" className="call-setup-go" disabled={Boolean(micError)}
+                                onClick={() => {
+                                    const options = {muted, camera: prefs.camera && Boolean(cameraStream)};
+                                    leave(() => onCall(options));
+                                }}>
+                            Call
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
     );
