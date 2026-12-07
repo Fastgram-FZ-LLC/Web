@@ -309,7 +309,7 @@ export function createVideoPipeline(rawTrack, settings) {
         upload(0, video);
 
         gl.uniform2f(uniforms.texel, 1 / width, 1 / height);
-        gl.uniform1f(uniforms.mirror, current.mirrorOthers ? 1 : 0);
+        gl.uniform1f(uniforms.mirror, current.mirror ? 1 : 0);
         gl.uniform1f(uniforms.light, current.light / 100);
         gl.uniform1f(uniforms.smoothing, current.touchUp / 100);
         gl.uniform1f(uniforms.mode, mode);

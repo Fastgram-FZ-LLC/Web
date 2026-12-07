@@ -8,9 +8,8 @@ import CheckIcon from "@mui/icons-material/CheckRounded";
 import CloseIcon from "@mui/icons-material/CloseRounded";
 import SettingsIcon from "@mui/icons-material/AutoFixHighRounded";
 import {canChooseSpeaker, getCallPrefs, saveCallPrefs} from "../utils/CallDevices";
-import {mirrorSelfView} from "../utils/CallEffects";
 import {createCamera, createMicrophone} from "../utils/CallMedia";
-import {useCallEffects, useSettingsPanel} from "./CallSettingsPanel";
+import {useSettingsPanel} from "./CallSettingsPanel";
 import "./css/call.css";
 
 function mediaError(e, device) {
@@ -44,7 +43,6 @@ export default function CallSetup({peer, onCall, onClose}) {
     const videoRef = useRef(null);
     const levelRef = useRef(null);
     const callRef = useRef(null);
-    const fx = useCallEffects();
     const settings = useSettingsPanel();
     const settingsRef = useRef(settings);
     settingsRef.current = settings;
@@ -238,8 +236,7 @@ export default function CallSetup({peer, onCall, onClose}) {
                 <div className="call-setup-stage">
                     <div className="call-setup-preview">
                         {prefs.camera && cameraStream && (
-                            <video ref={videoRef}
-                                   className={`${videoReady ? "is-ready" : ""}${mirrorSelfView(fx) ? "" : " is-unmirrored"}`}
+                            <video ref={videoRef} className={videoReady ? "is-ready" : undefined}
                                    onPlaying={() => setVideoReady(true)} autoPlay playsInline muted/>
                         )}
                         {prefs.camera && !cameraError && (

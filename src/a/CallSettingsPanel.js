@@ -9,7 +9,7 @@ import {
 import {addCustomBackground, listCustomBackgrounds, PRESETS, removeCustomBackground} from "../utils/Backgrounds";
 import "./css/call.css";
 
-export const useCallEffects = () => useSyncExternalStore(subscribeEffects, getEffects);
+const useCallEffects = () => useSyncExternalStore(subscribeEffects, getEffects);
 
 function Switch({label, checked, onChange}) {
     return (
@@ -109,10 +109,8 @@ export default function CallSettingsPanel({onClose, closing = false, onClosed}) 
 
             {tab === "video" ? (
                 <div className="call-fx-body">
-                    <Switch label="Mirror my view" checked={fx.mirrorView}
-                            onChange={(mirrorView) => saveEffects({mirrorView})}/>
-                    <Switch label="Mirror for others" checked={fx.mirrorOthers}
-                            onChange={(mirrorOthers) => saveEffects({mirrorOthers})}/>
+                    <Switch label="Mirror camera" checked={fx.mirror}
+                            onChange={(mirror) => saveEffects({mirror})}/>
                     <Slider label="Light" value={fx.light} onChange={(light) => saveEffects({light})}/>
                     <Slider label="Touch up" value={fx.touchUp} onChange={(touchUp) => saveEffects({touchUp})}/>
 

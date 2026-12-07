@@ -3,8 +3,7 @@
 const KEY = "fg:call-effects";
 
 const DEFAULTS = {
-    mirrorView: true, // вижу себя как в зеркале
-    mirrorOthers: false, // отражать то, что видят другие
+    mirror: false, // отразить камеру: так видят и я, и собеседник
     light: 0, // подсветка, 0..100
     touchUp: 0, // сглаживание кожи, 0..100
     background: "none", // "none" | "blur" | "preset:<имя>" | "custom:<id>"
@@ -44,12 +43,7 @@ export function subscribeEffects(fn) {
 
 // нужна ли обработка кадров (без неё камера уходит как есть, без лишней нагрузки)
 export function needsVideoProcessing(s = getEffects()) {
-    return s.mirrorOthers || s.light > 0 || s.touchUp > 0 || s.background !== "none";
-}
-
-// как показывать своё видео: отражение «для других» уже есть в самой картинке
-export function mirrorSelfView(s = getEffects()) {
-    return s.mirrorView !== s.mirrorOthers;
+    return s.mirror || s.light > 0 || s.touchUp > 0 || s.background !== "none";
 }
 
 // состояние виртуального фона для окна настроек: "" | "loading" | "failed"

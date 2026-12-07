@@ -13,8 +13,7 @@ import {
     rejectCall, subscribeCall, toggleCamera, toggleMute,
 } from "../utils/Calls";
 import {canChooseSpeaker, getCallPrefs} from "../utils/CallDevices";
-import {mirrorSelfView} from "../utils/CallEffects";
-import {useCallEffects, useSettingsPanel} from "./CallSettingsPanel";
+import {useSettingsPanel} from "./CallSettingsPanel";
 import "./css/call.css";
 
 // свёрнутое окошко (те же размеры в call.css)
@@ -64,7 +63,6 @@ export default function CallOverlay() {
     const dragRef = useRef(null);
     const [snapping, setSnapping] = useState(false); // плавно доезжает до края после перетаскивания
 
-    const fx = useCallEffects();
     const settings = useSettingsPanel();
 
     // новый звонок всегда открывается на весь экран и без настроек
@@ -182,7 +180,7 @@ export default function CallOverlay() {
                 </div>
                 {hasLocalVideo && (
                     <div className="call-tile">
-                        <video ref={localRef} className={`call-local${selfFull ? " is-full" : ""}${mirrorSelfView(fx) ? "" : " is-unmirrored"}`} autoPlay playsInline muted/>
+                        <video ref={localRef} className={`call-local${selfFull ? " is-full" : ""}`} autoPlay playsInline muted/>
                         {gallery && !mini && <span className="call-tile-label is-me">You</span>}
                     </div>
                 )}
