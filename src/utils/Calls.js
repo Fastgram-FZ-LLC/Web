@@ -1,6 +1,6 @@
 import {onWS, sendWS} from "./Websocket";
 import {startRingtone, stopRingtone, playCallEndSound} from "./Sounds";
-import {openDevice} from "./CallDevices";
+import {createCamera, createMicrophone} from "./CallMedia";
 
 // ===== Звонки (голос и видео) =====
 // Звонок один: начинается голосом, камеру каждый включает и выключает сам по ходу
@@ -30,6 +30,9 @@ let localStream = null;
 let remoteStream = null; // звук собеседника
 let remoteVideoStream = null; // его видео
 let videoSender = null; // через него отправляем свою камеру
+let audioSender = null;
+let microphone = null; // {track, stop} — см. CallMedia
+let camera = null;
 let stateChannel = null; // data-канал: включены ли камера и микрофон
 let cameraBusy = false;
 let pendingIce = [];
@@ -118,15 +121,46 @@ function askIceServers() {
     });
 }
 
-async function getMicrophone() {
+// настройки поменяли на ходу и дорожка стала другой: подменяем у себя и в соединении
+function swapTrack(kind, track) {
+    if (!localStream) return;
+    const other = localStream.getTracks().filter((t) => t.kind !== kind);
+    localStream = new MediaStream(track ? [...other, track] : other);
+    if (kind === "audio") {
+        if (track) track.enabled = !state.muted;
+        audioSender?.replaceTrack(track).catch(() => {});
+    } else {
+        videoSender?.replaceTrack(track).catch(() => {});
+    }
+    setState({localVersion: (state.localVersion || 0) + 1});
+}
+
+async function openMicrophone() {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("Calls need a secure (https) connection");
     try {
-        return await openDevice("audio");
+        microphone?.stop();
+        microphone = await createMicrophone((track) => swapTrack("audio", track));
+        return new MediaStream([microphone.track]);
     } catch (e) {
         if (e?.name === "NotAllowedError") throw new Error("Allow microphone access to call");
         if (e?.name === "NotFoundError") throw new Error("Microphone not found");
         throw new Error("Could not start the microphone");
     }
+}
+
+// камера с эффектами; возвращает дорожку для отправки
+async function openCamera() {
+    const opened = await createCamera((track) => swapTrack("video", track));
+    camera?.stop();
+    camera = opened;
+    return opened.track;
+}
+
+function releaseMedia() {
+    microphone?.stop();
+    camera?.stop();
+    microphone = null;
+    camera = null;
 }
 
 function sendMediaState() {
@@ -146,7 +180,7 @@ async function createPeerConnection() {
     videoSender = null;
     pendingIce = [];
     relayCandidates = 0;
-    localStream.getAudioTracks().forEach((track) => pc.addTrack(track, localStream));
+    localStream.getAudioTracks().forEach((track) => { audioSender = pc.addTrack(track, localStream); });
     // канал с заранее согласованным номером: обе стороны создают его сами
     stateChannel = pc.createDataChannel("state", {negotiated: true, id: 0});
     stateChannel.onopen = sendMediaState;
@@ -248,8 +282,10 @@ function finish(reason = "", notifyPeer = false, log = true) {
     try { pc?.close(); } catch (e) { /* уже закрыто */ }
     pc = null;
     videoSender = null;
+    audioSender = null;
     stateChannel = null;
     iceConfig = null;
+    releaseMedia();
     localStream?.getTracks().forEach((t) => t.stop());
     localStream = null;
     remoteStream = null;
@@ -268,7 +304,7 @@ function finish(reason = "", notifyPeer = false, log = true) {
 
 // peer: {id, name, avatar}
 // options из окна перед звонком: микрофон выключен / камера включена
-export async function startCall(peer, {muted = false, camera = false} = {}) {
+export async function startCall(peer, {muted = false, camera: withCamera = false} = {}) {
     if (state.phase !== "idle" && state.phase !== "ended") return {error: "You are already in a call"};
     if (typeof RTCPeerConnection !== "function") return {error: "Calls are not supported in this browser"};
     // без relay-сервера звонков нет (прямых соединений мы не делаем)
@@ -278,18 +314,18 @@ export async function startCall(peer, {muted = false, camera = false} = {}) {
     }
     iceConfig = config;
     try {
-        localStream = await getMicrophone();
+        localStream = await openMicrophone();
     } catch (e) {
         iceConfig = null;
         return {error: e.message};
     }
     localStream.getAudioTracks().forEach((t) => { t.enabled = !muted; });
     let cameraOn = false;
-    if (camera) {
+    if (withCamera) {
         // камера не завелась — звоним голосом, это не повод отменять звонок
         try {
-            const video = await openDevice("video");
-            localStream = new MediaStream([...localStream.getAudioTracks(), ...video.getVideoTracks()]);
+            const video = await openCamera();
+            localStream = new MediaStream([...localStream.getAudioTracks(), video]);
             cameraOn = true;
         } catch (e) { /* без видео */ }
     }
@@ -329,7 +365,7 @@ export async function acceptCall() {
     try {
         iceConfig = await askIceServers();
         if (!iceConfig.relay) throw new Error("The call server is not available");
-        localStream = await getMicrophone();
+        localStream = await openMicrophone();
     } catch (e) {
         signal("reject");
         finish(e.message);
@@ -376,22 +412,23 @@ export async function toggleCamera() {
     if (cameraBusy || !localStream) return;
     cameraBusy = true;
     const callId = state.callId;
-    const audio = localStream.getAudioTracks();
     try {
         if (state.cameraOn) {
             // дорожку останавливаем совсем, чтобы камера погасла
-            localStream.getVideoTracks().forEach((t) => t.stop());
-            localStream = new MediaStream(audio);
+            camera?.stop();
+            camera = null;
+            localStream = new MediaStream(localStream.getAudioTracks());
             await attachCamera();
             setState({cameraOn: false});
         } else {
-            const camera = await openDevice("video");
+            const video = await openCamera();
             // пока спрашивали разрешение, звонок мог закончиться
             if (state.callId !== callId || !localStream) {
-                camera.getTracks().forEach((t) => t.stop());
+                camera?.stop();
+                camera = null;
                 return;
             }
-            localStream = new MediaStream([...audio, ...camera.getVideoTracks()]);
+            localStream = new MediaStream([...localStream.getAudioTracks(), video]);
             await attachCamera();
             setState({cameraOn: true, cameraError: ""});
         }
@@ -544,3 +581,5 @@ export function formatCallTime(seconds) {
     const pad = (n) => String(n).padStart(2, "0");
     return h ? `${h}:${pad(m % 60)}:${pad(s % 60)}` : `${pad(m)}:${pad(s % 60)}`;
 }
+
+export const zzSet = (patch) => setState(patch);

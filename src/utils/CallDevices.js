@@ -1,4 +1,6 @@
 // Выбор микрофона, камеры и динамика для звонков. Хранится на этом устройстве.
+import {getEffects} from "./CallEffects";
+
 const KEY = "fg:call-devices";
 
 export function getCallPrefs() {
@@ -21,7 +23,7 @@ export function saveCallPrefs(patch) {
 export function micConstraints(id = getCallPrefs().micId) {
     return {
         echoCancellation: true,
-        noiseSuppression: true,
+        noiseSuppression: getEffects().noiseSuppression,
         autoGainControl: true,
         ...(id ? {deviceId: {exact: id}} : {}),
     };

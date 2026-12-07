@@ -7,11 +7,14 @@ import CallEndIcon from "@mui/icons-material/CallEndRounded";
 import CallIcon from "@mui/icons-material/CallRounded";
 import MinimizeIcon from "@mui/icons-material/CloseFullscreenRounded";
 import ExpandIcon from "@mui/icons-material/OpenInFullRounded";
+import SettingsIcon from "@mui/icons-material/AutoFixHighRounded";
 import {
     acceptCall, endCall, formatCallTime, getCall, getCallStreams,
     rejectCall, subscribeCall, toggleCamera, toggleMute,
 } from "../utils/Calls";
 import {canChooseSpeaker, getCallPrefs} from "../utils/CallDevices";
+import {mirrorSelfView} from "../utils/CallEffects";
+import {useCallEffects, useSettingsPanel} from "./CallSettingsPanel";
 import "./css/call.css";
 
 // свёрнутое окошко (те же размеры в call.css)
@@ -61,8 +64,15 @@ export default function CallOverlay() {
     const dragRef = useRef(null);
     const [snapping, setSnapping] = useState(false); // плавно доезжает до края после перетаскивания
 
-    // новый звонок всегда открывается на весь экран
-    useEffect(() => setMinimized(false), [call?.callId]);
+    const fx = useCallEffects();
+    const settings = useSettingsPanel();
+
+    // новый звонок всегда открывается на весь экран и без настроек
+    useEffect(() => {
+        setMinimized(false);
+        settings.reset();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [call?.callId]);
     useEffect(() => {
         const keepInside = () => setPosition((p) => p && stickMini(p));
         window.addEventListener("resize", keepInside);
@@ -91,10 +101,12 @@ export default function CallOverlay() {
     const gallery = hasLocalVideo && hasRemoteVideo;
     const selfFull = hasLocalVideo && !hasRemoteVideo;
     const mini = minimized && phase !== "incoming";
+    const showSettings = !mini && phase !== "incoming" && phase !== "ended";
     const minimize = () => {
         // в первый раз — справа под шапкой чата, дальше — где оставили
         setPosition((p) => stickMini(p || {x: miniMaxX(), y: 76, edge: "right"}));
         setSnapping(false);
+        settings.reset();
         setMinimized(true);
     };
     const startDrag = (e) => {
@@ -132,7 +144,7 @@ export default function CallOverlay() {
     return (
         <div className={mini
             ? `call-overlay is-mini is-${phase}${reason ? " has-reason" : ""}${hasRemoteVideo || hasLocalVideo ? " has-video" : ""}${gallery ? " is-both" : ""}${dragging ? " is-dragging" : ""}${snapping && !dragging ? " is-snapping" : ""}`
-            : `call-overlay is-${phase}${reason ? " has-reason" : ""}${hasRemoteVideo || selfFull ? " has-video" : ""}${selfFull ? " is-self-video" : ""}${gallery ? " is-gallery" : ""}`}
+            : `call-overlay is-${phase}${reason ? " has-reason" : ""}${hasRemoteVideo || selfFull ? " has-video" : ""}${selfFull ? " is-self-video" : ""}${gallery ? " is-gallery" : ""}${showSettings && settings.open ? " has-panel" : ""}`}
              style={mini ? {left: position.x, top: position.y} : undefined}
              onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={stopDrag} onPointerCancel={stopDrag}
              role="dialog" aria-label="Call">
@@ -141,6 +153,7 @@ export default function CallOverlay() {
                     <MinimizeIcon/>
                 </button>
             )}
+            {showSettings && settings.panel}
             {/* звук собеседника отдельно; его видео на весь экран, пока камера включена */}
             <audio ref={audioRef} autoPlay/>
             <div className="call-center">
@@ -169,7 +182,7 @@ export default function CallOverlay() {
                 </div>
                 {hasLocalVideo && (
                     <div className="call-tile">
-                        <video ref={localRef} className={`call-local${selfFull ? " is-full" : ""}`} autoPlay playsInline muted/>
+                        <video ref={localRef} className={`call-local${selfFull ? " is-full" : ""}${mirrorSelfView(fx) ? "" : " is-unmirrored"}`} autoPlay playsInline muted/>
                         {gallery && !mini && <span className="call-tile-label is-me">You</span>}
                     </div>
                 )}
@@ -195,6 +208,13 @@ export default function CallOverlay() {
                                 aria-label={cameraOn ? "Turn camera off" : "Turn camera on"} aria-pressed={cameraOn}>
                             {cameraOn ? <VideocamIcon/> : <VideocamOffIcon/>}
                         </button>
+                        {!mini && (
+                            <button type="button" className="call-btn" onClick={settings.toggle}
+                                    aria-label="Video and audio settings" title="Video and audio settings"
+                                    aria-expanded={settings.open}>
+                                <SettingsIcon/>
+                            </button>
+                        )}
                         {mini && (
                             <button type="button" className="call-btn" onClick={() => setMinimized(false)}
                                     aria-label="Expand call" title="Expand">

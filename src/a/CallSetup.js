@@ -6,10 +6,12 @@ import VideocamOffIcon from "@mui/icons-material/VideocamOffRounded";
 import CaretIcon from "@mui/icons-material/KeyboardArrowUpRounded";
 import CheckIcon from "@mui/icons-material/CheckRounded";
 import CloseIcon from "@mui/icons-material/CloseRounded";
-import {canChooseSpeaker, getCallPrefs, openDevice, saveCallPrefs} from "../utils/CallDevices";
+import SettingsIcon from "@mui/icons-material/AutoFixHighRounded";
+import {canChooseSpeaker, getCallPrefs, saveCallPrefs} from "../utils/CallDevices";
+import {mirrorSelfView} from "../utils/CallEffects";
+import {createCamera, createMicrophone} from "../utils/CallMedia";
+import {useCallEffects, useSettingsPanel} from "./CallSettingsPanel";
 import "./css/call.css";
-
-const stopStream = (stream) => stream?.getTracks().forEach((t) => t.stop());
 
 function mediaError(e, device) {
     if (e?.name === "NotAllowedError") return `Allow ${device} access in the browser`;
@@ -42,6 +44,10 @@ export default function CallSetup({peer, onCall, onClose}) {
     const videoRef = useRef(null);
     const levelRef = useRef(null);
     const callRef = useRef(null);
+    const fx = useCallEffects();
+    const settings = useSettingsPanel();
+    const settingsRef = useRef(settings);
+    settingsRef.current = settings;
 
     // сначала проигрываем уход окна, потом делаем само действие
     const leave = useCallback((then) => {
@@ -71,30 +77,38 @@ export default function CallSetup({peer, onCall, onClose}) {
         };
     }, [permitted]);
 
-    // микрофон и индикатор громкости
+    // микрофон и индикатор громкости (уже с шумоподавлением и громкостью из настроек)
     useEffect(() => {
         let alive = true;
-        let stream = null;
+        let microphone = null;
         let context = null;
+        let source = null;
         let frame = 0;
         if (!navigator.mediaDevices?.getUserMedia) {
             setMicError("Calls need a secure (https) connection");
             return undefined;
         }
-        openDevice("audio", prefs.micId).then((got) => {
+        let analyser = null;
+        const listen = (track) => {
+            if (!alive || !analyser) return;
+            source?.disconnect();
+            source = context.createMediaStreamSource(new MediaStream([track]));
+            source.connect(analyser);
+        };
+        createMicrophone(listen, prefs.micId).then((got) => {
             if (!alive) {
-                stopStream(got);
+                got.stop();
                 return;
             }
-            stream = got;
+            microphone = got;
             setMicError("");
             setPermitted((n) => n + 1);
             const Context = window.AudioContext || window.webkitAudioContext;
             if (!Context) return;
             context = new Context();
-            const analyser = context.createAnalyser();
+            analyser = context.createAnalyser();
             analyser.fftSize = 512;
-            context.createMediaStreamSource(stream).connect(analyser);
+            listen(got.track);
             const samples = new Uint8Array(analyser.fftSize);
             const draw = () => {
                 analyser.getByteTimeDomainData(samples);
@@ -110,29 +124,30 @@ export default function CallSetup({peer, onCall, onClose}) {
             alive = false;
             cancelAnimationFrame(frame);
             context?.close().catch(() => {});
-            stopStream(stream);
+            microphone?.stop();
         };
     }, [prefs.micId]);
 
-    // камера (превью); выключена — освобождаем, чтобы индикатор камеры погас
+    // камера (превью с эффектами); выключена — освобождаем, чтобы индикатор камеры погас
     useEffect(() => {
         let alive = true;
-        let stream = null;
+        let camera = null;
+        const show = (track) => alive && setCameraStream(track ? new MediaStream([track]) : null);
         setCameraError("");
         if (prefs.camera && navigator.mediaDevices?.getUserMedia) {
-            openDevice("video", prefs.cameraId).then((got) => {
+            createCamera(show, prefs.cameraId).then((got) => {
                 if (!alive) {
-                    stopStream(got);
+                    got.stop();
                     return;
                 }
-                stream = got;
-                setCameraStream(got);
+                camera = got;
+                show(got.track);
                 setPermitted((n) => n + 1);
             }).catch((e) => alive && setCameraError(mediaError(e, "camera")));
         }
         return () => {
             alive = false;
-            stopStream(stream);
+            camera?.stop();
             setCameraStream(null);
             setVideoReady(false);
         };
@@ -148,6 +163,7 @@ export default function CallSetup({peer, onCall, onClose}) {
             if (e.key !== "Escape") return;
             e.stopPropagation(); // Esc закрывает только это окно, а не чат под ним
             if (menuRef.current) switchMenu("");
+            else if (settingsRef.current.open) settingsRef.current.close();
             else close();
         };
         window.addEventListener("keydown", onKey, true);
@@ -207,7 +223,8 @@ export default function CallSetup({peer, onCall, onClose}) {
     const starting = prefs.camera && !cameraError && !videoReady;
 
     return (
-        <div className={`call-setup${closing ? " is-closing" : ""}`} onClick={close}>
+        <div className={`call-setup${closing ? " is-closing" : ""}${settings.open ? " has-panel" : ""}`} onClick={close}>
+            {settings.panel}
             <div className="call-setup-card" role="dialog" aria-modal="true" aria-label={`Call ${peer.name}`}
                  onClick={(e) => {
                      e.stopPropagation();
@@ -221,7 +238,8 @@ export default function CallSetup({peer, onCall, onClose}) {
                 <div className="call-setup-stage">
                     <div className="call-setup-preview">
                         {prefs.camera && cameraStream && (
-                            <video ref={videoRef} className={videoReady ? "is-ready" : undefined}
+                            <video ref={videoRef}
+                                   className={`${videoReady ? "is-ready" : ""}${mirrorSelfView(fx) ? "" : " is-unmirrored"}`}
                                    onPlaying={() => setVideoReady(true)} autoPlay playsInline muted/>
                         )}
                         {prefs.camera && !cameraError && (
@@ -249,6 +267,16 @@ export default function CallSetup({peer, onCall, onClose}) {
                             prefs.camera ? "Stop video" : "Start video",
                             () => update({camera: !prefs.camera}),
                             group("videoinput", "Camera", prefs.cameraId, "cameraId"))}
+                        <div className="call-setup-control">
+                            <button type="button" className="call-setup-toggle" aria-label="Video and audio settings"
+                                    title="Video and audio settings" aria-expanded={settings.open}
+                                    onClick={() => {
+                                        switchMenu("");
+                                        settings.toggle();
+                                    }}>
+                                <SettingsIcon/>
+                            </button>
+                        </div>
                     </div>
                 </div>
 
