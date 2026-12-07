@@ -1450,6 +1450,7 @@ export default function MainContainer({setPage}) {
         const liveAt = new Map();    // сообщение → номер, когда пришло вживую
         const deletedAt = new Map(); // сообщение → номер, когда удалено вживую
         const streams = new Map();   // req_id → {since, chats}
+        const newChatAskedAt = new Map(); // чат, которого нет в списке → когда спрашивали
         const idKey = (m) => `${m?.chat?.id}:${m?.id}`;
         const cameAfter = (m, since) => (liveAt.get(idKey(m)) ?? 0) > since;
         const goneAfter = (m, since) => (deletedAt.get(idKey(m)) ?? 0) > since;
@@ -1731,6 +1732,14 @@ export default function MainContainer({setPage}) {
             const seenBefore = liveAt.has(idKey(msg));
             if (type === "receive_message") setPeerTyping(msg['chat']?.['id'], false);
             addLive(msg);
+            // написал новый человек (или я новому с другого устройства): такого чата
+            // в списке ещё нет — перезапрашиваем список, не чаще раза в несколько секунд
+            const chatOfEvent = msg['chat']?.['id'];
+            if (chatOfEvent != null && !userChatsRef.current.some((c) => c?.chat_id === chatOfEvent)
+                && Date.now() - (newChatAskedAt.get(chatOfEvent) ?? 0) > DATA_RETRY_MS) {
+                newChatAskedAt.set(chatOfEvent, Date.now());
+                request("get_chats", CHATS_REQUEST);
+            }
             if (seenBefore) return;
             // разговор, в котором участвовал сам, — не новость: без звука и счётчика
             const ownCall = callRecord(msg) && isCallSeenByCallee(callRecord(msg));
