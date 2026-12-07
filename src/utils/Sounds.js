@@ -122,3 +122,15 @@ export function playCallEndSound() {
     tone(c, {at: t, from: 520, dur: 0.14, peak: 0.5});
     tone(c, {at: t + 0.16, from: 390, dur: 0.22, peak: 0.5});
 }
+
+// Переключатель «Message and call sounds» в настройках
+export function isSoundEnabled() {
+    return enabled();
+}
+
+export function setSoundEnabled(on) {
+    try {
+        localStorage.setItem(SOUNDS_KEY, on ? "1" : "0");
+    } catch (e) { /* не сохранилось */ }
+    if (!on) stopRingtone();
+}

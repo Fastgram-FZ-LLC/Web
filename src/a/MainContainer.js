@@ -39,7 +39,6 @@ import {useNavigate} from "react-router-dom";
 import dbmgr from "../utils/IDB";
 import ChatMenuIcon from '@mui/icons-material/MoreVert';
 import CallIcon from '@mui/icons-material/CallOutlined';
-import VideoCallIcon from '@mui/icons-material/VideocamOutlined';
 import CallOverlay from "./CallOverlay";
 import {startCall, handleCallSignal, initCalls} from "../utils/Calls";
 import ArrowBackIcon from '@mui/icons-material/ArrowBackRounded';
@@ -2434,8 +2433,7 @@ export default function MainContainer({setPage}) {
 
     // Звонок (из шапки чата и из карточки профиля). Служебные аккаунты звонки
     // не принимают — предупреждаем; остальным звонков пока нет.
-    const handleCall = async (video) => {
-        const withVideo = video === true;
+    const handleCall = async () => {
         if (currChatProfile?.is_service_account) {
             Swal.fire({
                 title: "Calls unavailable",
@@ -2461,7 +2459,7 @@ export default function MainContainer({setPage}) {
             id: currChatProfile.user_id,
             name: userDisplayName(currChatProfile) || currChatProfile.name,
             avatar: avatarSrc(currChatProfile),
-        }, withVideo);
+        });
         if (res?.error) showTopHint(res.error, 3500);
     };
 
@@ -3553,10 +3551,7 @@ export default function MainContainer({setPage}) {
                                     onClick={(e) => setMuteMenuAnchor(e.currentTarget)}
                                 ><NotificationIcon/></IconButton>
                                 {!isSavedChat && (
-                                    <>
-                                        <IconButton className="chat-head-btn" aria-label="Call" onClick={() => handleCall(false)}><CallIcon/></IconButton>
-                                        <IconButton className="chat-head-btn" aria-label="Video call" onClick={() => handleCall(true)}><VideoCallIcon/></IconButton>
-                                    </>
+                                    <IconButton className="chat-head-btn" aria-label="Call" onClick={handleCall}><CallIcon/></IconButton>
                                 )}
                                 <IconButton className="chat-head-btn" aria-label="Search in chat" onClick={openChatSearch}><SearchIcon/></IconButton>
                                 <IconButton

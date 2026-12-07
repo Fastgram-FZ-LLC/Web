@@ -2,6 +2,10 @@ import {onWS, sendWS} from "./Websocket";
 import {startRingtone, stopRingtone, playCallEndSound} from "./Sounds";
 
 // ===== Звонки (голос и видео) =====
+// Звонок один: начинается голосом, камеру каждый включает и выключает сам по ходу
+// разговора. Место под видео заложено в соединение сразу, поэтому повторно
+// договариваться (offer/answer) не нужно; о состоянии камеры собеседники сообщают
+// друг другу по data-каналу того же соединения.
 // Звук и видео идут по WebRTC, но только через наш relay-сервер (TURN): прямых
 // соединений между участниками нет (iceTransportPolicy: "relay"), адреса
 // собеседников друг другу не раскрываются. Через fastcore — сигнализация
@@ -19,13 +23,18 @@ let state = IDLE; // см. setState
 const listeners = new Set();
 let pc = null;
 let localStream = null;
-let remoteStream = null;
+let remoteStream = null; // звук собеседника
+let remoteVideoStream = null; // его видео
+let videoSender = null; // через него отправляем свою камеру
+let stateChannel = null; // data-канал: включена ли камера
+let cameraBusy = false;
 let pendingIce = [];
 let ringTimer = 0;
 let graceTimer = 0;
 let secondTimer = 0;
 let offSignalReply = null;
 let iceConfig = null; // ответ call_config для текущего звонка
+let relayCandidates = 0; // сколько кандидатов через relay нашлось (для подсказки об ошибке)
 
 export function getCall() {
     return state;
@@ -42,7 +51,7 @@ function setState(patch) {
 }
 
 export function getCallStreams() {
-    return {localStream, remoteStream};
+    return {localStream, remoteStream, remoteVideoStream};
 }
 
 const token = () => localStorage.getItem("DC1-DEVICE-TOKEN");
@@ -55,7 +64,7 @@ function signal(kind, data = null) {
         to_user_id: state.peerId,
         call_id: state.callId,
         kind,
-        video: Boolean(state.video),
+        video: false,
         data,
     });
 }
@@ -86,17 +95,22 @@ function askIceServers() {
     });
 }
 
-async function getMedia(video) {
+async function getMicrophone() {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("Calls need a secure (https) connection");
     try {
         return await navigator.mediaDevices.getUserMedia({
             audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true},
-            video: video ? {width: {ideal: 1280}, height: {ideal: 720}, facingMode: "user"} : false,
         });
     } catch (e) {
-        if (e?.name === "NotAllowedError") throw new Error(video ? "Allow camera and microphone to call" : "Allow microphone access to call");
-        if (e?.name === "NotFoundError") throw new Error(video ? "Camera or microphone not found" : "Microphone not found");
-        throw new Error("Could not start the microphone or camera");
+        if (e?.name === "NotAllowedError") throw new Error("Allow microphone access to call");
+        if (e?.name === "NotFoundError") throw new Error("Microphone not found");
+        throw new Error("Could not start the microphone");
+    }
+}
+
+function sendCameraState() {
+    if (stateChannel?.readyState === "open") {
+        stateChannel.send(JSON.stringify({camera: Boolean(state.cameraOn)}));
     }
 }
 
@@ -107,16 +121,33 @@ async function createPeerConnection() {
     // только через relay: никаких прямых (P2P) путей
     pc = new RTCPeerConnection({iceServers: config.servers, iceTransportPolicy: "relay"});
     remoteStream = new MediaStream();
+    remoteVideoStream = null;
+    videoSender = null;
     pendingIce = [];
-    localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
-    pc.ontrack = (event) => {
-        event.streams[0]?.getTracks().forEach((t) => {
-            if (!remoteStream.getTracks().includes(t)) remoteStream.addTrack(t);
-        });
+    relayCandidates = 0;
+    localStream.getAudioTracks().forEach((track) => pc.addTrack(track, localStream));
+    // канал с заранее согласованным номером: обе стороны создают его сами
+    stateChannel = pc.createDataChannel("state", {negotiated: true, id: 0});
+    stateChannel.onopen = sendCameraState;
+    stateChannel.onmessage = (event) => {
+        try {
+            setState({peerCamera: Boolean(JSON.parse(event.data).camera)});
+        } catch (e) { /* не наше сообщение */ }
+    };
+    // ошибки обращения к relay (401 — неверный секрет, 701 — сервер недоступен)
+    pc.onicecandidateerror = (e) => {
+        console.warn("[call] relay error", e.errorCode, e.errorText, e.url);
+    };
+    pc.ontrack = ({track}) => {
+        if (track.kind === "video") remoteVideoStream = new MediaStream([track]);
+        else remoteStream = new MediaStream([track]);
         setState({remoteVersion: (state.remoteVersion || 0) + 1});
     };
     pc.onicecandidate = (event) => {
-        if (event.candidate) signal("ice", event.candidate.toJSON());
+        if (event.candidate) {
+            if (event.candidate.type === "relay") relayCandidates += 1;
+            signal("ice", event.candidate.toJSON());
+        }
     };
     pc.onconnectionstatechange = () => {
         const s = pc?.connectionState;
@@ -135,10 +166,18 @@ async function createPeerConnection() {
             clearTimeout(graceTimer);
             graceTimer = setTimeout(() => finish("Connection lost", true), DISCONNECT_GRACE_MS);
         } else if (s === "failed") {
-            finish("Could not connect the call", true);
+            finish(relayCandidates === 0
+                ? "Relay server is unreachable"
+                : "Could not connect the call", true);
         }
         if (s === "connected") setState({reconnecting: false});
     };
+}
+
+// Свою камеру (если уже включена) подключаем к месту под видео
+async function attachCamera() {
+    const track = localStream?.getVideoTracks()[0] || null;
+    if (videoSender) await videoSender.replaceTrack(track);
 }
 
 async function flushIce() {
@@ -161,10 +200,13 @@ function finish(reason = "", notifyPeer = false) {
     stopRingtone();
     try { pc?.close(); } catch (e) { /* уже закрыто */ }
     pc = null;
+    videoSender = null;
+    stateChannel = null;
     iceConfig = null;
     localStream?.getTracks().forEach((t) => t.stop());
     localStream = null;
     remoteStream = null;
+    remoteVideoStream = null;
     pendingIce = [];
     const wasActive = state.phase === "active";
     if (wasActive || reason) playCallEndSound();
@@ -178,7 +220,7 @@ function finish(reason = "", notifyPeer = false) {
 // ----- Действия пользователя -----
 
 // peer: {id, name, avatar}
-export async function startCall(peer, video = false) {
+export async function startCall(peer) {
     if (state.phase !== "idle" && state.phase !== "ended") return {error: "You are already in a call"};
     if (typeof RTCPeerConnection !== "function") return {error: "Calls are not supported in this browser"};
     // без relay-сервера звонков нет (прямых соединений мы не делаем)
@@ -188,7 +230,7 @@ export async function startCall(peer, video = false) {
     }
     iceConfig = config;
     try {
-        localStream = await getMedia(video);
+        localStream = await getMicrophone();
     } catch (e) {
         iceConfig = null;
         return {error: e.message};
@@ -200,9 +242,10 @@ export async function startCall(peer, video = false) {
         peerId: Number(peer.id),
         peerName: peer.name,
         peerAvatar: peer.avatar,
-        video,
         muted: false,
-        cameraOff: false,
+        cameraOn: false,
+        peerCamera: false,
+        cameraError: "",
         direction: "out",
         reason: "",
     });
@@ -218,13 +261,13 @@ export async function acceptCall() {
     try {
         iceConfig = await askIceServers();
         if (!iceConfig.relay) throw new Error("The call server is not available");
-        localStream = await getMedia(state.video);
+        localStream = await getMicrophone();
     } catch (e) {
         signal("reject");
         finish(e.message);
         return;
     }
-    setState({phase: "connecting", muted: false, cameraOff: false});
+    setState({phase: "connecting", muted: false, cameraOn: false, peerCamera: false, cameraError: ""});
     try {
         await createPeerConnection();
     } catch (e) {
@@ -236,7 +279,9 @@ export async function acceptCall() {
     // если собеседник так и не пришлёт offer — не висим бесконечно
     clearTimeout(ringTimer);
     ringTimer = setTimeout(() => {
-        if (state.phase === "connecting") finish("Could not connect the call", true);
+        if (state.phase === "connecting") {
+            finish(relayCandidates === 0 ? "Relay server is unreachable" : "Could not connect the call", true);
+        }
     }, 20000);
 }
 
@@ -257,12 +302,44 @@ export function toggleMute() {
     setState({muted: next});
 }
 
-export function toggleCamera() {
-    const tracks = localStream?.getVideoTracks() || [];
-    if (!tracks.length) return;
-    const next = !state.cameraOff;
-    tracks.forEach((t) => { t.enabled = !next; });
-    setState({cameraOff: next});
+// Включить или выключить камеру прямо во время звонка
+export async function toggleCamera() {
+    if (cameraBusy || !localStream) return;
+    cameraBusy = true;
+    const callId = state.callId;
+    const audio = localStream.getAudioTracks();
+    try {
+        if (state.cameraOn) {
+            // дорожку останавливаем совсем, чтобы камера погасла
+            localStream.getVideoTracks().forEach((t) => t.stop());
+            localStream = new MediaStream(audio);
+            await attachCamera();
+            setState({cameraOn: false});
+        } else {
+            const camera = await navigator.mediaDevices.getUserMedia({
+                video: {width: {ideal: 1280}, height: {ideal: 720}, facingMode: "user"},
+            });
+            // пока спрашивали разрешение, звонок мог закончиться
+            if (state.callId !== callId || !localStream) {
+                camera.getTracks().forEach((t) => t.stop());
+                return;
+            }
+            localStream = new MediaStream([...audio, ...camera.getVideoTracks()]);
+            await attachCamera();
+            setState({cameraOn: true, cameraError: ""});
+        }
+        sendCameraState();
+    } catch (e) {
+        if (state.callId !== callId) return;
+        const text = e?.name === "NotAllowedError" ? "Allow camera access to turn video on"
+            : e?.name === "NotFoundError" ? "Camera not found" : "Could not start the camera";
+        setState({cameraError: text});
+        setTimeout(() => {
+            if (state.callId === callId && state.cameraError === text) setState({cameraError: ""});
+        }, 3500);
+    } finally {
+        cameraBusy = false;
+    }
 }
 
 // ----- Сигналы от собеседника (событие call_signal) -----
@@ -286,7 +363,6 @@ export async function handleCallSignal(ev, resolvePeer) {
             peerId: Number(from),
             peerName: peer.name || "Unknown",
             peerAvatar: peer.avatar,
-            video: Boolean(ev.video),
             direction: "in",
             reason: "",
         });
@@ -312,6 +388,9 @@ export async function handleCallSignal(ev, resolvePeer) {
             setState({phase: "connecting"});
             try {
                 await createPeerConnection();
+                // звонящий сразу закладывает место под видео, даже с выключенной камерой
+                videoSender = pc.addTransceiver("video", {direction: "sendrecv"}).sender;
+                await attachCamera();
                 const offer = await pc.createOffer();
                 await pc.setLocalDescription(offer);
                 signal("offer", {type: offer.type, sdp: offer.sdp});
@@ -323,6 +402,13 @@ export async function handleCallSignal(ev, resolvePeer) {
             if (!pc) return;
             try {
                 await pc.setRemoteDescription(ev.data);
+                // место под видео пришло в offer — разрешаем себе тоже слать
+                const slot = pc.getTransceivers().find((t) => t.receiver.track.kind === "video");
+                if (slot) {
+                    slot.direction = "sendrecv";
+                    videoSender = slot.sender;
+                    await attachCamera();
+                }
                 await flushIce();
                 const answer = await pc.createAnswer();
                 await pc.setLocalDescription(answer);
