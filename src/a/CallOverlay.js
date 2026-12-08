@@ -68,6 +68,11 @@ export default function CallOverlay() {
 
     const settings = useSettingsPanel();
 
+    // двойной клик по видео разворачивает его на весь экран
+    const [zoom, setZoom] = useState(null); // "remote" | "local"
+    const [zoomIdle, setZoomIdle] = useState(false); // мышь замерла — кнопки прячутся
+    const overlayRef = useRef(null);
+
     // новый звонок всегда открывается на весь экран и без настроек
     useEffect(() => {
         setMinimized(false);
@@ -94,10 +99,46 @@ export default function CallOverlay() {
         }
     });
 
+    const hasRemoteVideo = Boolean(call?.peerCamera && remoteVideoStream && call.phase === "active");
+    const hasLocalVideo = Boolean((call?.cameraOn || call?.screenOn) && localStream && call.phase !== "ended");
+    // разворачивать есть смысл, когда видео несколько или идёт демонстрация экрана
+    const zoomable = call?.phase === "active" && !minimized
+        && (call.screenOn || (hasRemoteVideo && (call.peerScreen || hasLocalVideo)));
+    const zoomed = zoomable && ((zoom === "remote" && hasRemoteVideo) || (zoom === "local" && hasLocalVideo)) ? zoom : null;
+    const isZoomed = Boolean(zoomed);
+    useEffect(() => {
+        if (zoom && !zoomed) setZoom(null); // это видео выключили или звонок свернули
+    }, [zoom, zoomed]);
+    useEffect(() => {
+        if (!isZoomed) return undefined;
+        const overlay = overlayRef.current;
+        let timer = 0;
+        const wake = () => {
+            setZoomIdle(false);
+            clearTimeout(timer);
+            timer = setTimeout(() => setZoomIdle(true), 2500);
+        };
+        // вышли из полного экрана через Esc или жестом
+        const onFullscreen = () => !document.fullscreenElement && setZoom(null);
+        const onKey = (e) => e.key === "Escape" && setZoom(null);
+        wake();
+        window.addEventListener("pointermove", wake);
+        window.addEventListener("pointerdown", wake);
+        window.addEventListener("keydown", onKey);
+        document.addEventListener("fullscreenchange", onFullscreen);
+        return () => {
+            clearTimeout(timer);
+            setZoomIdle(false);
+            window.removeEventListener("pointermove", wake);
+            window.removeEventListener("pointerdown", wake);
+            window.removeEventListener("keydown", onKey);
+            document.removeEventListener("fullscreenchange", onFullscreen);
+            if (overlay && document.fullscreenElement === overlay) document.exitFullscreen().catch(() => {});
+        };
+    }, [isZoomed]);
+
     if (!call || call.phase === "idle") return null;
-    const {phase, peerName, peerAvatar, muted, cameraOn, peerCamera, peerScreen, screenOn, peerMuted, cameraError, seconds, reason, reconnecting, direction, securityCode, unsupported} = call;
-    const hasRemoteVideo = Boolean(peerCamera && remoteVideoStream && phase === "active");
-    const hasLocalVideo = Boolean((cameraOn || screenOn) && localStream && phase !== "ended");
+    const {phase, peerName, peerAvatar, muted, cameraOn, peerScreen, screenOn, peerMuted, cameraError, seconds, reason, reconnecting, direction, securityCode, unsupported} = call;
     const peerSharing = hasRemoteVideo && peerScreen;
     // обе камеры — экран пополам; только моя (и пока дозваниваемся) — она на весь экран.
     // При демонстрации экрана своё всегда маленькое в углу
@@ -130,6 +171,18 @@ export default function CallOverlay() {
         setSnapping(true);
         setPosition((p) => stickMini({...p, edge: nearestEdge(p)}));
     };
+    const toggleZoom = (which) => {
+        if (!zoomable) return;
+        if (zoomed) {
+            setZoom(null);
+            return;
+        }
+        settings.reset();
+        setZoom(which);
+        // прямо из клика: иначе браузер не пустит; где нельзя (iPhone) — на всё окно
+        overlayRef.current?.requestFullscreen?.()?.catch(() => {});
+    };
+    const zoomClass = (which) => (zoomed === which ? " is-zoomed" : "");
     const peerMicOff = peerMuted && phase === "active" && (
         <span className="call-peer-muted" role="img" aria-label="Microphone is off" title="Microphone is off">
             <MicOffIcon/>
@@ -146,9 +199,9 @@ export default function CallOverlay() {
                     : reconnecting ? "Reconnecting…" : formatCallTime(seconds);
 
     return (
-        <div className={mini
+        <div ref={overlayRef} className={mini
             ? `call-overlay is-mini is-${phase}${reason ? " has-reason" : ""}${hasRemoteVideo || hasLocalVideo ? " has-video" : ""}${gallery ? " is-both" : ""}${peerSharing ? " is-peer-screen" : ""}${dragging ? " is-dragging" : ""}${snapping && !dragging ? " is-snapping" : ""}`
-            : `call-overlay is-${phase}${reason ? " has-reason" : ""}${hasRemoteVideo || selfFull ? " has-video" : ""}${selfFull ? " is-self-video" : ""}${gallery ? " is-gallery" : ""}${peerSharing ? " is-peer-screen" : ""}${showSettings && settings.open ? " has-panel" : ""}${showCode ? " has-code" : ""}`}
+            : `call-overlay is-${phase}${reason ? " has-reason" : ""}${hasRemoteVideo || selfFull ? " has-video" : ""}${selfFull ? " is-self-video" : ""}${gallery ? " is-gallery" : ""}${peerSharing ? " is-peer-screen" : ""}${showSettings && settings.open ? " has-panel" : ""}${showCode ? " has-code" : ""}${zoomable ? " is-zoomable" : ""}${zoomed ? " is-zoom" : ""}${zoomed && zoomIdle ? " is-idle" : ""}`}
              style={mini ? {left: position.x, top: position.y} : undefined}
              onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={stopDrag} onPointerCancel={stopDrag}
              role="dialog" aria-label="Call">
@@ -198,12 +251,14 @@ export default function CallOverlay() {
 
             <div className="call-stage">
                 <div className="call-tile">
-                    <video ref={remoteRef} className="call-remote" autoPlay playsInline muted hidden={!hasRemoteVideo}/>
+                    <video ref={remoteRef} className={`call-remote${zoomClass("remote")}`} autoPlay playsInline muted hidden={!hasRemoteVideo}
+                           onDoubleClick={() => toggleZoom("remote")}/>
                     {gallery && !mini && <span className="call-tile-label"><span>{peerName}</span>{peerMicOff}</span>}
                 </div>
                 {hasLocalVideo && (
                     <div className="call-tile">
-                        <video ref={localRef} className={`call-local${selfFull ? " is-full" : ""}${screenOn ? " is-screen" : ""}`} autoPlay playsInline muted/>
+                        <video ref={localRef} className={`call-local${selfFull ? " is-full" : ""}${screenOn ? " is-screen" : ""}${zoomClass("local")}`} autoPlay playsInline muted
+                               onDoubleClick={() => toggleZoom("local")}/>
                         {gallery && !mini && <span className="call-tile-label is-me">You</span>}
                     </div>
                 )}

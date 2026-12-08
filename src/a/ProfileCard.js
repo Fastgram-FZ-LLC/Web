@@ -219,9 +219,11 @@ export default function ProfileCard({
                                     <EmojiText text={name}/>
                                     {profile?.is_verified && <> <VerifiedBadge/></>}
                                 </div>
-                                <div className={`profile-card-status${statusClass ? ` ${statusClass}` : ""}`}>
-                                    {isBlocked ? "Blocked" : statusText}
-                                </div>
+                                {(isBlocked || statusText) && (
+                                    <div className={`profile-card-status${statusClass ? ` ${statusClass}` : ""}`}>
+                                        {isBlocked ? "Blocked" : statusText}
+                                    </div>
+                                )}
                             </div>
                         </div>
 

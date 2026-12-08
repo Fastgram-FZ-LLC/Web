@@ -342,6 +342,7 @@ function messageKey(m) {
 function presenceLabel(profile, nowMs) {
     if (!profile) return "";
     if (profile.is_service_account) return "Service";
+    if (profile.is_blocked_by_peer) return ""; // меня заблокировали — статуса не видно
     if (profile.is_online) return "online";
     const at = Number(profile.last_seen) || 0;
     if (!at) return "last seen recently";
@@ -1672,7 +1673,7 @@ export default function MainContainer({setPage}) {
                 showTopHint("Message was not sent. Please try again", 4000);
                 return;
             }
-            // чат удалён мной (здесь или на другом устройстве)
+            // чат удалён (мной здесь или на другом устройстве, или собеседником)
             if (type === "chat_deleted") {
                 removeChatRef.current(Number(data['chat_id']));
                 return;
@@ -1682,9 +1683,12 @@ export default function MainContainer({setPage}) {
                 const chatId = Number(data['chat_id'] ?? data['user_chat'].chat_id);
                 const uc = data['user_chat'];
                 const fields = {};
-                for (const key of ["is_blocked", "is_blocked_by_peer", "is_online", "last_seen", "is_muted", "muted_until"]) {
+                // «в сети» отсюда не берём (в записи чата это заглушки) — только
+                // presence_status; если собеседник заблокировал, статус скрываем
+                for (const key of ["is_blocked", "is_blocked_by_peer", "is_muted", "muted_until"]) {
                     if (key in uc) fields[key] = uc[key];
                 }
+                if (uc.is_blocked_by_peer) Object.assign(fields, {is_online: false, last_seen: null});
                 setUserChats((prev) => prev.map((c) => (c.chat_id === chatId ? {...c, ...fields} : c)));
                 setCurrChatProfile((p) => (p && p.chat_id === chatId ? {...p, ...fields} : p));
                 return;
@@ -3321,7 +3325,7 @@ export default function MainContainer({setPage}) {
                 saved ? "Delete Saved Messages?" : `Delete the chat with ${chat.name}?`,
                 saved
                     ? "Everything you saved here will be deleted. This cannot be undone."
-                    : `All messages will be deleted for you. ${chat.name} will keep their copy. This cannot be undone.`,
+                    : `All messages will be deleted for you and for ${chat.name}. This cannot be undone.`,
                 <MenuDeleteIcon/>, "Delete chat", () => deleteChat(chat),
             );
         } else {
@@ -3806,7 +3810,7 @@ export default function MainContainer({setPage}) {
                                         : 'Unknown User'}/> {currChatProfile?.['is_verified'] &&
                                     <VerifiedBadge/>}
                                 </h1>
-                                {!isSavedChat && (
+                                {!isSavedChat && !currChatProfile?.is_blocked_by_peer && (
                                 <span
                                     id="ChatStatus"
                                     className={currChatProfile?.is_service_account
