@@ -4,7 +4,7 @@
 import {loadBackground} from "./Backgrounds";
 import {saveEffects, setEffectsStatus} from "./CallEffects";
 
-const MAX_SIDE = 1280;
+const MAX_SIDE = 1920;
 const FRAME_MS = 33;
 
 // flip = -1 — на холст (первая строка картинки сверху), 1 — в промежуточную текстуру

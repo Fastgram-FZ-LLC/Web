@@ -45,7 +45,7 @@ export function listCustomBackgrounds() {
     return store("readonly", (images) => images.getAll()).catch(() => []);
 }
 
-// фото уменьшаем: кадр всё равно не больше 1280×720
+// фото уменьшаем: кадр всё равно не больше 1920×1080
 export async function addCustomBackground(file) {
     const bitmap = await createImageBitmap(file);
     const scale = Math.min(1, MAX_WIDTH / bitmap.width, MAX_HEIGHT / bitmap.height);

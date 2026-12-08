@@ -391,7 +391,9 @@
 
 .call-overlay.is-gallery .call-remote,
 .call-overlay.is-gallery .call-local {
-    position: static;
+    position: relative; /* не static: при сжатии кадр едет поверх соседнего */
+    top: 0;
+    right: 0;
     display: block;
     width: 100%;
     height: auto;
@@ -1835,11 +1837,12 @@ button.call-setup-caret, button.call-setup-close, button.call-setup-cancel, butt
     }
 }
 
-/* ===== Двойной клик: видео на весь экран и обратно ===== */
+/* ===== Клик по видео: растянуть на всё окно звонка и обратно ===== */
 .call-overlay.is-zoomable video {
-    touch-action: manipulation; /* двойное касание — разворот, а не масштаб страницы */
+    touch-action: manipulation; /* касание срабатывает сразу, без масштаба страницы */
     user-select: none;
     cursor: zoom-in;
+    transition: none; /* растягиванием управляет CallOverlay */
 }
 
 /* !important — поверх всех раскладок: пополам, чужой экран, окошко в углу */
@@ -1857,7 +1860,6 @@ button.call-setup-caret, button.call-setup-close, button.call-setup-cancel, butt
     border-radius: 0 !important;
     box-shadow: none !important;
     background: #000 !important;
-    transition: none !important;
     cursor: zoom-out;
 }
 

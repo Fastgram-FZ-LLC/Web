@@ -23,7 +23,7 @@ import {canSecureCalls, createShield, preferVP8} from "./CallShield";
 const RING_TIMEOUT_MS = 45000; // сколько звоним, пока не ответили
 const INVITE_REPEAT_MS = 3000; // повтор вызова, пока звоним
 const DISCONNECT_GRACE_MS = 8000; // обрыв связи: ждём, вдруг вернётся
-const VIDEO_MAX_BITRATE = 3000000; // потолок своего видео, бит/с (идёт через relay)
+const VIDEO_MAX_BITRATE = 6000000; // потолок своего видео, бит/с (идёт через relay)
 const SECURE_TIMEOUT_MS = 15000; // соединились, а ключи так и не сошлись
 const OLD_PEER = "The other side needs to reload Fastgram";
 const UNSUPPORTED = "Calls are not supported in this browser. Please update it";

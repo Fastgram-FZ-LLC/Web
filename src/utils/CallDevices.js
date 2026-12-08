@@ -30,9 +30,12 @@ export function micConstraints(id = getCallPrefs().micId) {
 }
 
 export function cameraConstraints(id = getCallPrefs().cameraId) {
+    // на телефоне кодировать 1080p тяжело и греет — там 720p
+    const phone = window.matchMedia?.("(pointer: coarse)").matches;
     return {
-        width: {ideal: 1280},
-        height: {ideal: 720},
+        width: {ideal: phone ? 1280 : 1920},
+        height: {ideal: phone ? 720 : 1080},
+        frameRate: {ideal: 30},
         ...(id ? {deviceId: {exact: id}} : {facingMode: "user"}),
     };
 }
