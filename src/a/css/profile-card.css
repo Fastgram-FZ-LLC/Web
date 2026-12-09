@@ -647,3 +647,27 @@
 
 /* меню над окном карточки (оно выше обычных меню) */
 .message-menu-popper.shared-media-popper { z-index: 10100 !important; }
+
+/* ===== Окно «Pin message» ===== */
+.pin-dialog { width: min(360px, calc(100vw - 24px)); }
+.pin-dialog-preview {
+    margin: 0 0 10px;
+    padding: 8px 12px;
+    max-height: 4.6em;
+    overflow: hidden;
+    border-left: 3px solid #5fe6cc;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.06);
+    font-size: 0.9rem;
+    color: rgba(255, 255, 255, 0.85);
+    overflow-wrap: anywhere;
+}
+.pin-dialog-check {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0;
+    cursor: pointer;
+    user-select: none;
+}
+.pin-dialog-check input { width: 18px; height: 18px; margin: 0; accent-color: #2fd3b5; cursor: pointer; }

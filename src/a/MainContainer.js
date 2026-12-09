@@ -7,6 +7,7 @@ import MenuIcon from "@mui/icons-material/Menu";
 import IconButton from "@mui/material/IconButton";
 import CircularProgress from "@mui/material/CircularProgress";
 import Popover from "@mui/material/Popover";
+import Modal from "@mui/material/Modal";
 import Dialog from "@mui/material/Dialog";
 import CloseIcon from "@mui/icons-material/CloseRounded";
 import SearchIcon from "@mui/icons-material/Search";
@@ -621,7 +622,7 @@ export default function MainContainer({setPage}) {
     const [pinnedByChat, setPinnedByChat] = useState(() => new Map());
     const [pinnedIdx, setPinnedIdx] = useState(0); // какое из закреплённых показано в плашке
     const pinnedJumpBusy = useRef(false);
-    const [pinBoth, setPinBoth] = useState(false); // галочка «и для собеседника» в меню
+    const [pinDialog, setPinDialog] = useState(null); // окно выбора при закреплении: {item, both}
     const menuHoverRef = useRef({}); // меню → {entered, timer}: см. hoverMenu
     const [chatMenuAnchor, setChatMenuAnchor] = useState(null); // кнопка «три точки» в шапке чата
     const [chatListMenu, setChatListMenu] = useState(null); // меню чата в списке
@@ -3561,14 +3562,17 @@ export default function MainContainer({setPage}) {
             canPin,
             isPinned: pinnedIds.has(Number(item?.id)),
         });
-        setPinBoth(false);
     };
 
     const pinMenuMessage = () => {
         const item = messageMenu?.message;
         const pin = !messageMenu?.isPinned;
+        const canPin = messageMenu?.canPin;
         closeMessageMenu();
-        if (item && messageMenu?.canPin) setMessagePinned(item, pin, pinBoth ? "both" : "self");
+        if (!item || !canPin) return;
+        // закрепить — сначала спрашиваем, для кого; открепить — сразу
+        if (pin) setPinDialog({item, both: false});
+        else setMessagePinned(item, false);
     };
 
     // Меню, у которого курсор побывал и ушёл, закрывается само. Если курсор на него
@@ -3816,6 +3820,51 @@ export default function MainContainer({setPage}) {
                                 onShowMessage={(messageId) => goToMessage(Number(messageId))}
                             />
                             )}
+                            <Modal open={Boolean(pinDialog)} onClose={() => setPinDialog(null)} hideBackdrop className="profile-modal-root">
+                                <div className="profile-modal is-in">
+                                    <div className="profile-modal-backdrop" onClick={() => setPinDialog(null)} aria-hidden="true"/>
+                                    <div className="profile-card-drop">
+                                        <div className="profile-card pin-dialog" role="dialog" aria-modal="true" aria-labelledby="PinDialogTitle">
+                                            <div className="profile-card-bar">
+                                                <span className="profile-card-title" id="PinDialogTitle">Pin message</span>
+                                            </div>
+                                            <div className="profile-card-fields">
+                                                <p className="pin-dialog-preview"><EmojiText text={pinnedPreview(pinDialog?.item)}/></p>
+                                                <label className="pin-dialog-check">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={Boolean(pinDialog?.both)}
+                                                        onChange={(e) => setPinDialog((d) => d && {...d, both: e.target.checked})}
+                                                    />
+                                                    <span>Also pin for {currChatProfile?.first_name || currChatProfile?.name || "the other person"}</span>
+                                                </label>
+                                                <p className="profile-card-note">
+                                                    {pinDialog?.both
+                                                        ? "The message will be pinned for both of you."
+                                                        : "Only you will see this pin."}
+                                                </p>
+                                            </div>
+                                            <div className="profile-card-buttons">
+                                                <button type="button" className="profile-card-btn" onClick={() => setPinDialog(null)}>
+                                                    Cancel
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className="profile-card-btn is-primary"
+                                                    autoFocus
+                                                    onClick={() => {
+                                                        const d = pinDialog;
+                                                        setPinDialog(null);
+                                                        if (d) setMessagePinned(d.item, true, d.both ? "both" : "self");
+                                                    }}
+                                                >
+                                                    Pin
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </Modal>
                             <ChatCalendar
                                 anchorEl={calendar?.anchorEl ?? null}
                                 open={Boolean(calendar)}
@@ -4653,12 +4702,6 @@ export default function MainContainer({setPage}) {
                                 <span className="message-menu-icon"><MenuPinIcon/></span>
                                 <span className="message-menu-label">{messageMenu.isPinned ? "Unpin" : "Pin"}</span>
                             </button>
-                        )}
-                        {messageMenu.canPin && !messageMenu.isPinned && (
-                            <label className="message-menu-check">
-                                <input type="checkbox" checked={pinBoth} onChange={(e) => setPinBoth(e.target.checked)}/>
-                                <span>Also for {currChatProfile?.first_name || currChatProfile?.name || "the other person"}</span>
-                            </label>
                         )}
                         {messageMenu.canCopy && (
                             <button type="button" role="menuitem" className="message-menu-item" onClick={copyMenuMessage}>

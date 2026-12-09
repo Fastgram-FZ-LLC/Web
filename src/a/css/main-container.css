@@ -2814,20 +2814,6 @@ padding-top: -50%;
 }
 
 /* ===== Закрепы: выбор «и для собеседника», прогресс, значки ===== */
-.message-menu-check {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 0 6px 2px 36px;
-    padding: 3px 8px;
-    border-radius: 8px;
-    font-size: 0.82rem;
-    color: rgba(255, 255, 255, 0.75);
-    cursor: pointer;
-    user-select: none;
-}
-.message-menu-check:hover { background: rgba(255, 255, 255, 0.08); }
-.message-menu-check input { accent-color: #2fd3b5; margin: 0; cursor: pointer; }
 
 /* полоска сверху плитки: один отрезок на закреп, текущий подсвечен */
 .chat-pinned { flex-wrap: wrap; }
