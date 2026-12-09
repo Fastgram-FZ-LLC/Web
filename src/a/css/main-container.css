@@ -2812,3 +2812,62 @@ padding-top: -50%;
         width: calc(100% - 24px);
     }
 }
+
+/* ===== Закрепы: выбор «и для собеседника», прогресс, значки ===== */
+.message-menu-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 6px 2px 36px;
+    padding: 3px 8px;
+    border-radius: 8px;
+    font-size: 0.82rem;
+    color: rgba(255, 255, 255, 0.75);
+    cursor: pointer;
+    user-select: none;
+}
+.message-menu-check:hover { background: rgba(255, 255, 255, 0.08); }
+.message-menu-check input { accent-color: #2fd3b5; margin: 0; cursor: pointer; }
+
+/* полоска сверху плитки: один отрезок на закреп, текущий подсвечен */
+.chat-pinned { flex-wrap: wrap; }
+.chat-pinned-progress {
+    flex: 0 0 100%;
+    display: flex;
+    gap: 3px;
+    padding: 5px 14px 0;
+    box-sizing: border-box;
+}
+.chat-pinned-progress span {
+    flex: 1;
+    height: 3px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.18);
+    transition: background-color 0.2s ease;
+}
+.chat-pinned-progress span.is-active { background: #5fe6cc; }
+.chat-pinned-main { padding-top: 4px; }
+.chat-pinned-close { width: 44px; }
+
+.chat-pinned-private.MuiSvgIcon-root {
+    flex: none;
+    margin-left: -4px;
+    font-size: 0.95rem;
+    color: rgba(255, 255, 255, 0.6);
+}
+#ChatViewport.has-pinned #ChatContent { padding-top: calc(1rem + 74px); }
+
+/* значок закрепа — над временем и галочками, в правом нижнем углу пузыря */
+.message-pin-badge {
+    position: absolute;
+    right: 8px;
+    bottom: 25px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    line-height: 1;
+}
+.message-pin-badge .message-pin.MuiSvgIcon-root { margin: 0; }
+.message-pin-private.MuiSvgIcon-root { font-size: 0.7rem; opacity: 0.8; }
+/* место под значок: последняя строка текста становится на строку выше */
+.message-time-spacer.is-pinned { height: 2.6em; vertical-align: bottom; }

@@ -59,6 +59,7 @@ import MenuDeleteIcon from "@mui/icons-material/DeleteForeverOutlined";
 import MenuCloseIcon from "@mui/icons-material/CloseOutlined";
 import MenuPinIcon from "@mui/icons-material/PushPinOutlined";
 import PinIcon from "@mui/icons-material/PushPinRounded";
+import OnlyYouIcon from "@mui/icons-material/LockOutlined";
 import MenuSearchIcon from "@mui/icons-material/SearchOutlined";
 import MenuBlockIcon from "@mui/icons-material/BlockOutlined";
 import MenuPersonIcon from "@mui/icons-material/PersonOutlineOutlined";
@@ -620,6 +621,7 @@ export default function MainContainer({setPage}) {
     const [pinnedByChat, setPinnedByChat] = useState(() => new Map());
     const [pinnedIdx, setPinnedIdx] = useState(0); // какое из закреплённых показано в плашке
     const pinnedJumpBusy = useRef(false);
+    const [pinBoth, setPinBoth] = useState(false); // галочка «и для собеседника» в меню
     const menuHoverRef = useRef({}); // меню → {entered, timer}: см. hoverMenu
     const [chatMenuAnchor, setChatMenuAnchor] = useState(null); // кнопка «три точки» в шапке чата
     const [chatListMenu, setChatListMenu] = useState(null); // меню чата в списке
@@ -2439,21 +2441,22 @@ export default function MainContainer({setPage}) {
         setPinnedIdx((i) => (pinnedList.length > 1 ? (Math.min(i, pinnedList.length - 1) + 1) % pinnedList.length : 0));
     };
 
-    const setMessagePinned = async (item, pinned) => {
+    const setMessagePinned = async (item, pinned, scope = "self") => {
         const chatId = Number(item?.chat?.id ?? currentChatId);
         const messageId = Number(item?.id);
         if (!chatId || !messageId) return;
         try {
-            const res = await askWS("pin-message", {chat_id: chatId, message_id: messageId, pinned},
+            const res = await askWS("pin-message", {chat_id: chatId, message_id: messageId, pinned, scope},
                 (p) => Number(p?.chat_id) === chatId && Number(p?.message_id) === messageId, 8000);
             if (!res?.is_ok) throw new Error(res?.error);
             // само событие придёт следом; не ждём его, чтобы плашка появилась сразу
             setPinnedByChat((prev) => {
                 const rest = (prev.get(chatId) ?? []).filter((m) => Number(m?.id) !== messageId);
-                return new Map(prev).set(chatId, pinned ? [item, ...rest] : rest);
+                const own = {...item, info: {...item.info, is_pinned: true, pin_scope: scope}};
+                return new Map(prev).set(chatId, pinned ? [own, ...rest] : rest);
             });
             if (pinned) setPinnedIdx(0);
-            showTopHint(pinned ? "Message pinned" : "Message unpinned");
+            showTopHint(pinned ? (scope === "both" ? "Pinned for both" : "Pinned for you") : "Message unpinned");
         } catch (e) {
             showTopHint(e?.message || (pinned ? "Could not pin the message" : "Could not unpin the message"), 3500);
         }
@@ -3503,13 +3506,14 @@ export default function MainContainer({setPage}) {
             canPin,
             isPinned: pinnedIds.has(Number(item?.id)),
         });
+        setPinBoth(false);
     };
 
     const pinMenuMessage = () => {
         const item = messageMenu?.message;
         const pin = !messageMenu?.isPinned;
         closeMessageMenu();
-        if (item && messageMenu?.canPin) setMessagePinned(item, pin);
+        if (item && messageMenu?.canPin) setMessagePinned(item, pin, pinBoth ? "both" : "self");
     };
 
     // Меню, у которого курсор побывал и ушёл, закрывается само. Если курсор на него
@@ -4047,9 +4051,17 @@ export default function MainContainer({setPage}) {
                 >
                 {chatInUrl && pinnedShown && (
                     <div className="chat-pinned" role="region" aria-label="Pinned message">
+                        <div className="chat-pinned-progress" aria-hidden="true">
+                            {pinnedList.map((m, i) => (
+                                <span key={m.id} className={i === Math.min(pinnedIdx, pinnedList.length - 1) ? "is-active" : undefined}/>
+                            ))}
+                        </div>
                         <button type="button" className="chat-pinned-main" onClick={openPinned}
                                 title={pinnedList.length > 1 ? "Next pinned message" : "Go to the message"}>
                             <PinIcon className="chat-pinned-icon"/>
+                            {pinnedShown?.info?.pin_scope === "self" && (
+                                <OnlyYouIcon className="chat-pinned-private" titleAccess="Only you can see this pin"/>
+                            )}
                             <span className="chat-pinned-body">
                                 <span className="chat-pinned-title">
                                     {pinnedList.length > 1
@@ -4119,12 +4131,12 @@ export default function MainContainer({setPage}) {
                                         const jumboClass = jumbo ? ` is-jumbo jumbo-${jumbo}` : "";
                                         const call = callRecord(item);
                                         const pinned = pinnedIds.has(Number(item.id));
+                                        const pinnedSelf = pinned && pinnedList.find((m) => Number(m?.id) === Number(item.id))?.info?.pin_scope === "self";
                                         // Невидимая копия времени: держит для него место в конце
                                         // текста (в карточке звонка — в её нижней строке). Само
                                         // время закреплено в правом нижнем углу пузыря.
                                         const timeSpacer = (
-                                            <small className="message-time-spacer" aria-hidden="true">
-                                                {pinned && <PinIcon className="message-pin"/>}
+                                            <small className={`message-time-spacer${pinned ? " is-pinned" : ""}`} aria-hidden="true">
                                                 {new Date((item?.info?.sent_at ?? 0) * 1000)
                                                     .toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}
                                                 {messageAuthor === "MessageFromMe" && !item.pending && !item.failed && (
@@ -4170,7 +4182,12 @@ export default function MainContainer({setPage}) {
                                                     )}
                                                     {!call && timeSpacer}
                                                     <small id={`Time${messageAuthor}`}>
-                                                        {pinned && <PinIcon className="message-pin" titleAccess="Pinned"/>}
+                                                        {pinned && (
+                                                            <span className="message-pin-badge" title={pinnedSelf ? "Pinned for you" : "Pinned"}>
+                                                                <PinIcon className="message-pin"/>
+                                                                {pinnedSelf && <OnlyYouIcon className="message-pin-private"/>}
+                                                            </span>
+                                                        )}
                                                         {new Date((item?.info?.sent_at ?? 0) * 1000)
                                                             .toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}
                                                         {/* одна галочка — доставлено на сервер, две — прочитано */}
@@ -4578,6 +4595,12 @@ export default function MainContainer({setPage}) {
                                 <span className="message-menu-icon"><MenuPinIcon/></span>
                                 <span className="message-menu-label">{messageMenu.isPinned ? "Unpin" : "Pin"}</span>
                             </button>
+                        )}
+                        {messageMenu.canPin && !messageMenu.isPinned && (
+                            <label className="message-menu-check">
+                                <input type="checkbox" checked={pinBoth} onChange={(e) => setPinBoth(e.target.checked)}/>
+                                <span>Also for {currChatProfile?.first_name || currChatProfile?.name || "the other person"}</span>
+                            </label>
                         )}
                         {messageMenu.canCopy && (
                             <button type="button" role="menuitem" className="message-menu-item" onClick={copyMenuMessage}>
