@@ -4,6 +4,12 @@ export const PATTERN_EVENT = "fg:pattern-changed";
 
 export const PATTERNS = [
     {id: "doodles", name: "Doodles"},
+    {id: "space", name: "Space"},
+    {id: "nature", name: "Nature"},
+    {id: "love", name: "Love"},
+    {id: "sea", name: "Sea"},
+    {id: "games", name: "Games"},
+    {id: "food", name: "Food"},
     {id: "dots", name: "Dots"},
     {id: "grid", name: "Grid"},
     {id: "lines", name: "Lines"},

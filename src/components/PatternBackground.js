@@ -321,9 +321,124 @@ const DOODLES = [
             <path d="M4.6 20h14.8"/>
         </>,
     },
+    // ---- дополнительные рисунки для тематических наборов ----
+    {name: "rocket", body: <>
+        <path d="M12 2.8c3 2.2 4.2 5.6 4.2 9.2l-1 4.4H8.8L7.8 12c0-3.6 1.2-7 4.2-9.2Z"/>
+        <circle cx="12" cy="9.6" r="1.6"/>
+        <path d="M7.9 13.4 5 16.6l.6 2.8 3.2-1.6M16.1 13.4 19 16.6l-.6 2.8-3.2-1.6M10.4 19.4 12 22l1.6-2.6"/>
+    </>},
+    {name: "comet", body: <>
+        <circle cx="16" cy="8" r="3.2"/>
+        <path d="M13.6 10.4 4 20M11.4 8 3 11M16 12.6 13 21"/>
+    </>},
+    {name: "ufo", body: <>
+        <ellipse cx="12" cy="14" rx="9" ry="3.4"/>
+        <path d="M7.6 12.6c0-3 2-5.2 4.4-5.2s4.4 2.2 4.4 5.2M9 17.2 6.6 21M15 17.2l2.4 3.8"/>
+        <circle cx="8" cy="14.2" r=".7" fill="currentColor" stroke="none"/>
+        <circle cx="12" cy="15" r=".7" fill="currentColor" stroke="none"/>
+        <circle cx="16" cy="14.2" r=".7" fill="currentColor" stroke="none"/>
+    </>},
+    {name: "tree", body: <>
+        <path d="M12 3.2 6 11h3.4l-3.8 5.6h12.8L14.6 11H18Z"/>
+        <path d="M12 16.6V21"/>
+    </>},
+    {name: "mountain", body: <>
+        <path d="M2.8 19.6 9.4 7.6l4 6.8 2.4-3.6 5.4 8.8Z"/>
+        <path d="m7.4 11.2 2 1.6 2-1.6"/>
+    </>},
+    {name: "butterfly", body: <>
+        <path d="M12 7.6c-1-3.6-5-4.8-6.8-2.8-1.6 2 0 5.2 2.4 6.2-2.6 1-3.2 4.6-1.2 6 2 1.4 4.8-.4 5.6-3.4"/>
+        <path d="M12 7.6c1-3.6 5-4.8 6.8-2.8 1.6 2 0 5.2-2.4 6.2 2.6 1 3.2 4.6 1.2 6-2 1.4-4.8-.4-5.6-3.4"/>
+        <path d="M12 6.6v11M12 6.6 10 4M12 6.6 14 4"/>
+    </>},
+    {name: "drop", body: <>
+        <path d="M12 3.4c3.6 4.4 5.8 7.4 5.8 10.4a5.8 5.8 0 0 1-11.6 0c0-3 2.2-6 5.8-10.4Z"/>
+        <path d="M9.2 14.4a3 3 0 0 0 2 2.6"/>
+    </>},
+    {name: "snowflake", body: <>
+        <path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/>
+        <path d="m9.6 4.8 2.4 2 2.4-2M9.6 19.2l2.4-2 2.4 2"/>
+    </>},
+    {name: "lips", body: <>
+        <path d="M3.4 12.2c2.6-3.4 5.2-4 8.6-2 3.4-2 6-1.4 8.6 2-2.6 4.8-5.4 6.2-8.6 6.2s-6-1.4-8.6-6.2Z"/>
+        <path d="M3.4 12.2c3.2 1 5.4 1.2 8.6 1.2s5.4-.2 8.6-1.2"/>
+    </>},
+    {name: "ring", body: <>
+        <circle cx="12" cy="15" r="5.6"/>
+        <path d="M9.4 6.2 12 3l2.6 3.2L12 9.4Z"/>
+    </>},
+    {name: "rose", body: <>
+        <path d="M12 4.4c-3 0-5 2-5 4.6s2.2 4.8 5 4.8 5-2.2 5-4.8-2-4.6-5-4.6Z"/>
+        <path d="M9.4 8.8c1-1 3.4-1.2 4.4.2M12 13.8V21M12 17.6c-1.8-.2-3.2-1.2-3.8-2.8 1.8-.2 3.2.6 3.8 2.8Z"/>
+    </>},
+    {name: "anchor", body: <>
+        <circle cx="12" cy="5.6" r="1.8"/>
+        <path d="M12 7.4V21M7.4 11.4h9.2M4.4 14c.6 3.8 3.8 7 7.6 7s7-3.2 7.6-7"/>
+    </>},
+    {name: "shell", body: <>
+        <path d="M12 20.4 4.6 12.4C3.8 8.4 7 4.6 12 4.6s8.2 3.8 7.4 7.8Z"/>
+        <path d="M12 20.4V4.6M12 20.4 8 5.4M12 20.4l4-15"/>
+    </>},
+    {name: "sailboat", body: <>
+        <path d="M12 3.4V16H5.2ZM12 6.6 18.8 16H12M3.6 18.4h16.8l-2.4 3H6Z"/>
+    </>},
+    {name: "whale", body: <>
+        <path d="M3 14c0-4 3.6-7 8.2-7 3.6 0 6.4 2 7.6 5 1-.2 2-1 2.4-2.2.2 2-.6 4-2.4 5-1.6 2.4-4.6 3.6-7.8 3.4C6 18 3 16.6 3 14Z"/>
+        <path d="M9 7c0-1.6.6-2.6 1.6-3.4M12.4 7c.4-1.4 1.4-2.4 2.8-2.8"/>
+        <circle cx="7.4" cy="12" r=".8" fill="currentColor" stroke="none"/>
+    </>},
+    {name: "gamepad", body: <>
+        <path d="M7 8h10a4.6 4.6 0 0 1 4.4 5.4l-.6 3.2a2.6 2.6 0 0 1-4.4 1.4L14.6 16H9.4l-1.8 2a2.6 2.6 0 0 1-4.4-1.4l-.6-3.2A4.6 4.6 0 0 1 7 8Z"/>
+        <path d="M7.4 10.6v3.2M5.8 12.2H9"/>
+        <circle cx="15.6" cy="11.4" r=".8" fill="currentColor" stroke="none"/>
+        <circle cx="17.6" cy="13" r=".8" fill="currentColor" stroke="none"/>
+    </>},
+    {name: "dice", body: <>
+        <rect x="4" y="4" width="16" height="16" rx="3"/>
+        {[[8.6, 8.6], [15.4, 8.6], [12, 12], [8.6, 15.4], [15.4, 15.4]].map(([x, y]) => (
+            <circle key={`${x}-${y}`} cx={x} cy={y} r=".9" fill="currentColor" stroke="none"/>
+        ))}
+    </>},
+    {name: "headphones", body: <>
+        <path d="M4.4 14v-2a7.6 7.6 0 0 1 15.2 0v2"/>
+        <rect x="3.4" y="13.6" width="4" height="6.4" rx="1.8"/>
+        <rect x="16.6" y="13.6" width="4" height="6.4" rx="1.8"/>
+    </>},
+    {name: "pizza", body: <>
+        <path d="M12 20.8 3.6 6.2c5.6-3.2 11.2-3.2 16.8 0Z"/>
+        <path d="M5.6 9.6c4-2 8.8-2 12.8 0"/>
+        <circle cx="10" cy="11.6" r="1.1"/>
+        <circle cx="13.6" cy="8.4" r="1"/>
+        <circle cx="12" cy="15.2" r="1"/>
+    </>},
+    {name: "icecream", body: <>
+        <path d="M7.6 11.4 12 21l4.4-9.6"/>
+        <path d="M6.6 11.4a5.4 5.4 0 0 1 10.8 0ZM12 6c0-1.6.8-2.6 2-3"/>
+    </>},
+    {name: "donut", body: <>
+        <circle cx="12" cy="12" r="8.4"/>
+        <circle cx="12" cy="12" r="2.8"/>
+        <path d="m8 7.2 1.4 1M16 7l-1.4 1.2M5.4 12.4l1.8.2M17 15.8l1.6.8M10 18.2l.4-1.8"/>
+    </>},
+    {name: "burger", body: <>
+        <path d="M4.2 10.2a7.8 7 0 0 1 15.6 0ZM3.6 13.6h16.8"/>
+        <path d="M4.6 16.8h14.8c0 2.2-1.6 3.4-3.4 3.4H8c-1.8 0-3.4-1.2-3.4-3.4Z"/>
+    </>},
 ];
 
-const ICON_NAMES = DOODLES.map(({name}) => name);
+// Наборы рисунков: «Doodles» — исходные, остальные тематические.
+const BASE_NAMES = DOODLES.slice(0, DOODLES.findIndex(({name}) => name === "rocket")).map(({name}) => name);
+export const DOODLE_SETS = {
+    doodles: BASE_NAMES,
+    space: ["rocket", "comet", "ufo", "planet", "star", "moon", "bolt", "asterisk"],
+    nature: ["tree", "mountain", "butterfly", "drop", "snowflake", "leaf", "flower", "sun", "cloud", "mushroom", "feather"],
+    love: ["heart", "lips", "ring", "rose", "gift", "mail", "cherry", "balloon", "smile"],
+    sea: ["anchor", "shell", "sailboat", "whale", "fish", "wave", "drop", "duck"],
+    games: ["gamepad", "dice", "headphones", "note", "play", "mic", "crown", "bolt", "key"],
+    food: ["pizza", "icecream", "donut", "burger", "coffee", "apple", "cherry", "mushroom"],
+};
+
+const ICON_NAMES = BASE_NAMES;
 const DOODLE_BODY = Object.fromEntries(DOODLES.map(({name, body}) => [name, body]));
 
 // Простой PRNG: рисунок должен быть случайным при загрузке страницы,
@@ -341,8 +456,8 @@ function createRandom(seed) {
 const PAGE_SEED = (Math.random() * 0xffffffff) >>> 0;
 const layoutCache = new Map();
 
-function buildLayout(width, height) {
-    const key = `${width}x${height}`;
+function buildLayout(width, height, set = "doodles") {
+    const key = `${width}x${height}:${set}`;
     const cached = layoutCache.get(key);
     if (cached) return cached;
 
@@ -359,7 +474,7 @@ function buildLayout(width, height) {
     let pool = [];
     const nextIcon = () => {
         if (!pool.length) {
-            pool = [...ICON_NAMES];
+            pool = [...(DOODLE_SETS[set] || ICON_NAMES)];
             for (let i = pool.length - 1; i > 0; i--) {
                 const j = Math.floor(random() * (i + 1));
                 [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -424,6 +539,21 @@ export function GeometricPattern({kind, id, scale = 1}) {
     );
 }
 
+// Превью набора для настроек: четыре рисунка набора.
+export function DoodleSample({set}) {
+    const names = (DOODLE_SETS[set] || []).slice(0, 4);
+    return (
+        <svg viewBox="0 0 96 30" width="100%" height="100%" aria-hidden="true" style={{color: "inherit"}}>
+            {names.map((name, i) => (
+                <g key={name} transform={`translate(${2 + i * 23.5} 3) scale(0.95)`} fill="none" stroke="currentColor"
+                   strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+                    {DOODLE_BODY[name]}
+                </g>
+            ))}
+        </svg>
+    );
+}
+
 function getViewport() {
     if (typeof window === "undefined") return {width: 1440, height: 900};
     return {width: window.innerWidth, height: window.innerHeight};
@@ -438,8 +568,8 @@ export default function PatternBackground({active = true, className = ""}) {
         return () => window.removeEventListener(PATTERN_EVENT, onPattern);
     }, []);
     const items = useMemo(
-        () => buildLayout(viewport.width, viewport.height),
-        [viewport.width, viewport.height]
+        () => (DOODLE_SETS[pattern] ? buildLayout(viewport.width, viewport.height, pattern) : []),
+        [viewport.width, viewport.height, pattern]
     );
 
     useEffect(() => {
@@ -472,10 +602,10 @@ export default function PatternBackground({active = true, className = ""}) {
                 preserveAspectRatio="xMidYMid slice"
                 focusable="false"
             >
-                {pattern !== "doodles" && pattern !== "plain" && (
+                {!DOODLE_SETS[pattern] && pattern !== "plain" && (
                     <g opacity="0.16"><GeometricPattern kind={pattern} id="fg-bg-geo"/></g>
                 )}
-                {pattern === "doodles" && items.map(({id, icon, x, y, size, sx, sy, rotate, opacity}) => (
+                {items.map(({id, icon, x, y, size, sx, sy, rotate, opacity}) => (
                     <g
                         key={id}
                         transform={`translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${rotate.toFixed(2)}) scale(${(size / 24 * sx).toFixed(4)} ${(size / 24 * sy).toFixed(4)}) translate(-12 -12)`}

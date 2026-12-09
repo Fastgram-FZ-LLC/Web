@@ -3,7 +3,7 @@ import CheckIcon from "@mui/icons-material/CheckRounded";
 import ResetIcon from "@mui/icons-material/RestartAltRounded";
 import {ACCENTS, ACCENT_THEMES, THEMES, getAccentId, getTheme, getThemeId, setAccent, setTheme} from "../utils/Themes";
 import {PATTERNS, getPatternId, setPatternId} from "../utils/Patterns";
-import {GeometricPattern} from "../components/PatternBackground";
+import {DOODLE_SETS, DoodleSample, GeometricPattern} from "../components/PatternBackground";
 import {splash} from "../utils/Splash";
 
 // Настройки → Appearance: цветовая тема, оттенок и рисунок фона чата.
@@ -17,32 +17,38 @@ export default function AppearanceMenu() {
     const nativeAccent = getTheme(current, "default").accent;
 
     return (
-        <div className="devices-menu appearance-menu">
-            <div className="dev-section-title">Theme</div>
-            <div className="profile-menu-group" role="radiogroup" aria-label="Theme">
+        <div className="devices-menu">
+            <div className="dev-section-title">Color theme</div>
+            <div className="theme-grid" role="radiogroup" aria-label="Color theme">
                 {THEMES.map((theme) => (
                     <button
                         key={theme.id}
                         type="button"
                         role="radio"
                         aria-checked={current === theme.id}
-                        className="appearance-row"
+                        className={`theme-card${current === theme.id ? " is-selected" : ""}`}
                         onClick={(e) => splash(e, () => {
                             setCurrent(theme.id);
                             setTheme(theme.id);
                         })}
                     >
-                        <span className="appearance-swatch" style={{background: theme.bgTop, "--sw": theme.accent}}/>
-                        <span className="appearance-label">{theme.name}</span>
-                        {current === theme.id && <CheckIcon className="appearance-check"/>}
+                        <span className="theme-preview" style={{
+                            "--tp-bg": theme.bg, "--tp-bg-top": theme.bgTop, "--tp-bubble": theme.accent2,
+                            "--tp-glass": theme.mode === "light" ? "#ffffff" : theme.surfaceHi,
+                        }}>
+                            <i className="theme-preview-bubble is-in"/>
+                            <i className="theme-preview-bubble is-out"/>
+                            {current === theme.id && <span className="theme-check"><CheckIcon/></span>}
+                        </span>
+                        <span className="theme-name">{theme.name}</span>
                     </button>
                 ))}
             </div>
 
             {ACCENT_THEMES.includes(current) && (
                 <>
-                    <div className="dev-section-title">Accent</div>
-                    <div className="profile-menu-group accent-row" role="radiogroup" aria-label="Accent">
+                    <div className="dev-section-title">Accent color</div>
+                    <div className="accent-row" role="radiogroup" aria-label="Accent color">
                         {ACCENTS.map((a) => (
                             <button
                                 key={a.id}
@@ -66,29 +72,28 @@ export default function AppearanceMenu() {
             )}
 
             <div className="dev-section-title">Chat background</div>
-            <div className="profile-menu-group" role="radiogroup" aria-label="Chat background">
+            <div className="theme-grid" role="radiogroup" aria-label="Chat background">
                 {PATTERNS.map((p) => (
                     <button
                         key={p.id}
                         type="button"
                         role="radio"
                         aria-checked={pattern === p.id}
-                        className="appearance-row"
+                        className={`theme-card${pattern === p.id ? " is-selected" : ""}`}
                         onClick={(e) => splash(e, () => {
                             setPattern(p.id);
                             setPatternId(p.id);
                         })}
                     >
-                        <span className="appearance-swatch is-pattern">
-                            {p.id === "doodles" && <span className="pattern-doodle-hint">☺♡</span>}
-                            {p.id !== "doodles" && p.id !== "plain" && (
+                        <span className="theme-preview pattern-preview">
+                            {DOODLE_SETS[p.id] ? <DoodleSample set={p.id}/> : p.id !== "plain" && (
                                 <svg width="100%" height="100%" aria-hidden="true">
-                                    <g opacity="0.7"><GeometricPattern kind={p.id} id={`fg-prev-${p.id}`} scale={0.45}/></g>
+                                    <g opacity="0.7"><GeometricPattern kind={p.id} id={`fg-prev-${p.id}`} scale={0.6}/></g>
                                 </svg>
                             )}
+                            {pattern === p.id && <span className="theme-check"><CheckIcon/></span>}
                         </span>
-                        <span className="appearance-label">{p.name}</span>
-                        {pattern === p.id && <CheckIcon className="appearance-check"/>}
+                        <span className="theme-name">{p.name}</span>
                     </button>
                 ))}
             </div>
