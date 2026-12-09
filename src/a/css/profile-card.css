@@ -499,3 +499,144 @@
         animation: none;
     }
 }
+
+/* ===== Фото и ссылки из переписки ===== */
+.shared-media { padding-bottom: 8px; }
+
+.shared-media-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 8px 14px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.shared-media-tab {
+    position: relative;
+    padding: 8px 12px 10px;
+    border: 0;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.6);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition: color 0.15s ease;
+}
+.shared-media-tab:hover { color: #fff; }
+.shared-media-tab.is-active { color: #5fe6cc; }
+.shared-media-tab.is-active::after {
+    content: "";
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: -1px;
+    height: 2px;
+    border-radius: 2px;
+    background: #5fe6cc;
+}
+.shared-media-count {
+    margin-left: 6px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    opacity: 0.7;
+}
+
+.shared-media-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+    padding: 10px 14px 4px;
+}
+
+.gallery-tile {
+    position: relative;
+    aspect-ratio: 1;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    cursor: pointer;
+}
+.gallery-tile .msg-photo-img,
+.gallery-tile .msg-photo-thumb {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.gallery-tile:hover .msg-photo-img { filter: brightness(1.08); }
+
+.shared-media-links {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 10px 14px 4px;
+}
+
+.shared-link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 9px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    color: inherit;
+    text-decoration: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.shared-link:hover {
+    background: rgba(143, 233, 207, 0.12);
+    border-color: rgba(143, 233, 207, 0.4);
+}
+.shared-link-icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: rgba(47, 211, 181, 0.2);
+    color: #5fe6cc;
+}
+.shared-link-icon .MuiSvgIcon-root { font-size: 1.15rem; }
+.shared-link-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.shared-link-host {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+.shared-link-url {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.75rem;
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.shared-media-empty {
+    margin: 0;
+    padding: 18px 14px 10px;
+    text-align: center;
+    font-size: 0.9rem;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+.shared-media-more {
+    display: block;
+    margin: 8px auto 2px;
+    padding: 7px 16px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    color: #8fe9cf;
+    font: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+.shared-media-more:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); }
+.shared-media-more:disabled { opacity: 0.6; cursor: default; }

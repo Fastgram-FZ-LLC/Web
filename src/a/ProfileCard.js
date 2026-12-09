@@ -12,8 +12,10 @@ import AddContactIcon from "@mui/icons-material/PersonAddAlt1Outlined";
 import EditIcon from "@mui/icons-material/EditOutlined";
 import BlockIcon from "@mui/icons-material/BlockOutlined";
 import RemoveContactIcon from "@mui/icons-material/PersonRemoveOutlined";
+import LinkIcon from "@mui/icons-material/LinkRounded";
 import VerifiedBadge from "./components/VerifiedBadge";
 import {EmojiText} from "./emoji/Emoji";
+import {GalleryTile, PhotoViewer} from "./MessagePhotos";
 import {avatarSrc} from "../utils/Avatars";
 import "./css/profile-card.css";
 
@@ -87,6 +89,71 @@ function initialContactName(profile) {
         : {firstName: name.slice(0, space), lastName: name.slice(space + 1)};
 }
 
+// Вкладки «Photos» и «Links»: плитка фото и ссылок из переписки с собеседником.
+// Берём то, что уже загружено; более старое догружается кнопкой.
+function SharedMedia({media, hasMore, onLoadMore}) {
+    const photos = media?.photos ?? [];
+    const links = media?.links ?? [];
+    const [tab, setTab] = useState("photos");
+    const [viewer, setViewer] = useState(null);
+    const [loading, setLoading] = useState(false);
+    const showPhotos = tab === "photos";
+    const empty = showPhotos ? !photos.length : !links.length;
+    const loadMore = async () => {
+        setLoading(true);
+        try {
+            await onLoadMore?.();
+        } finally {
+            setLoading(false);
+        }
+    };
+    return (
+        <div className="shared-media">
+            <div className="shared-media-tabs" role="tablist">
+                {[["photos", "Photos", photos.length], ["links", "Links", links.length]].map(([id, label, count]) => (
+                    <button key={id} type="button" role="tab" aria-selected={tab === id}
+                            className={`shared-media-tab${tab === id ? " is-active" : ""}`} onClick={() => setTab(id)}>
+                        {label}{count ? <span className="shared-media-count">{count}</span> : null}
+                    </button>
+                ))}
+            </div>
+            {showPhotos && photos.length > 0 && (
+                <div className="shared-media-grid">
+                    {photos.map((p, i) => (
+                        <GalleryTile key={`${p.messageId}:${p.index}`} photo={p.photo} chatId={p.chatId}
+                                     messageId={p.messageId} index={p.index} onOpen={() => setViewer(i)}/>
+                    ))}
+                </div>
+            )}
+            {!showPhotos && links.length > 0 && (
+                <div className="shared-media-links">
+                    {links.map((l, i) => (
+                        <a key={`${l.messageId}:${i}`} className="shared-link" href={l.href} target="_blank" rel="noopener noreferrer">
+                            <span className="shared-link-icon"><LinkIcon/></span>
+                            <span className="shared-link-text">
+                                <span className="shared-link-host">{l.host}</span>
+                                <span className="shared-link-url">{l.text}</span>
+                            </span>
+                        </a>
+                    ))}
+                </div>
+            )}
+            {empty && !loading && (
+                <p className="shared-media-empty">{showPhotos ? "No photos yet" : "No links yet"}</p>
+            )}
+            {hasMore && (
+                <button type="button" className="shared-media-more" disabled={loading} onClick={loadMore}>
+                    {loading ? "Loading…" : "Load earlier messages"}
+                </button>
+            )}
+            {viewer != null && (
+                <PhotoViewer photos={photos.map((p) => p.photo)} refs={photos} index={viewer}
+                             onIndex={setViewer} onClose={() => setViewer(null)}/>
+            )}
+        </div>
+    );
+}
+
 // Карточка собеседника — модальное окно как «User Info» в Telegram: данные,
 // действия (написать, позвонить, контакт, поделиться) и блокировка.
 // Закрывается кликом по фону, Esc или крестиком. Внутри два доп. экрана:
@@ -95,6 +162,7 @@ export default function ProfileCard({
     open, onClose, profile, statusText, statusClass, onMessage,
     canManage, onCall, onSetBlocked, onSaveContact,
     isSelf = false, // своя карточка: без звонка и «написать»
+    media = null, hasMoreMedia = false, onLoadMoreMedia, // фото и ссылки из переписки
 }) {
     // окно остаётся на экране, пока доигрывает анимация закрытия
     const [mounted, setMounted] = useState(open);
@@ -260,6 +328,13 @@ export default function ProfileCard({
                                         </ActionRow>
                                     )}
                                 </div>
+
+                                {media && (
+                                    <>
+                                        <div className="profile-card-sep"/>
+                                        <SharedMedia media={media} hasMore={hasMoreMedia} onLoadMore={onLoadMoreMedia}/>
+                                    </>
+                                )}
 
                                 {canBlock && (
                                     <>

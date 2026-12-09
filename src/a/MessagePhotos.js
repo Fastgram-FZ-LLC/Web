@@ -222,7 +222,7 @@ export default function MessagePhotos({photos, chatId, messageId, uploadId}) {
 }
 
 // Просмотр на весь экран: стрелки и ←/→ — соседние фото, Esc или клик мимо — закрыть.
-function PhotoViewer({photos, chatId, messageId, index, onIndex, onClose}) {
+export function PhotoViewer({photos, chatId, messageId, refs, index, onIndex, onClose}) {
     const count = photos.length;
     const go = useCallback((step) => onIndex((i) => (i + step + count) % count), [onIndex, count]);
     useEffect(() => {
@@ -242,7 +242,11 @@ function PhotoViewer({photos, chatId, messageId, index, onIndex, onClose}) {
                     <CloseIcon/>
                 </button>
             </div>
-            <ViewerStage key={index} photo={photos[index]} chatId={chatId} messageId={messageId} index={index}/>
+            {/* refs — когда фото из разных сообщений (галерея в карточке профиля) */}
+            <ViewerStage key={index} photo={photos[index]}
+                         chatId={refs ? refs[index].chatId : chatId}
+                         messageId={refs ? refs[index].messageId : messageId}
+                         index={refs ? refs[index].index : index}/>
             {count > 1 && (
                 <>
                     <button type="button" className="photo-viewer-nav is-prev" aria-label="Previous photo"
@@ -276,5 +280,40 @@ function ViewerStage({photo, chatId, messageId, index}) {
             {!src && !failed && <span className="msg-photo-spinner is-big" aria-hidden="true"/>}
             {!src && failed && <span className="msg-photo-failed">Photo unavailable</span>}
         </div>
+    );
+}
+
+// Квадратная плитка в галерее (карточка профиля): лёгкая версия фото, догружается
+// по мере прокрутки.
+export function GalleryTile({photo, chatId, messageId, index, onOpen}) {
+    const ref = useRef(null);
+    const [visible, setVisible] = useState(false);
+    useEffect(() => {
+        const el = ref.current;
+        if (!el || visible) return undefined;
+        if (typeof IntersectionObserver !== "function") {
+            setVisible(true);
+            return undefined;
+        }
+        const io = new IntersectionObserver((entries) => {
+            if (entries.some((e) => e.isIntersecting)) {
+                setVisible(true);
+                io.disconnect();
+            }
+        }, {rootMargin: "300px 0px"});
+        io.observe(el);
+        return () => io.disconnect();
+    }, [visible]);
+    const {src, failed, retry} = usePhotoSrc(photo, chatId, messageId, index, visible, "small");
+    const thumb = thumbSrc(photo);
+    return (
+        <button type="button" ref={ref} className={`gallery-tile${src ? " is-loaded" : ""}`}
+                onClick={() => (failed && !src ? retry() : onOpen())}
+                aria-label={failed && !src ? "Retry loading photo" : "Open photo"}>
+            {thumb && !src && <img className="msg-photo-thumb" src={thumb} alt="" aria-hidden="true"/>}
+            {src && <img className="msg-photo-img" src={src} alt="" draggable={false}/>}
+            {!src && !failed && <span className="msg-photo-spinner" aria-hidden="true"/>}
+            {!src && failed && <span className="msg-photo-failed">Tap to retry</span>}
+        </button>
     );
 }

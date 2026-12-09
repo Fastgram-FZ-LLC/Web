@@ -2388,6 +2388,49 @@ export default function MainContainer({setPage}) {
         setJumpTarget({chatId, day: dayKey});
     };
 
+    // ===== Фото и ссылки в карточке профиля =====
+    // Только пока карточка собеседника открыта: берём уже загруженные сообщения.
+    const sharedMedia = useMemo(() => {
+        if (!profileCardOpen || profileCardWho !== "peer" || currentChatId == null || currChatProfile?.is_saved_messages) return null;
+        const photos = [];
+        const links = [];
+        for (let i = currChatMessages.length - 1; i >= 0; i -= 1) {
+            const m = currChatMessages[i];
+            if (!m || m.info?.is_deleted || m.pending || m.failed) continue;
+            const chatId = m.chat?.id ?? currentChatId;
+            messagePhotos(m).forEach((photo, index) => photos.push({photo, chatId, messageId: m.id, index}));
+            const text = String(m.contents?.text ?? "");
+            if (text.includes("http") || text.includes("www.")) {
+                for (const raw of text.match(/(?:https?:\/\/|www\.)[^\s<>"']+/gi) ?? []) {
+                    const clean = raw.replace(/[.,;:!?)\]}»]+$/, "");
+                    const href = /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
+                    let host = "";
+                    try {
+                        host = new URL(href).hostname.replace(/^www\./, "");
+                    } catch {
+                        continue;
+                    }
+                    links.push({href, host, text: clean.replace(/^https?:\/\//i, ""), messageId: m.id});
+                }
+            }
+        }
+        return {photos, links};
+    }, [profileCardOpen, profileCardWho, currentChatId, currChatProfile?.is_saved_messages, currChatMessages]);
+
+    // Догрузить более старую переписку (несколько страниц), чтобы в плитках было больше.
+    const loadMoreSharedMedia = async () => {
+        const chatId = currentChatId;
+        for (let page = 0; page < 5; page += 1) {
+            if (olderDoneRef.current.has(chatId)) return;
+            try {
+                const {hasOlder, connected} = await fetchOlderPage(chatId);
+                if (!connected && !hasOlder) return;
+            } catch {
+                return;
+            }
+        }
+    };
+
     // ===== Закреплённые сообщения =====
     // Список берём у сервера при открытии чата и после переподключения; дальше его
     // ведут события message_pinned и message_deleted.
@@ -3756,6 +3799,9 @@ export default function MainContainer({setPage}) {
                                 onCall={handleCall}
                                 onSetBlocked={setPeerBlocked}
                                 onSaveContact={savePeerContact}
+                                media={sharedMedia}
+                                hasMoreMedia={Boolean(sharedMedia) && !olderDoneRef.current.has(currentChatId)}
+                                onLoadMoreMedia={loadMoreSharedMedia}
                             />
                             )}
                             <ChatCalendar
