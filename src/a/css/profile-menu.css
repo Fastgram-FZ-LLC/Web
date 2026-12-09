@@ -1029,79 +1029,65 @@ html.fg-logging-out body {
     }
 }
 
-/* ===== Настройки → Appearance: плитки цветовых тем ===== */
-.theme-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 10px;
-    padding: 4px 14px 16px;
-}
-
-.theme-card {
+/* ===== Настройки → Appearance ===== */
+.appearance-menu { gap: 6px; }
+.appearance-row {
     display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 8px 8px 10px;
-    border: 1px solid rgba(var(--fg-ink-rgb), 0.18);
-    border-radius: 14px;
-    background: rgba(var(--fg-ink-rgb), 0.05);
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 9px 12px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
     color: var(--fg-ink);
     font: inherit;
+    text-align: left;
     cursor: pointer;
-    transition: border-color 0.15s ease, background-color 0.15s ease;
+    transition: background-color 0.15s ease;
 }
-.theme-card:hover { background: rgba(var(--fg-ink-rgb), 0.1); }
-.theme-card.is-selected { border-color: var(--fg-accent); background: rgba(var(--fg-accent-rgb), 0.12); }
+.appearance-row:hover { background: rgba(var(--fg-ink-rgb), 0.07); }
+.appearance-label { flex: 1; min-width: 0; }
+.appearance-check { color: var(--fg-accent); font-size: 1.2rem !important; }
 
-/* мини-чат: фон темы и два пузыря */
-.theme-preview {
+/* круглая метка темы: фон темы с точкой её акцента */
+.appearance-swatch {
     position: relative;
-    display: block;
-    height: 64px;
+    flex: none;
+    width: 28px;
+    height: 28px;
     overflow: hidden;
-    border-radius: 9px;
-    background: linear-gradient(180deg, var(--tp-bg-top), var(--tp-bg));
-    border: 1px solid rgba(128, 128, 128, 0.35);
-}
-.theme-preview-bubble {
-    position: absolute;
-    height: 14px;
-    border-radius: 7px;
-}
-.theme-preview-bubble.is-in { left: 8px; top: 10px; width: 46%; background: var(--tp-glass); border: 1px solid rgba(128, 128, 128, 0.3); }
-.theme-preview-bubble.is-out { right: 8px; top: 32px; width: 40%; background: var(--tp-bubble); }
-.theme-check {
-    position: absolute;
-    right: 6px;
-    bottom: 5px;
-    display: grid;
-    place-items: center;
-    width: 20px;
-    height: 20px;
     border-radius: 50%;
-    background: var(--fg-accent);
-    color: var(--fg-on-accent);
+    box-shadow: inset 0 0 0 1px rgba(var(--fg-ink-rgb), 0.25);
 }
-.theme-check .MuiSvgIcon-root { font-size: 15px; }
-.theme-name { font-weight: 600; font-size: 0.95rem; text-align: center; }
+.appearance-swatch:not(.is-pattern)::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 55%;
+    height: 55%;
+    border-radius: 50% 0 0 0;
+    background: var(--sw);
+}
+.appearance-swatch.is-pattern { border-radius: 8px; background: rgba(var(--fg-ink-rgb), 0.08); color: rgb(var(--fg-ink-rgb)); }
+.pattern-doodle-hint { position: absolute; inset: 0; display: grid; place-items: center; font-size: 0.8rem; opacity: 0.7; }
 
 /* оттенок акцента для Black / White */
-.accent-row { display: flex; flex-wrap: wrap; gap: 12px; padding: 6px 16px 18px; }
+.accent-row { flex-direction: row; flex-wrap: wrap; gap: 10px; padding: 10px 12px; }
 .accent-dot {
-    width: 34px;
-    height: 34px;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
     padding: 0;
-    border: 2px solid transparent;
+    border: 0;
     border-radius: 50%;
-    background: var(--dot, transparent);
-    box-shadow: 0 0 0 1px rgba(var(--fg-ink-rgb), 0.25);
+    background: var(--dot);
+    color: var(--fg-on-accent);
     cursor: pointer;
-    transition: transform 0.12s ease;
+    transition: transform 0.12s ease, box-shadow 0.15s ease;
 }
 .accent-dot:hover { transform: scale(1.08); }
-.accent-dot.is-default { background: linear-gradient(135deg, rgb(var(--fg-ink-rgb)) 50%, var(--fg-bg) 50%); }
-.accent-dot.is-selected { border-color: var(--fg-bg); box-shadow: 0 0 0 2px var(--fg-accent); }
-
-/* превью рисунка фона */
-.pattern-preview { color: rgb(var(--fg-ink-rgb)); background: var(--fg-bg); }
-.pattern-doodle-hint { position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.3rem; letter-spacing: 6px; opacity: 0.45; }
+.accent-dot .MuiSvgIcon-root { font-size: 1.1rem; }
+.accent-dot.is-selected { box-shadow: 0 0 0 2px var(--fg-bg), 0 0 0 4px var(--dot); }
