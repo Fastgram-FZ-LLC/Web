@@ -61,6 +61,7 @@ import MenuCloseIcon from "@mui/icons-material/CloseOutlined";
 import MenuPinIcon from "@mui/icons-material/PushPinOutlined";
 import PinIcon from "@mui/icons-material/PushPinRounded";
 import OnlyYouIcon from "@mui/icons-material/LockOutlined";
+import BothIcon from "@mui/icons-material/GroupOutlined";
 import MenuSearchIcon from "@mui/icons-material/SearchOutlined";
 import MenuBlockIcon from "@mui/icons-material/BlockOutlined";
 import MenuPersonIcon from "@mui/icons-material/PersonOutlineOutlined";
@@ -427,8 +428,8 @@ export function ChatsNotFound() {
     return (
         <div className="search-info-block" style={{marginTop: "20px"}}>
             <div style={{fontSize: "40px", marginBottom: "10px"}}>✍️</div>
-            <h2 style={{color: "#ffffff"}}>No chats</h2>
-            <p style={{color: "#aaaaaa"}}>
+            <h2 style={{color: "var(--fg-ink)"}}>No chats</h2>
+            <p style={{color: "rgba(var(--fg-ink-rgb), 0.6)"}}>
                 Try finding the first chat in the search and send a message.
             </p>
         </div>
@@ -3824,33 +3825,66 @@ export default function MainContainer({setPage}) {
                                 <div className="profile-modal is-in">
                                     <div className="profile-modal-backdrop" onClick={() => setPinDialog(null)} aria-hidden="true"/>
                                     <div className="profile-card-drop">
-                                        <div className="profile-card pin-dialog" role="dialog" aria-modal="true" aria-labelledby="PinDialogTitle">
-                                            <div className="profile-card-bar">
-                                                <span className="profile-card-title" id="PinDialogTitle">Pin message</span>
-                                            </div>
-                                            <div className="profile-card-fields">
-                                                <p className="pin-dialog-preview"><EmojiText text={pinnedPreview(pinDialog?.item)}/></p>
-                                                <label className="pin-dialog-check">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={Boolean(pinDialog?.both)}
-                                                        onChange={(e) => setPinDialog((d) => d && {...d, both: e.target.checked})}
-                                                    />
-                                                    <span>Also pin for {currChatProfile?.first_name || currChatProfile?.name || "the other person"}</span>
-                                                </label>
-                                                <p className="profile-card-note">
-                                                    {pinDialog?.both
-                                                        ? "The message will be pinned for both of you."
-                                                        : "Only you will see this pin."}
-                                                </p>
-                                            </div>
-                                            <div className="profile-card-buttons">
-                                                <button type="button" className="profile-card-btn" onClick={() => setPinDialog(null)}>
-                                                    Cancel
+                                        <div
+                                            className="profile-card pin-dialog"
+                                            role="dialog"
+                                            aria-modal="true"
+                                            aria-labelledby="PinDialogTitle"
+                                            onKeyDown={(e) => {
+                                                if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                                                    e.preventDefault();
+                                                    setPinDialog((d) => d && {...d, both: !d.both});
+                                                }
+                                            }}
+                                        >
+                                            <div className="pin-dialog-head">
+                                                <span className="pin-dialog-badge"><PinIcon/></span>
+                                                <span className="pin-dialog-title" id="PinDialogTitle">Pin message</span>
+                                                <button type="button" className="profile-card-close" onClick={() => setPinDialog(null)} aria-label="Close">
+                                                    <MenuCloseIcon/>
                                                 </button>
+                                            </div>
+                                            {pinDialog && (
+                                                <div className="pin-dialog-quote">
+                                                    <span className="pin-dialog-quote-author">
+                                                        {String(pinDialog.item?.user_data?.from_user?.id) === String(myAccount?.id)
+                                                            ? "You"
+                                                            : (currChatProfile?.first_name || currChatProfile?.name || "")}
+                                                    </span>
+                                                    <span className="pin-dialog-quote-text"><EmojiText text={pinnedPreview(pinDialog.item)}/></span>
+                                                </div>
+                                            )}
+                                            <div className="pin-dialog-options" role="radiogroup" aria-label="Who sees the pin">
+                                                {[
+                                                    {both: false, icon: <OnlyYouIcon/>, title: "Only for me", note: "Only you will see this pin"},
+                                                    {both: true, icon: <BothIcon/>, title: `For me and ${currChatProfile?.first_name || currChatProfile?.name || "the other person"}`,
+                                                        note: "It will be pinned in the chat for both of you"},
+                                                ].map((opt) => {
+                                                    const selected = Boolean(pinDialog?.both) === opt.both;
+                                                    return (
+                                                        <button
+                                                            key={String(opt.both)}
+                                                            type="button"
+                                                            role="radio"
+                                                            aria-checked={selected}
+                                                            className={`pin-option${selected ? " is-selected" : ""}`}
+                                                            onClick={() => setPinDialog((d) => d && {...d, both: opt.both})}
+                                                        >
+                                                            <span className="pin-option-icon">{opt.icon}</span>
+                                                            <span className="pin-option-text">
+                                                                <span className="pin-option-title">{opt.title}</span>
+                                                                <span className="pin-option-note">{opt.note}</span>
+                                                            </span>
+                                                            <span className="pin-option-radio" aria-hidden="true"/>
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                            <div className="pin-dialog-actions">
+                                                <button type="button" className="pin-dialog-btn" onClick={() => setPinDialog(null)}>Cancel</button>
                                                 <button
                                                     type="button"
-                                                    className="profile-card-btn is-primary"
+                                                    className="pin-dialog-btn is-primary"
                                                     autoFocus
                                                     onClick={() => {
                                                         const d = pinDialog;
@@ -3858,7 +3892,7 @@ export default function MainContainer({setPage}) {
                                                         if (d) setMessagePinned(d.item, true, d.both ? "both" : "self");
                                                     }}
                                                 >
-                                                    Pin
+                                                    <PinIcon/>Pin
                                                 </button>
                                             </div>
                                         </div>
@@ -3886,10 +3920,10 @@ export default function MainContainer({setPage}) {
                                 value={search}
                                 autoComplete="off"
                                 sx={{
-                                    input: {color: "white"},
-                                    "& .MuiInput-underline:before": {borderBottomColor: "white"},
+                                    input: {color: "var(--fg-ink)"},
+                                    "& .MuiInput-underline:before": {borderBottomColor: "var(--fg-ink)"},
                                     "&:hover .MuiInput-underline:before": {borderBottomColor: "white !important"},
-                                    "& .MuiInput-underline:after": {borderBottomColor: "white"},
+                                    "& .MuiInput-underline:after": {borderBottomColor: "var(--fg-ink)"},
                                     alignSelf: "center",
                                 }}
                                 onChange={(e) => {
@@ -3976,7 +4010,7 @@ export default function MainContainer({setPage}) {
                                                             <OnlineDot online={Boolean(chat.is_online) && !chat.is_saved_messages && !chat.is_service_account}/>
                                                         </div>
                                                         <div className="chat-item-text" style={{width: "100%", minWidth: 0}}>
-                                                            <h2 style={{margin: 0, fontSize: "1.2rem", color: "#ffffff"}}>
+                                                            <h2 style={{margin: 0, fontSize: "1.2rem", color: "var(--fg-ink)"}}>
                                                                 <EmojiText text={chat.name}/> {chat['is_verified'] &&
                                                                 <VerifiedBadge/>}
                                                                 {isChatMuted(chat) && (
@@ -3987,7 +4021,7 @@ export default function MainContainer({setPage}) {
 
 
                                                             <p style={{
-                                                                color: "#aaa",
+                                                                color: "rgba(var(--fg-ink-rgb), 0.6)",
                                                                 width: "100%"
                                                             }}>{typingChats.get(chat.chat_id) && !chat.is_saved_messages ? (
                                                                 <span className="chat-item-typing">typing<span className="typing-dots" aria-hidden="true"><i/><i/><i/></span></span>
@@ -4484,7 +4518,7 @@ export default function MainContainer({setPage}) {
                                     '&.Mui-focused fieldset': {border: 'none'},
                                 },
                                 '& .MuiInputBase-input': {fontSize: '1rem', lineHeight: '24px', padding: 0},
-                                '& .MuiInputBase-input::placeholder': {color: '#ffffff', opacity: 1},
+                                '& .MuiInputBase-input::placeholder': {color: 'var(--fg-ink)', opacity: 1},
                             }}
                         />
                         {messageHasEmoji && (

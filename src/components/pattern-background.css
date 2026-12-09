@@ -7,11 +7,11 @@
     z-index: -2;
     overflow: hidden;
     pointer-events: none;
-    background-color: #082a24;
+    background-color: var(--fg-bg-top);
     background-image:
-        radial-gradient(140% 110% at 82% 2%, rgba(58, 132, 108, 0.30) 0%, rgba(58, 132, 108, 0) 55%),
-        radial-gradient(110% 100% at 8% 100%, rgba(0, 8, 6, 0.45) 0%, rgba(0, 8, 6, 0) 60%),
-        linear-gradient(155deg, #123c33 0%, #0b2c26 48%, #061d19 100%);
+        radial-gradient(140% 110% at 82% 2%, rgba(var(--fg-glow-rgb), 0.30) 0%, rgba(var(--fg-glow-rgb), 0) 55%),
+        radial-gradient(110% 100% at 8% 100%, rgba(var(--fg-darker-rgb), 0.45) 0%, rgba(var(--fg-darker-rgb), 0) 60%),
+        linear-gradient(155deg, var(--fg-surface-hi) 0%, var(--fg-bg-top) 48%, var(--fg-bg-bottom) 100%);
 
     /* Плавное появление/исчезновение вместо резкой подмены фона. */
     opacity: 0;
@@ -35,7 +35,7 @@
     display: block;
     width: 100%;
     height: 100%;
-    color: rgb(196, 236, 214);
+    color: var(--fg-doodle);
 
     /* «Дудлы» видны только в открытом чате (класс fg-chat-open на <html>
        ставит MainContainer). На загрузке и на «Select a chat…» — просто

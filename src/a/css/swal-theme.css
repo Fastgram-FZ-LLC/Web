@@ -11,7 +11,7 @@
 
 /* фон: затемнение с размытием, как у окна профиля */
 .swal2-container.swal2-backdrop-show {
-    background: rgba(0, 10, 8, 0.5) !important;
+    background: rgba(var(--fg-darker-rgb), 0.5) !important;
     -webkit-backdrop-filter: blur(6px);
     backdrop-filter: blur(6px);
     animation: fg-swal-fade 120ms ease;
@@ -32,17 +32,17 @@
     width: min(380px, calc(100vw - 24px));
     padding: 20px 22px 10px;
     border-radius: 16px;
-    border: 1px solid rgba(255, 255, 255, 0.3);
+    border: 1px solid rgba(var(--fg-ink-rgb), 0.3);
     background:
-        linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.02) 40%, rgba(255, 255, 255, 0.04) 100%),
-        rgba(8, 33, 28, 0.86);
+        linear-gradient(180deg, rgba(var(--fg-sheen-rgb), 0.1) 0%, rgba(var(--fg-sheen-rgb), 0.02) 40%, rgba(var(--fg-sheen-rgb), 0.04) 100%),
+        rgba(var(--fg-dark-rgb), 0.86);
     -webkit-backdrop-filter: blur(14px) saturate(170%);
     backdrop-filter: blur(14px) saturate(170%);
     box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.3),
         inset 0 -1px 0 rgba(255, 255, 255, 0.05),
         0 16px 48px rgba(0, 0, 0, 0.45);
-    color: rgba(255, 255, 255, 0.85);
+    color: rgba(var(--fg-ink-rgb), 0.85);
     font-family: var(--fg-font-ui);
     text-align: left;
 }
@@ -107,21 +107,21 @@
 
 .swal2-container .swal2-icon.swal2-info,
 .swal2-container .swal2-icon.swal2-question {
-    border-color: #5fe6cc;
-    color: #5fe6cc;
+    border-color: var(--fg-accent);
+    color: var(--fg-accent);
 }
 
 .swal2-container .swal2-icon.swal2-success {
-    border-color: #5fe6cc;
-    color: #5fe6cc;
+    border-color: var(--fg-accent);
+    color: var(--fg-accent);
 }
 
 .swal2-container .swal2-icon.swal2-success [class^="swal2-success-line"] {
-    background-color: #5fe6cc;
+    background-color: var(--fg-accent);
 }
 
 .swal2-container .swal2-icon.swal2-success .swal2-success-ring {
-    border-color: rgba(95, 230, 204, 0.3);
+    border-color: rgba(var(--fg-accent-rgb), 0.3);
 }
 
 /* белые «заплатки» анимации галочки на тёмном фоне видны — убираем */
@@ -138,7 +138,7 @@
     font-size: 1.15rem;
     font-weight: 600;
     line-height: 1.3;
-    color: #fff;
+    color: var(--fg-ink);
     text-align: left;
 }
 
@@ -153,7 +153,7 @@
     padding: 0;
     font-size: 0.95rem;
     line-height: 1.45;
-    color: rgba(255, 255, 255, 0.8);
+    color: rgba(var(--fg-ink-rgb), 0.8);
     text-align: left;
     overflow-wrap: anywhere;
 }
@@ -182,7 +182,7 @@
     border-radius: 10px;
     background: transparent !important; /* перебиваем confirmButtonColor */
     box-shadow: none !important;
-    color: #5fe6cc;
+    color: var(--fg-accent);
     font: inherit;
     font-size: 0.95rem;
     font-weight: 600;
@@ -193,18 +193,18 @@
 
 .swal2-container .swal2-styled:hover,
 .swal2-container .swal2-styled:focus-visible {
-    background: rgba(95, 230, 204, 0.12) !important;
+    background: rgba(var(--fg-accent-rgb), 0.12) !important;
     background-image: none !important;
     outline: none;
 }
 
 .swal2-container .swal2-styled.swal2-cancel {
-    color: rgba(255, 255, 255, 0.7);
+    color: rgba(var(--fg-ink-rgb), 0.7);
 }
 
 .swal2-container .swal2-styled.swal2-cancel:hover,
 .swal2-container .swal2-styled.swal2-cancel:focus-visible {
-    background: rgba(255, 255, 255, 0.08) !important;
+    background: rgba(var(--fg-ink-rgb), 0.08) !important;
 }
 
 /* опасное действие (например, «удалить у всех») — красным */
@@ -218,20 +218,20 @@
 }
 
 .swal2-container .swal2-close {
-    color: rgba(255, 255, 255, 0.6);
+    color: rgba(var(--fg-ink-rgb), 0.6);
 }
 
 .swal2-container .swal2-close:hover {
-    color: #fff;
+    color: var(--fg-ink);
 }
 
 .swal2-container .swal2-input,
 .swal2-container .swal2-textarea,
 .swal2-container .swal2-select {
-    border: 1px solid rgba(255, 255, 255, 0.18);
+    border: 1px solid rgba(var(--fg-ink-rgb), 0.18);
     border-radius: 12px;
-    background: rgba(255, 255, 255, 0.05);
-    color: #fff;
+    background: rgba(var(--fg-ink-rgb), 0.05);
+    color: var(--fg-ink);
     box-shadow: none;
 }
 

@@ -15,13 +15,13 @@
     width: 100%;
     /*min-width: 280px;*/
     /*max-width: 400px;*/
-    border-right: 2px solid white;
+    border-right: 2px solid var(--fg-ink);
     /* Сайдбар — сплошной, чтобы «обои» чата не просвечивали сквозь список. */
-    /* Тот же зелёный оттенок, что у фона справа (#123c33 → #061d19),
+    /* Тот же зелёный оттенок, что у фона справа (var(--fg-surface-hi) → var(--fg-bg-bottom)),
        только на ступень темнее: панели сочетаются, но сайдбар читается
        как отдельная панель навигации. */
-    background-color: #08211c;
-    background-image: linear-gradient(180deg, #0b2a24 0%, #08211c 55%, #051713 100%);
+    background-color: var(--fg-bg);
+    background-image: linear-gradient(180deg, var(--fg-bg-top) 0%, var(--fg-bg) 55%, var(--fg-bg-bottom) 100%);
 }
 
 /* Шапка сверху, под ней список чатов — он и прокручивается, шапка на месте. */
@@ -65,21 +65,21 @@
     border: 3px solid transparent;
     border-radius: 999px;
     background-clip: padding-box;
-    background-color: rgba(143, 233, 207, 0.12);
+    background-color: rgba(var(--fg-soft-rgb), 0.12);
     transition: background-color 0.2s ease;
 }
 
 #ChatList:hover::-webkit-scrollbar-thumb {
-    background-color: rgba(143, 233, 207, 0.36);
+    background-color: rgba(var(--fg-soft-rgb), 0.36);
 }
 
 #ChatList::-webkit-scrollbar-thumb:hover {
     border-width: 2px;
-    background-color: rgba(143, 233, 207, 0.6);
+    background-color: rgba(var(--fg-soft-rgb), 0.6);
 }
 
 #ChatList::-webkit-scrollbar-thumb:active {
-    background-color: rgba(95, 230, 204, 0.85);
+    background-color: rgba(var(--fg-accent-rgb), 0.85);
 }
 
 #ChatList::-webkit-scrollbar-button {
@@ -89,7 +89,7 @@
 @supports not selector(::-webkit-scrollbar) {
     #ChatList {
         scrollbar-width: thin;
-        scrollbar-color: rgba(143, 233, 207, 0.35) transparent;
+        scrollbar-color: rgba(var(--fg-soft-rgb), 0.35) transparent;
     }
 }
 
@@ -108,13 +108,13 @@
     align-items: center;
     padding: 0 clamp(8px, 1vw, 16px);
     gap: clamp(6px, 1vw, 14px);
-    border-bottom: 2px solid white;
+    border-bottom: 2px solid var(--fg-ink);
 }
 
 /* Иконка меню */
 #MenuIcon {
     font-size: clamp(24px, 1.9vw, 30px);
-    color: white;
+    color: var(--fg-ink);
 }
 
 /* Поле поиска */
@@ -146,7 +146,7 @@
     height: 12px;
     border-radius: 50%;
     background: #EFBF04;
-    box-shadow: 0 0 0 2px #08211c;
+    box-shadow: 0 0 0 2px var(--fg-bg);
 }
 
 #LeftSideBar.is-compact #LeftSideBarHead {
@@ -187,7 +187,7 @@
 }
 
 #LeftSideBar.is-compact .search-result-item:hover .user-avatar {
-    box-shadow: 0 0 0 3px rgba(143, 233, 207, 0.35);
+    box-shadow: 0 0 0 3px rgba(var(--fg-soft-rgb), 0.35);
 }
 
 #LeftSideBar.is-compact .chat-item-unread-dot {
@@ -210,7 +210,7 @@
 
 .sidebar-resize-handle:hover,
 .sidebar-resize-handle.is-active {
-    background-color: rgba(143, 233, 207, 0.35);
+    background-color: rgba(var(--fg-soft-rgb), 0.35);
 }
 
 /* Пока тянем границу: курсор ↔ везде и без случайного выделения текста. */
@@ -229,7 +229,7 @@ body.is-resizing-sidebar * {
     z-index: 10100; /* и над окном профиля (10050) */
     padding: 12px 22px;
     border-radius: 12px;
-    color: #ffffff;
+    color: var(--fg-ink);
     font-family: var(--fg-font-ui);
     font-size: 1rem;
     font-weight: 600;
@@ -261,7 +261,7 @@ body.is-resizing-sidebar * {
 
 /* поле в покое — приглушённое, в фокусе — белое */
 #ChatSearch::placeholder {
-    color: white;
+    color: var(--fg-ink);
     opacity: 0.5;
     transition: opacity 0.15s ease;
 }
@@ -271,16 +271,16 @@ body.is-resizing-sidebar * {
 }
 
 #LeftSideBarHead .chat-search .MuiInputAdornment-root .MuiSvgIcon-root {
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(var(--fg-ink-rgb), 0.5);
     transition: color 0.15s ease;
 }
 
 #LeftSideBarHead .chat-search .Mui-focused .MuiInputAdornment-root .MuiSvgIcon-root {
-    color: white;
+    color: var(--fg-ink);
 }
 
 #ChatSearch:hover {
-    border-bottom-color: white;
+    border-bottom-color: var(--fg-ink);
 }
 
 /* Контейнер чата */
@@ -353,7 +353,7 @@ body.is-resizing-sidebar * {
     margin: auto;
     padding: 34px 26px 30px;
     box-sizing: border-box;
-    color: #fff;
+    color: var(--fg-ink);
     text-align: center;
     animation: fg-greeting-in 700ms cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
 }
@@ -361,11 +361,11 @@ body.is-resizing-sidebar * {
 .chat-greeting-blob {
     position: absolute;
     inset: 0;
-    border: 1px solid rgba(255, 255, 255, 0.28);
+    border: 1px solid rgba(var(--fg-ink-rgb), 0.28);
     background:
-        radial-gradient(120% 90% at 20% 10%, rgba(95, 230, 204, 0.28) 0%, rgba(95, 230, 204, 0) 55%),
+        radial-gradient(120% 90% at 20% 10%, rgba(var(--fg-accent-rgb), 0.28) 0%, rgba(var(--fg-accent-rgb), 0) 55%),
         radial-gradient(90% 80% at 90% 100%, rgba(61, 134, 255, 0.22) 0%, rgba(61, 134, 255, 0) 60%),
-        rgba(8, 33, 28, 0.55);
+        rgba(var(--fg-dark-rgb), 0.55);
     -webkit-backdrop-filter: blur(14px) saturate(170%);
     backdrop-filter: blur(14px) saturate(170%);
     box-shadow:
@@ -378,8 +378,8 @@ body.is-resizing-sidebar * {
 .chat-greeting.is-saved .chat-greeting-blob {
     background:
         radial-gradient(110% 90% at 80% 0%, rgba(255, 200, 90, 0.2) 0%, rgba(255, 200, 90, 0) 55%),
-        radial-gradient(100% 80% at 10% 100%, rgba(95, 230, 204, 0.26) 0%, rgba(95, 230, 204, 0) 60%),
-        rgba(8, 33, 28, 0.55);
+        radial-gradient(100% 80% at 10% 100%, rgba(var(--fg-accent-rgb), 0.26) 0%, rgba(var(--fg-accent-rgb), 0) 60%),
+        rgba(var(--fg-dark-rgb), 0.55);
 }
 
 .chat-greeting-body {
@@ -411,7 +411,7 @@ body.is-resizing-sidebar * {
     position: absolute;
     inset: -7px;
     border-radius: 50%;
-    border: 2px solid rgba(95, 230, 204, 0.55);
+    border: 2px solid rgba(var(--fg-accent-rgb), 0.55);
     animation: fg-greeting-ring 2.6s ease-out infinite;
 }
 
@@ -426,7 +426,7 @@ body.is-resizing-sidebar * {
     margin-top: 6px;
     font-size: 0.9rem;
     line-height: 1.4;
-    color: rgba(255, 255, 255, 0.66);
+    color: rgba(var(--fg-ink-rgb), 0.66);
 }
 
 @keyframes fg-greeting-in {
@@ -457,7 +457,7 @@ body.is-resizing-sidebar * {
 
 #StartNewChatSign .start-chat-icon {
     font-size: 1.2rem;
-    color: #2fd3b5;
+    color: var(--fg-accent2);
 }
 
 #MenuButton {
@@ -479,7 +479,7 @@ body.is-resizing-sidebar * {
     width: 100%;
     background: none;
     border: none;
-    color: white;
+    color: var(--fg-ink);
     padding: 0.5rem 1rem;
     text-align: left;
     font-size: 1rem;
@@ -488,7 +488,7 @@ body.is-resizing-sidebar * {
 }
 
 .chat-list-item:hover {
-    background-color: rgba(255, 255, 255, 0.1);
+    background-color: rgba(var(--fg-ink-rgb), 0.1);
 }
 /* Адаптация */
 /*@media (max-width: 768px) {*/
@@ -499,7 +499,7 @@ body.is-resizing-sidebar * {
 /*    !*    width: 100vw;*!*/
 /*    !*    height: auto;*!*/
 /*    !*    border-right: none;*!*/
-/*    !*    border-bottom: 2px solid white;*!*/
+/*    !*    border-bottom: 2px solid var(--fg-ink);*!*/
 /*    !*}*!*/
 /*    #LeftSideBar {*/
 /*        width: 100vw !important;*/
@@ -556,15 +556,15 @@ body.is-resizing-sidebar * {
    Один стиль для всех плашек, карточек, кнопок и надписей на главном экране. */
 :root {
     --fg-glass-bg:
-        linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.02) 45%, rgba(255, 255, 255, 0.05) 100%),
-        rgba(8, 33, 28, 0.32);
-    --fg-glass-border: 1px solid rgba(255, 255, 255, 0.35);
+        linear-gradient(180deg, rgba(var(--fg-ink-rgb), 0.12) 0%, rgba(var(--fg-ink-rgb), 0.02) 45%, rgba(var(--fg-ink-rgb), 0.05) 100%),
+        rgba(var(--fg-dark-rgb), 0.32);
+    --fg-glass-border: 1px solid rgba(var(--fg-ink-rgb), 0.35);
     --fg-glass-blur: blur(14px) saturate(170%);
     --fg-glass-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.35),
-        inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+        inset 0 1px 0 rgba(var(--fg-ink-rgb), 0.35),
+        inset 0 -1px 0 rgba(var(--fg-ink-rgb), 0.06),
         0 8px 24px rgba(0, 0, 0, 0.3);
-    --fg-glass-text: rgba(255, 255, 255, 0.92);
+    --fg-glass-text: rgba(var(--fg-ink-rgb), 0.92);
 }
 
 .search-info-block,
@@ -629,7 +629,7 @@ body.is-resizing-sidebar * {
 .quick-menu::before,
 .logout-btn::before {
     z-index: -1;
-    background: radial-gradient(70px circle at var(--mx, -200px) var(--my, -200px), rgba(143, 233, 207, 0.12), rgba(143, 233, 207, 0) 70%);
+    background: radial-gradient(70px circle at var(--mx, -200px) var(--my, -200px), rgba(var(--fg-soft-rgb), 0.12), rgba(var(--fg-soft-rgb), 0) 70%);
 }
 
 .search-result-item::after,
@@ -643,7 +643,7 @@ body.is-resizing-sidebar * {
     /* сдвиг на толщину рамки, чтобы блик лёг ровно на неё */
     inset: -1px;
     padding: 1px;
-    background: radial-gradient(60px circle at var(--mx, -200px) var(--my, -200px), rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 70%);
+    background: radial-gradient(60px circle at var(--mx, -200px) var(--my, -200px), rgba(var(--fg-sheen-rgb), 0.55), rgba(var(--fg-sheen-rgb), 0) 70%);
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask-composite: xor;
     mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
@@ -662,9 +662,9 @@ body.is-resizing-sidebar * {
 .search-result-item.is-selected,
 .message.MessageFromMe {
     background:
-        linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 45%, rgba(255, 255, 255, 0.06) 100%),
-        rgba(47, 211, 181, 0.22) !important;
-    border-color: rgba(143, 233, 207, 0.6);
+        linear-gradient(180deg, rgba(var(--fg-sheen-rgb), 0.14) 0%, rgba(var(--fg-sheen-rgb), 0.03) 45%, rgba(var(--fg-sheen-rgb), 0.06) 100%),
+        rgba(var(--fg-accent2-rgb), 0.22) !important;
+    border-color: rgba(var(--fg-soft-rgb), 0.6);
 }
 
 .search-result-item {
@@ -674,17 +674,17 @@ body.is-resizing-sidebar * {
 /* Верхняя подсказка лежит на пёстром фоне — стекло плотнее, чтобы текст читался. */
 .compact-search-hint {
     background:
-        linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 100%),
-        rgba(6, 26, 22, 0.78) !important;
+        linear-gradient(180deg, rgba(var(--fg-sheen-rgb), 0.12) 0%, rgba(var(--fg-sheen-rgb), 0.03) 100%),
+        rgba(var(--fg-dark-rgb), 0.78) !important;
 }
 
 .search-result-item:not(.is-selected):hover {
-    border-color: rgba(255, 255, 255, 0.55);
+    border-color: rgba(var(--fg-ink-rgb), 0.55);
 }
 
 .search-info-block {
     background-color: transparent;
-    color: #ffffff;
+    color: var(--fg-ink);
     border-radius: 10px;
     padding: 20px;
     width: calc(100% - 24px); /* на узком экране — не вплотную к краям */
@@ -723,7 +723,7 @@ body.is-resizing-sidebar * {
     -webkit-backdrop-filter: var(--fg-glass-blur);
     backdrop-filter: var(--fg-glass-blur);
     box-shadow: var(--fg-glass-shadow);
-    color: #fff;
+    color: var(--fg-ink);
     text-align: center;
     animation: fg-search-in 0.25s ease both;
 }
@@ -736,15 +736,15 @@ body.is-resizing-sidebar * {
     height: 64px;
     margin-bottom: 14px;
     border-radius: 50%;
-    background: rgba(95, 230, 204, 0.14);
-    box-shadow: inset 0 0 0 1px rgba(95, 230, 204, 0.35);
-    color: #5fe6cc;
+    background: rgba(var(--fg-accent-rgb), 0.14);
+    box-shadow: inset 0 0 0 1px rgba(var(--fg-accent-rgb), 0.35);
+    color: var(--fg-accent);
 }
 
 .search-state.is-empty .search-state-icon {
-    background: rgba(255, 255, 255, 0.08);
+    background: rgba(var(--fg-ink-rgb), 0.08);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
-    color: rgba(255, 255, 255, 0.8);
+    color: rgba(var(--fg-ink-rgb), 0.8);
 }
 
 .search-state-title {
@@ -757,7 +757,7 @@ body.is-resizing-sidebar * {
     margin-top: 6px;
     font-size: 0.92rem;
     line-height: 1.45;
-    color: rgba(255, 255, 255, 0.65);
+    color: rgba(var(--fg-ink-rgb), 0.65);
     overflow-wrap: anywhere;
 }
 
@@ -771,12 +771,12 @@ body.is-resizing-sidebar * {
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.22);
+    background: rgba(var(--fg-ink-rgb), 0.22);
     transition: background-color 0.2s ease, transform 0.2s ease;
 }
 
 .search-state-dots span.is-filled {
-    background: #5fe6cc;
+    background: var(--fg-accent);
     transform: scale(1.15);
 }
 
@@ -794,14 +794,14 @@ body.is-resizing-sidebar * {
     justify-content: center;
     gap: 8px;
     margin-bottom: 4px;
-    color: rgba(255, 255, 255, 0.75);
+    color: rgba(var(--fg-ink-rgb), 0.75);
     font-size: 0.9rem;
     font-weight: 600;
     letter-spacing: 0.02em;
 }
 
 .search-loading-spinner {
-    color: #5fe6cc !important;
+    color: var(--fg-accent) !important;
 }
 
 .search-skeleton {
@@ -824,7 +824,7 @@ body.is-resizing-sidebar * {
     position: relative;
     overflow: hidden;
     display: block;
-    background: rgba(255, 255, 255, 0.12);
+    background: rgba(var(--fg-ink-rgb), 0.12);
 }
 
 .search-skeleton-avatar {
@@ -849,7 +849,7 @@ body.is-resizing-sidebar * {
 
 .search-skeleton-line.is-short {
     height: 11px;
-    background: rgba(255, 255, 255, 0.08);
+    background: rgba(var(--fg-ink-rgb), 0.08);
 }
 
 /* блик */
@@ -859,7 +859,7 @@ body.is-resizing-sidebar * {
     position: absolute;
     inset: 0;
     transform: translateX(-100%);
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.18), transparent);
+    background: linear-gradient(90deg, transparent, rgba(var(--fg-sheen-rgb), 0.18), transparent);
     animation: fg-search-shimmer 1.2s ease-in-out infinite;
 }
 
@@ -891,7 +891,7 @@ body.is-resizing-sidebar * {
     bottom: 0;
     width: 35%;
     border-radius: 1px;
-    background: #5fe6cc;
+    background: var(--fg-accent);
     animation: fg-search-bar 0.9s ease-in-out infinite;
 }
 
@@ -922,7 +922,7 @@ body.is-resizing-sidebar * {
     height: 60px;
     border-radius: 50%;
     object-fit: cover;
-    border: 2px solid #fff;
+    border: 2px solid var(--fg-ink);
     background-color: #ffffff;
 }
 
@@ -943,9 +943,9 @@ body.is-resizing-sidebar * {
     /* растягиваемся на отступы #ChatContainer (1rem), чтобы плашка шла от края до края */
     margin: -1rem -1rem 0;
     background:
-        radial-gradient(120% 160% at 0% 0%, rgba(47, 211, 181, 0.13) 0%, rgba(47, 211, 181, 0) 55%),
-        linear-gradient(180deg, #11392f 0%, #0c2c25 100%);
-    border-bottom: 2px solid rgba(143, 233, 207, 0.22);
+        radial-gradient(120% 160% at 0% 0%, rgba(var(--fg-accent2-rgb), 0.13) 0%, rgba(var(--fg-accent2-rgb), 0) 55%),
+        linear-gradient(180deg, var(--fg-surface-hi) 0%, var(--fg-surface) 100%);
+    border-bottom: 2px solid rgba(var(--fg-soft-rgb), 0.22);
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
 }
 
@@ -959,9 +959,9 @@ body.is-resizing-sidebar * {
     display: block;
     width: 52px;
     height: 52px;
-    border: 2px solid rgba(143, 233, 207, 0.55);
-    background-color: rgba(255, 255, 255, 0.06);
-    box-shadow: 0 0 0 3px rgba(47, 211, 181, 0.12), 0 4px 10px rgba(0, 0, 0, 0.3);
+    border: 2px solid rgba(var(--fg-soft-rgb), 0.55);
+    background-color: rgba(var(--fg-ink-rgb), 0.06);
+    box-shadow: 0 0 0 3px rgba(var(--fg-accent2-rgb), 0.12), 0 4px 10px rgba(0, 0, 0, 0.3);
 }
 
 #ChatInfoContainer {
@@ -973,7 +973,7 @@ body.is-resizing-sidebar * {
 }
 
 #ChatTitle {
-    color: #ffffff;
+    color: var(--fg-ink);
     font-size: 1.3rem;
     font-weight: 600;
     line-height: 1.25;
@@ -988,7 +988,7 @@ body.is-resizing-sidebar * {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    color: rgba(255, 255, 255, 0.55);
+    color: rgba(var(--fg-ink-rgb), 0.55);
     font-size: 0.9rem;
     line-height: 1.2;
     margin-top: 3px;
@@ -997,7 +997,7 @@ body.is-resizing-sidebar * {
 
 /* в сети — мятный цвет и точка */
 #ChatStatus.is-online {
-    color: #5fe6cc;
+    color: var(--fg-accent);
 }
 
 #ChatStatus.is-online::before {
@@ -1005,14 +1005,14 @@ body.is-resizing-sidebar * {
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: #2fd3b5;
-    box-shadow: 0 0 6px rgba(47, 211, 181, 0.8);
+    background: var(--fg-accent2);
+    box-shadow: 0 0 6px rgba(var(--fg-accent2-rgb), 0.8);
 }
 
 /* печатает — мятный, с бегущими точками */
 #ChatStatus.is-typing,
 .chat-item-typing {
-    color: #5fe6cc;
+    color: var(--fg-accent);
 }
 
 .chat-item-typing {
@@ -1060,7 +1060,7 @@ body.is-resizing-sidebar * {
     height: 13px;
     border-radius: 50%;
     background: #22d17a;
-    box-shadow: 0 0 0 2.5px #08211c, 0 0 8px rgba(34, 209, 122, 0.55);
+    box-shadow: 0 0 0 2.5px var(--fg-bg), 0 0 8px rgba(34, 209, 122, 0.55);
     pointer-events: none;
     animation: fg-online-in 0.32s cubic-bezier(0.3, 1.6, 0.5, 1) both;
 }
@@ -1102,7 +1102,7 @@ body.is-resizing-sidebar * {
 
 @keyframes fg-online-pop {
     0% { transform: scale(1); background: #22d17a; }
-    35% { transform: scale(1.35); background: #22d17a; box-shadow: 0 0 0 2.5px #08211c, 0 0 12px rgba(34, 209, 122, 0.8); }
+    35% { transform: scale(1.35); background: #22d17a; box-shadow: 0 0 0 2.5px var(--fg-bg), 0 0 12px rgba(34, 209, 122, 0.8); }
     55% { background: transparent; box-shadow: none; }
     100% { transform: scale(1.35); background: transparent; box-shadow: none; }
 }
@@ -1145,13 +1145,13 @@ body.is-resizing-sidebar * {
 .chat-head-btn.MuiIconButton-root {
     width: 46px;
     height: 46px;
-    color: rgba(255, 255, 255, 0.8);
+    color: rgba(var(--fg-ink-rgb), 0.8);
     transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 .chat-head-btn.MuiIconButton-root:hover {
-    background-color: rgba(143, 233, 207, 0.12);
-    color: #ffffff;
+    background-color: rgba(var(--fg-soft-rgb), 0.12);
+    color: var(--fg-ink);
 }
 
 .chat-head-btn .MuiSvgIcon-root {
@@ -1190,7 +1190,7 @@ body.is-resizing-sidebar * {
     /* от низа окна до середины поля — в полную силу, выше — плавно сходит на нет */
     --fg-edge-full: calc(var(--fg-composer-gap) + var(--fg-composer-h) / 2);
     height: calc(var(--fg-edge-full) + 72px);
-    background: linear-gradient(0deg, rgba(8, 33, 28, 0.14), rgba(8, 33, 28, 0));
+    background: linear-gradient(0deg, rgba(var(--fg-dark-rgb), 0.14), rgba(var(--fg-dark-rgb), 0));
     --fg-edge-mask: linear-gradient(0deg,
         #000 0, #000 var(--fg-edge-full),
         rgba(0, 0, 0, 0.8) calc(var(--fg-edge-full) + 14px),
@@ -1222,7 +1222,7 @@ body.is-resizing-sidebar * {
     justify-content: center;
     gap: 10px;
     padding: 0 16px;
-    color: rgba(255, 255, 255, 0.85);
+    color: rgba(var(--fg-ink-rgb), 0.85);
     font-size: 1.15rem;
     font-weight: 700;
     white-space: nowrap;
@@ -1239,7 +1239,7 @@ body.is-resizing-sidebar * {
     box-sizing: border-box;
     border: 2px solid #ff5c5c;
     border-radius: 50%;
-    color: #fff;
+    color: var(--fg-ink);
     font-size: 15px;
     font-weight: 800;
     line-height: 1;
@@ -1247,11 +1247,11 @@ body.is-resizing-sidebar * {
 
 /* поле в фокусе — тонкая мятная кромка */
 #ChatFooter:focus-within {
-    border-color: rgba(143, 233, 207, 0.6);
+    border-color: rgba(var(--fg-soft-rgb), 0.6);
 }
 
 #MessageContainer {
-    color: rgba(255, 255, 255, 0.92);
+    color: rgba(var(--fg-ink-rgb), 0.92);
 }
 
 /* Поле ввода + «зеркало» со смайликами-картинками поверх него (см. MainContainer.js) */
@@ -1275,7 +1275,7 @@ body.is-resizing-sidebar * {
 .composer-input.has-emoji .MuiInputBase-input {
     color: transparent;
     -webkit-text-fill-color: transparent;
-    caret-color: rgba(255, 255, 255, 0.92);
+    caret-color: rgba(var(--fg-ink-rgb), 0.92);
 }
 
 .composer-mirror {
@@ -1284,7 +1284,7 @@ body.is-resizing-sidebar * {
     pointer-events: none;
     white-space: pre-wrap;
     overflow-wrap: break-word;
-    color: rgba(255, 255, 255, 0.92);
+    color: rgba(var(--fg-ink-rgb), 0.92);
 }
 
 /* тот же символ, что и в поле (ширина совпадает), — прозрачный, с картинкой фоном */
@@ -1298,14 +1298,14 @@ body.is-resizing-sidebar * {
     width: 44px;
     height: 44px;
     margin-bottom: 3px; /* (52 − 2 рамки − 44) / 2 — по центру однострочного поля */
-    color: rgba(255, 255, 255, 0.6);
+    color: rgba(var(--fg-ink-rgb), 0.6);
     transition: color 0.15s ease, background-color 0.15s ease;
 }
 
 .composer-emoji.MuiIconButton-root:hover,
 .composer-emoji.MuiIconButton-root.is-open {
-    color: #5fe6cc;
-    background-color: rgba(47, 211, 181, 0.1);
+    color: var(--fg-accent);
+    background-color: rgba(var(--fg-accent2-rgb), 0.1);
 }
 
 .composer-emoji .MuiSvgIcon-root {
@@ -1325,15 +1325,15 @@ body.is-resizing-sidebar * {
     -webkit-backdrop-filter: var(--fg-glass-blur);
     backdrop-filter: var(--fg-glass-blur);
     box-shadow: var(--fg-glass-shadow);
-    color: rgba(255, 255, 255, 0.85);
+    color: rgba(var(--fg-ink-rgb), 0.85);
     cursor: pointer;
     overflow: hidden;
     transition: background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease, transform 0.15s ease;
 }
 
 .composer-action:hover {
-    border-color: rgba(143, 233, 207, 0.7);
-    color: #ffffff;
+    border-color: rgba(var(--fg-soft-rgb), 0.7);
+    color: var(--fg-ink);
 }
 
 .composer-action:active {
@@ -1341,19 +1341,19 @@ body.is-resizing-sidebar * {
 }
 
 .composer-action:focus-visible {
-    outline: 2px solid #2fd3b5;
+    outline: 2px solid var(--fg-accent2);
     outline-offset: 3px;
 }
 
 .composer-action.is-send {
-    background: linear-gradient(135deg, #3fe0c2 0%, #17a58c 100%);
-    border-color: rgba(143, 233, 207, 0.8);
-    box-shadow: 0 6px 18px rgba(23, 165, 140, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
-    color: #ffffff;
+    background: linear-gradient(135deg, var(--fg-accent) 0%, var(--fg-deep) 100%);
+    border-color: rgba(var(--fg-soft-rgb), 0.8);
+    box-shadow: 0 6px 18px rgba(var(--fg-deep-rgb), 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    color: var(--fg-on-accent);
 }
 
 .composer-action.is-send:hover {
-    box-shadow: 0 8px 24px rgba(23, 165, 140, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    box-shadow: 0 8px 24px rgba(var(--fg-deep-rgb), 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 
 /* Кнопка «к последним сообщениям» — над кнопкой отправки, того же размера
@@ -1374,7 +1374,7 @@ body.is-resizing-sidebar * {
     -webkit-backdrop-filter: var(--fg-glass-blur);
     backdrop-filter: var(--fg-glass-blur);
     box-shadow: var(--fg-glass-shadow);
-    color: rgba(255, 255, 255, 0.85);
+    color: rgba(var(--fg-ink-rgb), 0.85);
     cursor: pointer;
     opacity: 0;
     transform: translateY(10px) scale(0.85);
@@ -1390,8 +1390,8 @@ body.is-resizing-sidebar * {
 }
 
 .chat-scroll-down:hover {
-    border-color: rgba(143, 233, 207, 0.7);
-    color: #ffffff;
+    border-color: rgba(var(--fg-soft-rgb), 0.7);
+    color: var(--fg-ink);
 }
 
 .chat-scroll-down.is-visible:active {
@@ -1399,7 +1399,7 @@ body.is-resizing-sidebar * {
 }
 
 .chat-scroll-down:focus-visible {
-    outline: 2px solid #2fd3b5;
+    outline: 2px solid var(--fg-accent2);
     outline-offset: 3px;
 }
 
@@ -1489,12 +1489,12 @@ body.is-resizing-sidebar * {
 }
 
 #TimeMessageFromCompanion {
-    color: rgba(255, 255, 255, 0.55);
+    color: rgba(var(--fg-ink-rgb), 0.55);
 }
 
 
 #TimeMessageFromMe {
-    color: rgba(255, 255, 255, 0.55);
+    color: rgba(var(--fg-ink-rgb), 0.55);
 }
 
 
@@ -1549,7 +1549,7 @@ body.is-resizing-sidebar * {
     line-height: 1.25;
     font-size: 0.82rem;
     font-family: var(--fg-font-display);
-    color: #5fe6cc;
+    color: var(--fg-accent);
 }
 
 
@@ -1579,8 +1579,8 @@ body.is-resizing-sidebar * {
     box-sizing: border-box;
     border-radius: 50%;
     overflow: hidden;
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.35);
+    background: rgba(var(--fg-ink-rgb), 0.06);
+    border: 1px solid rgba(var(--fg-ink-rgb), 0.35);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
 }
 
@@ -1602,7 +1602,7 @@ body.is-resizing-sidebar * {
 
 #AvatarWrapper:hover,
 #AvatarWrapper:focus-visible {
-    border-color: rgba(255, 255, 255, 0.7);
+    border-color: rgba(var(--fg-ink-rgb), 0.7);
     transform: scale(1.06);
     outline: none;
 }
@@ -1713,7 +1713,7 @@ padding-top: -50%;
 /* Открытый чат в компактном режиме — бирюзовое кольцо вокруг аватарки
    (подложка пункта здесь прозрачная). */
 #LeftSideBar.is-compact .search-result-item.is-selected .user-avatar {
-    box-shadow: 0 0 0 3px #2fd3b5;
+    box-shadow: 0 0 0 3px var(--fg-accent2);
 }
 
 /* Информационные блоки списка («No chats», подсказки поиска) в колонку
@@ -1780,7 +1780,7 @@ padding-top: -50%;
     -webkit-backdrop-filter: var(--fg-glass-blur);
     backdrop-filter: var(--fg-glass-blur);
     /* цвет пузыря у нижнего края */
-    background: linear-gradient(rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.05)), rgba(8, 33, 28, 0.32);
+    background: linear-gradient(rgba(var(--fg-sheen-rgb), 0.05), rgba(var(--fg-sheen-rgb), 0.05)), rgba(var(--fg-dark-rgb), 0.32);
     clip-path: path("M0 0C0.6 10 5 16.5 10.5 19.1Q11.6 19.5 10.4 20H0Z");
 }
 
@@ -1792,7 +1792,7 @@ padding-top: -50%;
 .message-tail path {
     fill: none;
     /* половину обводки срезает clip-path — внутри остаётся ровно 1px, как у рамки */
-    stroke: rgba(255, 255, 255, 0.35);
+    stroke: rgba(var(--fg-ink-rgb), 0.35);
     stroke-width: 2;
 }
 
@@ -1803,11 +1803,11 @@ padding-top: -50%;
 }
 
 .message-tail.is-mine .message-tail-shape {
-    background: linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.06)), rgba(47, 211, 181, 0.22);
+    background: linear-gradient(rgba(var(--fg-sheen-rgb), 0.06), rgba(var(--fg-sheen-rgb), 0.06)), rgba(var(--fg-accent2-rgb), 0.22);
 }
 
 .message-tail.is-mine path {
-    stroke: rgba(143, 233, 207, 0.6);
+    stroke: rgba(var(--fg-soft-rgb), 0.6);
 }
 
 .message-tail.is-theirs {
@@ -1836,7 +1836,7 @@ padding-top: -50%;
     /* над пузырями, аватарками и хвостиками */
     z-index: 3;
     /* плотнее обычного стекла, чтобы текст сообщений под датой не мешал читать */
-    background: linear-gradient(rgba(8, 33, 28, 0.5), rgba(8, 33, 28, 0.5)), var(--fg-glass-bg) !important;
+    background: linear-gradient(rgba(var(--fg-dark-rgb), 0.5), rgba(var(--fg-dark-rgb), 0.5)), var(--fg-glass-bg) !important;
 }
 
 /* ===== Скролл в чате =====
@@ -1857,21 +1857,21 @@ padding-top: -50%;
     border: 3px solid transparent;
     border-radius: 999px;
     background-clip: padding-box;
-    background-color: rgba(143, 233, 207, 0.18);
+    background-color: rgba(var(--fg-soft-rgb), 0.18);
     transition: background-color 0.2s ease;
 }
 
 #ChatContent:hover::-webkit-scrollbar-thumb {
-    background-color: rgba(143, 233, 207, 0.38);
+    background-color: rgba(var(--fg-soft-rgb), 0.38);
 }
 
 #ChatContent::-webkit-scrollbar-thumb:hover {
     border-width: 2px;
-    background-color: rgba(143, 233, 207, 0.6);
+    background-color: rgba(var(--fg-soft-rgb), 0.6);
 }
 
 #ChatContent::-webkit-scrollbar-thumb:active {
-    background-color: rgba(95, 230, 204, 0.85);
+    background-color: rgba(var(--fg-accent-rgb), 0.85);
 }
 
 #ChatContent::-webkit-scrollbar-button {
@@ -1882,7 +1882,7 @@ padding-top: -50%;
 @supports not selector(::-webkit-scrollbar) {
     #ChatContent {
         scrollbar-width: thin;
-        scrollbar-color: rgba(143, 233, 207, 0.35) transparent;
+        scrollbar-color: rgba(var(--fg-soft-rgb), 0.35) transparent;
     }
 }
 
@@ -2088,8 +2088,8 @@ padding-top: -50%;
 /* Отправляется: часики. Обычно сервер подтверждает за доли секунды — тогда
    их не видно; появляются, только если ждём дольше 500 мс. */
 .message-pending-clock {
-    border: 2px solid rgba(255, 255, 255, .95);
-    background: rgba(8, 33, 28, .55);
+    border: 2px solid rgba(var(--fg-ink-rgb), .95);
+    background: rgba(var(--fg-dark-rgb), .55);
     box-shadow: 0 1px 6px rgba(0, 0, 0, .45);
     opacity: 0;
     animation: fg-clock-show .2s ease .5s forwards;
@@ -2131,9 +2131,9 @@ padding-top: -50%;
     align-items: center;
     justify-content: center;
     background: #ff3b30;
-    color: #fff;
+    color: var(--fg-ink);
     font: 800 13px/1 system-ui, -apple-system, "Segoe UI", sans-serif;
-    box-shadow: 0 0 0 2px rgba(255, 255, 255, .9), 0 2px 8px rgba(255, 59, 48, .6);
+    box-shadow: 0 0 0 2px rgba(var(--fg-ink-rgb), .9), 0 2px 8px rgba(255, 59, 48, .6);
     animation: fg-failed-pop .25s ease-out;
 }
 @keyframes fg-failed-pop {
@@ -2257,9 +2257,9 @@ padding-top: -50%;
     padding: 0 6px;
     box-sizing: border-box;
     border-radius: 10px;
-    background: linear-gradient(135deg, #3fe0c2 0%, #17a58c 100%);
-    box-shadow: 0 2px 8px rgba(23, 165, 140, 0.45);
-    color: #ffffff;
+    background: linear-gradient(135deg, var(--fg-accent) 0%, var(--fg-deep) 100%);
+    box-shadow: 0 2px 8px rgba(var(--fg-deep-rgb), 0.45);
+    color: var(--fg-on-accent);
     font: 700 12px/20px system-ui, sans-serif;
     text-align: center;
     pointer-events: none;
@@ -2309,8 +2309,8 @@ padding-top: -50%;
     padding: 1px 7px;
     border-radius: 10px;
     font-size: 0.72rem;
-    color: rgba(255, 255, 255, 0.85);
-    background: rgba(8, 33, 28, 0.5);
+    color: rgba(var(--fg-ink-rgb), 0.85);
+    background: rgba(var(--fg-dark-rgb), 0.5);
     -webkit-backdrop-filter: blur(10px) saturate(160%);
     backdrop-filter: blur(10px) saturate(160%);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
@@ -2352,15 +2352,15 @@ padding-top: -50%;
     margin: 10px 12px 2px;
     padding: 8px 6px 8px 12px;
     border-radius: 10px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    color: rgba(255, 255, 255, 0.72);
+    background: rgba(var(--fg-ink-rgb), 0.04);
+    border: 1px solid rgba(var(--fg-ink-rgb), 0.1);
+    color: rgba(var(--fg-ink-rgb), 0.72);
     font-size: 0.88rem;
 }
 
 .notif-banner-icon {
     flex-shrink: 0;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(var(--fg-ink-rgb), 0.5);
 }
 
 .notif-banner-text {
@@ -2377,18 +2377,18 @@ padding-top: -50%;
     border: none;
     border-radius: 6px;
     background: none;
-    color: #5fe6cc;
+    color: var(--fg-accent);
     font: inherit;
     font-weight: 600;
     cursor: pointer;
 }
 
 .notif-banner-btn:hover {
-    background: rgba(95, 230, 204, 0.1);
+    background: rgba(var(--fg-accent-rgb), 0.1);
 }
 
 .notif-banner-btn:focus-visible {
-    outline: 2px solid #5fe6cc;
+    outline: 2px solid var(--fg-accent);
     outline-offset: 1px;
 }
 
@@ -2403,16 +2403,16 @@ padding-top: -50%;
     flex-shrink: 0;
     margin-left: 4px;
     margin-bottom: 1px;
-    color: rgba(255, 255, 255, 0.6);
+    color: rgba(var(--fg-ink-rgb), 0.6);
     vertical-align: middle;
 }
 
 .message-ticks.is-read {
-    color: #5fe6cc;
+    color: var(--fg-accent);
 }
 
 .message.is-jumbo .message-ticks {
-    color: rgba(255, 255, 255, 0.85);
+    color: rgba(var(--fg-ink-rgb), 0.85);
 }
 
 .message.is-jumbo .message-ticks.is-read {
@@ -2423,11 +2423,11 @@ padding-top: -50%;
 .message-ticks.chat-list-ticks {
     margin: 0 4px 0 0;
     vertical-align: -1px;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(var(--fg-ink-rgb), 0.5);
 }
 
 .message-ticks.chat-list-ticks.is-read {
-    color: #5fe6cc;
+    color: var(--fg-accent);
 }
 
 /* ===== Поиск по сообщениям чата =====
@@ -2442,8 +2442,8 @@ padding-top: -50%;
     padding-top: env(safe-area-inset-top);
     background: inherit;
     background:
-        radial-gradient(120% 160% at 0% 0%, rgba(47, 211, 181, 0.13) 0%, rgba(47, 211, 181, 0) 55%),
-        linear-gradient(180deg, #11392f 0%, #0c2c25 100%);
+        radial-gradient(120% 160% at 0% 0%, rgba(var(--fg-accent2-rgb), 0.13) 0%, rgba(var(--fg-accent2-rgb), 0) 55%),
+        linear-gradient(180deg, var(--fg-surface-hi) 0%, var(--fg-surface) 100%);
 }
 
 .chat-msg-search-row {
@@ -2457,7 +2457,7 @@ padding-top: -50%;
 
 .chat-msg-search-glyph.MuiSvgIcon-root {
     flex-shrink: 0;
-    color: #fff;
+    color: var(--fg-ink);
     font-size: 1.3rem;
     margin-right: 6px;
 }
@@ -2469,20 +2469,20 @@ padding-top: -50%;
     border: none;
     outline: none;
     background: none;
-    color: #fff;
+    color: var(--fg-ink);
     font: inherit;
     font-size: 1rem;
 }
 
 .chat-msg-search-input::placeholder {
-    color: #fff;
+    color: var(--fg-ink);
     opacity: 1;
 }
 
 .chat-msg-search-status {
     flex-shrink: 0;
     margin: 0 6px;
-    color: rgba(255, 255, 255, 0.55);
+    color: rgba(var(--fg-ink-rgb), 0.55);
     font-size: 0.82rem;
     white-space: nowrap;
 }
@@ -2490,7 +2490,7 @@ padding-top: -50%;
 .chat-msg-search-spinner.MuiCircularProgress-root {
     flex-shrink: 0;
     margin: 0 8px;
-    color: #5fe6cc;
+    color: var(--fg-accent);
 }
 
 .chat-msg-search .chat-head-btn.Mui-disabled {
@@ -2506,8 +2506,8 @@ padding-top: -50%;
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 4px 0;
-    background: #0c2c25;
-    border-bottom: 1px solid rgba(143, 233, 207, 0.18);
+    background: var(--fg-surface);
+    border-bottom: 1px solid rgba(var(--fg-soft-rgb), 0.18);
     box-shadow: 0 14px 28px rgba(0, 0, 0, 0.4);
 }
 
@@ -2527,12 +2527,12 @@ padding-top: -50%;
 
 .chat-msg-search-result:hover,
 .chat-msg-search-result:focus-visible {
-    background: rgba(255, 255, 255, 0.05);
+    background: rgba(var(--fg-ink-rgb), 0.05);
     outline: none;
 }
 
 .chat-msg-search-result.is-current {
-    background: rgba(95, 230, 204, 0.1);
+    background: rgba(var(--fg-accent-rgb), 0.1);
 }
 
 .chat-msg-search-result-head {
@@ -2543,7 +2543,7 @@ padding-top: -50%;
 }
 
 .chat-msg-search-result-from {
-    color: #5fe6cc;
+    color: var(--fg-accent);
     font-size: 0.85rem;
     font-weight: 600;
     overflow: hidden;
@@ -2553,12 +2553,12 @@ padding-top: -50%;
 
 .chat-msg-search-result-date {
     flex-shrink: 0;
-    color: rgba(255, 255, 255, 0.45);
+    color: rgba(var(--fg-ink-rgb), 0.45);
     font-size: 0.78rem;
 }
 
 .chat-msg-search-result-text {
-    color: rgba(255, 255, 255, 0.8);
+    color: rgba(var(--fg-ink-rgb), 0.8);
     font-size: 0.9rem;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2566,15 +2566,15 @@ padding-top: -50%;
 }
 
 .chat-msg-search-mark {
-    background: rgba(95, 230, 204, 0.28);
-    color: #fff;
+    background: rgba(var(--fg-accent-rgb), 0.28);
+    color: var(--fg-ink);
     border-radius: 3px;
     padding: 0 1px;
 }
 
 .chat-msg-search-more {
     padding: 8px 18px 6px;
-    color: rgba(255, 255, 255, 0.4);
+    color: rgba(var(--fg-ink-rgb), 0.4);
     font-size: 0.78rem;
 }
 
@@ -2586,7 +2586,7 @@ padding-top: -50%;
     border: 2px solid transparent;
     border-radius: 999px;
     background-clip: padding-box;
-    background-color: rgba(143, 233, 207, 0.3);
+    background-color: rgba(var(--fg-soft-rgb), 0.3);
 }
 
 /* сообщение, к которому перешли из поиска, — короткая вспышка */
@@ -2596,10 +2596,10 @@ padding-top: -50%;
 
 @keyframes fg-search-hit {
     0%, 35% {
-        box-shadow: 0 0 0 3px rgba(95, 230, 204, 0.75), 0 0 22px rgba(95, 230, 204, 0.35);
+        box-shadow: 0 0 0 3px rgba(var(--fg-accent-rgb), 0.75), 0 0 22px rgba(var(--fg-accent-rgb), 0.35);
     }
     100% {
-        box-shadow: 0 0 0 3px rgba(95, 230, 204, 0), 0 0 22px rgba(95, 230, 204, 0);
+        box-shadow: 0 0 0 3px rgba(var(--fg-accent-rgb), 0), 0 0 22px rgba(var(--fg-accent-rgb), 0);
     }
 }
 
@@ -2646,7 +2646,7 @@ padding-top: -50%;
     z-index: 1;
     font-size: 0.72rem;
     line-height: 1;
-    color: rgba(255, 255, 255, 0.55);
+    color: rgba(var(--fg-ink-rgb), 0.55);
     font-variant-numeric: tabular-nums;
     pointer-events: none;
 }
@@ -2682,7 +2682,7 @@ padding-top: -50%;
     display: inline-flex;
     vertical-align: middle;
     margin-left: 6px;
-    color: rgba(255, 255, 255, 0.55);
+    color: rgba(var(--fg-ink-rgb), 0.55);
 }
 
 .chat-item-muted .MuiSvgIcon-root {
@@ -2694,11 +2694,11 @@ padding-top: -50%;
 }
 
 .unread-badge.is-muted {
-    background: rgba(255, 255, 255, 0.45);
+    background: rgba(var(--fg-ink-rgb), 0.45);
 }
 
 .chat-head-btn.is-muted.MuiIconButton-root {
-    color: rgba(255, 255, 255, 0.55);
+    color: rgba(var(--fg-ink-rgb), 0.55);
 }
 
 /* ===== Закреплённые сообщения ===== */
@@ -2732,7 +2732,7 @@ padding-top: -50%;
     padding: 7px 8px 7px 14px;
     border: 0;
     background: transparent;
-    color: #fff;
+    color: var(--fg-ink);
     font: inherit;
     text-align: left;
     cursor: pointer;
@@ -2740,13 +2740,13 @@ padding-top: -50%;
 }
 
 .chat-pinned-main:hover {
-    background: rgba(143, 233, 207, 0.1);
+    background: rgba(var(--fg-soft-rgb), 0.1);
 }
 
 .chat-pinned-icon.MuiSvgIcon-root {
     flex: none;
     font-size: 1.25rem;
-    color: #5fe6cc;
+    color: var(--fg-accent);
     rotate: 35deg;
 }
 
@@ -2760,7 +2760,7 @@ padding-top: -50%;
 .chat-pinned-title {
     font-size: 0.78rem;
     font-weight: 700;
-    color: #8fe9cf;
+    color: var(--fg-soft);
 }
 
 .chat-pinned-text {
@@ -2768,7 +2768,7 @@ padding-top: -50%;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: 0.92rem;
-    color: rgba(255, 255, 255, 0.9);
+    color: rgba(var(--fg-ink-rgb), 0.9);
 }
 
 .chat-pinned-close {
@@ -2779,14 +2779,14 @@ padding-top: -50%;
     padding: 0;
     border: 0;
     background: transparent;
-    color: rgba(255, 255, 255, 0.7);
+    color: rgba(var(--fg-ink-rgb), 0.7);
     cursor: pointer;
     transition: background-color 0.18s ease, color 0.18s ease;
 }
 
 .chat-pinned-close:hover {
-    background: rgba(255, 255, 255, 0.1);
-    color: #fff;
+    background: rgba(var(--fg-ink-rgb), 0.1);
+    color: var(--fg-ink);
 }
 
 .chat-pinned-close .MuiSvgIcon-root {
@@ -2828,10 +2828,10 @@ padding-top: -50%;
     flex: 1;
     height: 3px;
     border-radius: 2px;
-    background: rgba(255, 255, 255, 0.18);
+    background: rgba(var(--fg-ink-rgb), 0.18);
     transition: background-color 0.2s ease;
 }
-.chat-pinned-progress span.is-active { background: #5fe6cc; }
+.chat-pinned-progress span.is-active { background: var(--fg-accent); }
 .chat-pinned-main { padding-top: 4px; }
 .chat-pinned-close { width: 44px; }
 
@@ -2839,7 +2839,7 @@ padding-top: -50%;
     flex: none;
     margin-left: -4px;
     font-size: 0.95rem;
-    color: rgba(255, 255, 255, 0.6);
+    color: rgba(var(--fg-ink-rgb), 0.6);
 }
 #ChatViewport.has-pinned #ChatContent { padding-top: calc(1rem + 74px); }
 

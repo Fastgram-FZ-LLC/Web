@@ -8,19 +8,26 @@ import { avatarSrc } from '../utils/Avatars';
 import { menuItems } from './menuItems';
 import DeveloperMenu from './DeveloperMenu';
 import {EmojiText} from "./emoji/Emoji";
+import {THEME_EVENT, getTheme} from "../utils/Themes";
 
-// Подразделы (Devices) свёрстаны на MUI — в тёмной теме они сами берут светлый текст.
-const darkTheme = createTheme({
+// Подразделы (Devices) свёрстаны на MUI: его палитра следует выбранной теме сайта.
+const muiThemeFor = (t) => createTheme({
     palette: {
-        mode: 'dark',
-        primary: { main: '#2fd3b5' },
-        background: { paper: '#0c2c25', default: '#08211c' },
+        mode: t.mode,
+        primary: { main: t.accent2 },
+        background: { paper: t.surface, default: t.bg },
     },
 });
 
 export default function ProfileMenu({ greeting, account, openUserMenu, setOpenUserMenu, showTopHint, hideTopHint }) {
     const [selectedMenu, setSelectedMenu] = useState(null);
     const [devices, setDevices] = useState({});
+    const [muiTheme, setMuiTheme] = useState(() => muiThemeFor(getTheme()));
+    useEffect(() => {
+        const onTheme = (e) => setMuiTheme(muiThemeFor(e.detail || getTheme()));
+        window.addEventListener(THEME_EVENT, onTheme);
+        return () => window.removeEventListener(THEME_EVENT, onTheme);
+    }, []);
 
     useEffect(() => {
         if (!openUserMenu) {
@@ -133,7 +140,7 @@ export default function ProfileMenu({ greeting, account, openUserMenu, setOpenUs
                     <div key={viewKey} className={`settings-view ${viewAnim.cls}`}>
                     {selectedMenu ? (
                         <div className="profile-menu-panel">
-                            <ThemeProvider theme={darkTheme}>
+                            <ThemeProvider theme={muiTheme}>
                                 {selectedMenu.component({
                                     setOpenUserMenu,
                                     selectedMenu,

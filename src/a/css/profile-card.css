@@ -19,7 +19,7 @@
 .profile-modal-backdrop {
     position: absolute;
     inset: 0;
-    background: rgba(0, 10, 8, 0.5);
+    background: rgba(var(--fg-darker-rgb), 0.5);
     -webkit-backdrop-filter: blur(6px);
     backdrop-filter: blur(6px);
 }
@@ -50,16 +50,16 @@
     padding: 0 0 6px;
     box-sizing: border-box;
     border-radius: 16px;
-    border: 1px solid rgba(255, 255, 255, 0.3);
+    border: 1px solid rgba(var(--fg-ink-rgb), 0.3);
     background:
-        linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.02) 40%, rgba(255, 255, 255, 0.04) 100%),
-        rgba(8, 33, 28, 0.78);
+        linear-gradient(180deg, rgba(var(--fg-sheen-rgb), 0.1) 0%, rgba(var(--fg-sheen-rgb), 0.02) 40%, rgba(var(--fg-sheen-rgb), 0.04) 100%),
+        rgba(var(--fg-dark-rgb), 0.78);
     -webkit-backdrop-filter: blur(14px) saturate(170%);
     backdrop-filter: blur(14px) saturate(170%);
     box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.3),
         inset 0 -1px 0 rgba(255, 255, 255, 0.05);
-    color: rgba(255, 255, 255, 0.92);
+    color: rgba(var(--fg-ink-rgb), 0.92);
     font-family: var(--fg-font-ui);
     scrollbar-width: none;
 }
@@ -74,7 +74,7 @@
 .profile-card-title {
     font-size: 1.1rem;
     font-weight: 600;
-    color: #fff;
+    color: var(--fg-ink);
 }
 
 /* справа в заголовке: звонок и крестик */
@@ -94,15 +94,15 @@
     border: none;
     border-radius: 50%;
     background: transparent;
-    color: rgba(255, 255, 255, 0.6);
+    color: rgba(var(--fg-ink-rgb), 0.6);
     cursor: pointer;
     transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .profile-card-close:hover,
 .profile-card-close:focus-visible {
-    background: rgba(255, 255, 255, 0.1);
-    color: #fff;
+    background: rgba(var(--fg-ink-rgb), 0.1);
+    color: var(--fg-ink);
     outline: none;
 }
 
@@ -123,7 +123,7 @@
     height: 76px;
     border-radius: 50%;
     object-fit: cover;
-    border: 1px solid rgba(255, 255, 255, 0.25);
+    border: 1px solid rgba(var(--fg-ink-rgb), 0.25);
 }
 
 .profile-card-head-text {
@@ -133,22 +133,22 @@
 .profile-card-name {
     font-size: 1.15rem;
     font-weight: 600;
-    color: #fff;
+    color: var(--fg-ink);
     overflow-wrap: anywhere;
 }
 
 .profile-card-status {
     margin-top: 3px;
     font-size: 0.9rem;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(var(--fg-ink-rgb), 0.5);
 }
 
 .profile-card-status.is-online {
-    color: #5fe6cc;
+    color: var(--fg-accent);
 }
 
 .profile-card-status.is-service {
-    color: rgba(143, 233, 207, 0.85);
+    color: rgba(var(--fg-soft-rgb), 0.85);
 }
 
 /* широкая тёмная полоса между блоками, как в Telegram */
@@ -190,7 +190,7 @@
 .profile-card-row:focus-visible,
 .profile-card-action:hover,
 .profile-card-action:focus-visible {
-    background: rgba(255, 255, 255, 0.07);
+    background: rgba(var(--fg-ink-rgb), 0.07);
     outline: none;
 }
 
@@ -199,7 +199,7 @@
     display: flex;
     justify-content: center;
     width: 72px;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(var(--fg-ink-rgb), 0.5);
 }
 
 .profile-card-row-icon svg,
@@ -216,7 +216,7 @@
 
 .profile-card-row-value {
     font-size: 1rem;
-    color: #fff;
+    color: var(--fg-ink);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -225,12 +225,12 @@
 .profile-card-row-label {
     margin-top: 1px;
     font-size: 0.82rem;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(var(--fg-ink-rgb), 0.5);
 }
 
 .profile-card-row-copy {
     display: flex;
-    color: rgba(255, 255, 255, 0.35);
+    color: rgba(var(--fg-ink-rgb), 0.35);
     opacity: 0;
     transition: opacity 0.15s ease, color 0.15s ease;
 }
@@ -241,17 +241,17 @@
 }
 
 .profile-card-row-copy.is-copied {
-    color: #5fe6cc;
+    color: var(--fg-accent);
 }
 
 /* действие — строка акцентного цвета */
 .profile-card-action {
-    color: #5fe6cc;
+    color: var(--fg-accent);
     font-weight: 500;
 }
 
 .profile-card-action .profile-card-row-icon {
-    color: #5fe6cc;
+    color: var(--fg-accent);
 }
 
 /* Открытие: фон проявляется, окно «каплей» растекается из центра;
@@ -388,10 +388,10 @@
     width: 100%;
     box-sizing: border-box;
     padding: 20px 12px 7px;
-    border: 1px solid rgba(255, 255, 255, 0.18);
+    border: 1px solid rgba(var(--fg-ink-rgb), 0.18);
     border-radius: 12px;
-    background: rgba(255, 255, 255, 0.05);
-    color: #fff;
+    background: rgba(var(--fg-ink-rgb), 0.05);
+    color: var(--fg-ink);
     font: inherit;
     font-size: 1rem;
     outline: none;
@@ -399,8 +399,8 @@
 }
 
 .profile-card-field input:focus {
-    border-color: #5fe6cc;
-    background: rgba(255, 255, 255, 0.08);
+    border-color: var(--fg-accent);
+    background: rgba(var(--fg-ink-rgb), 0.08);
 }
 
 .profile-card-field span {
@@ -408,7 +408,7 @@
     left: 13px;
     top: 50%;
     transform: translateY(-50%);
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(var(--fg-ink-rgb), 0.5);
     font-size: 1rem;
     pointer-events: none;
     transition: top 0.15s ease, font-size 0.15s ease, color 0.15s ease;
@@ -421,7 +421,7 @@
 }
 
 .profile-card-field input:focus + span {
-    color: #5fe6cc;
+    color: var(--fg-accent);
 }
 
 .profile-card-note,
@@ -433,7 +433,7 @@
 
 .profile-card-note {
     font-size: 0.82rem;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(var(--fg-ink-rgb), 0.5);
 }
 
 .profile-card-error {
@@ -443,11 +443,11 @@
 
 .profile-card-confirm {
     font-size: 0.95rem;
-    color: rgba(255, 255, 255, 0.85);
+    color: rgba(var(--fg-ink-rgb), 0.85);
 }
 
 .profile-card-confirm b {
-    color: #fff;
+    color: var(--fg-ink);
     font-weight: 600;
 }
 
@@ -465,7 +465,7 @@
     border: none;
     border-radius: 10px;
     background: transparent;
-    color: #5fe6cc;
+    color: var(--fg-accent);
     font: inherit;
     font-weight: 600;
     text-transform: uppercase;
@@ -476,7 +476,7 @@
 
 .profile-card-btn:hover,
 .profile-card-btn:focus-visible {
-    background: rgba(95, 230, 204, 0.12);
+    background: rgba(var(--fg-accent-rgb), 0.12);
     outline: none;
 }
 
@@ -507,7 +507,7 @@
     display: flex;
     gap: 4px;
     padding: 8px 14px 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    border-bottom: 1px solid rgba(var(--fg-ink-rgb), 0.1);
 }
 
 .shared-media-tab {
@@ -515,14 +515,14 @@
     padding: 8px 12px 10px;
     border: 0;
     background: transparent;
-    color: rgba(255, 255, 255, 0.6);
+    color: rgba(var(--fg-ink-rgb), 0.6);
     font: inherit;
     font-weight: 600;
     cursor: pointer;
     transition: color 0.15s ease;
 }
-.shared-media-tab:hover { color: #fff; }
-.shared-media-tab.is-active { color: #5fe6cc; }
+.shared-media-tab:hover { color: var(--fg-ink); }
+.shared-media-tab.is-active { color: var(--fg-accent); }
 .shared-media-tab.is-active::after {
     content: "";
     position: absolute;
@@ -531,7 +531,7 @@
     bottom: -1px;
     height: 2px;
     border-radius: 2px;
-    background: #5fe6cc;
+    background: var(--fg-accent);
 }
 .shared-media-count {
     margin-left: 6px;
@@ -556,7 +556,7 @@
     overflow: hidden;
     border: 0;
     border-radius: 8px;
-    background: rgba(255, 255, 255, 0.06);
+    background: rgba(var(--fg-ink-rgb), 0.06);
     cursor: pointer;
 }
 .gallery-tile .msg-photo-img,
@@ -582,16 +582,16 @@
     gap: 8px;
     min-width: 0;
     padding: 9px 10px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(var(--fg-ink-rgb), 0.14);
     border-radius: 12px;
-    background: rgba(255, 255, 255, 0.05);
+    background: rgba(var(--fg-ink-rgb), 0.05);
     color: inherit;
     text-decoration: none;
     transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 .shared-link:hover {
-    background: rgba(143, 233, 207, 0.12);
-    border-color: rgba(143, 233, 207, 0.4);
+    background: rgba(var(--fg-soft-rgb), 0.12);
+    border-color: rgba(var(--fg-soft-rgb), 0.4);
 }
 .shared-link-icon {
     flex: none;
@@ -600,8 +600,8 @@
     width: 32px;
     height: 32px;
     border-radius: 9px;
-    background: rgba(47, 211, 181, 0.2);
-    color: #5fe6cc;
+    background: rgba(var(--fg-accent2-rgb), 0.2);
+    color: var(--fg-accent);
 }
 .shared-link-icon .MuiSvgIcon-root { font-size: 1.15rem; }
 .shared-link-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
@@ -617,7 +617,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: 0.75rem;
-    color: rgba(255, 255, 255, 0.55);
+    color: rgba(var(--fg-ink-rgb), 0.55);
 }
 
 .shared-media-empty {
@@ -625,22 +625,22 @@
     padding: 18px 14px 10px;
     text-align: center;
     font-size: 0.9rem;
-    color: rgba(255, 255, 255, 0.5);
+    color: rgba(var(--fg-ink-rgb), 0.5);
 }
 
 .shared-media-more {
     display: block;
     margin: 8px auto 2px;
     padding: 7px 16px;
-    border: 1px solid rgba(255, 255, 255, 0.2);
+    border: 1px solid rgba(var(--fg-ink-rgb), 0.2);
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.06);
-    color: #8fe9cf;
+    background: rgba(var(--fg-ink-rgb), 0.06);
+    color: var(--fg-soft);
     font: inherit;
     font-size: 0.85rem;
     cursor: pointer;
 }
-.shared-media-more:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); }
+.shared-media-more:hover:not(:disabled) { background: rgba(var(--fg-ink-rgb), 0.12); }
 .shared-media-more:disabled { opacity: 0.6; cursor: default; }
 
 .shared-media-menu.MuiPaper-root { width: 220px; }
@@ -649,25 +649,131 @@
 .message-menu-popper.shared-media-popper { z-index: 10100 !important; }
 
 /* ===== Окно «Pin message» ===== */
-.pin-dialog { width: min(360px, calc(100vw - 24px)); }
-.pin-dialog-preview {
-    margin: 0 0 10px;
-    padding: 8px 12px;
-    max-height: 4.6em;
-    overflow: hidden;
-    border-left: 3px solid #5fe6cc;
-    border-radius: 4px;
-    background: rgba(255, 255, 255, 0.06);
-    font-size: 0.9rem;
-    color: rgba(255, 255, 255, 0.85);
-    overflow-wrap: anywhere;
-}
-.pin-dialog-check {
+.pin-dialog { width: min(400px, calc(100vw - 24px)); padding-bottom: 14px; }
+
+.pin-dialog-head {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 6px 0;
-    cursor: pointer;
-    user-select: none;
+    gap: 12px;
+    padding: 16px 12px 6px 18px;
 }
-.pin-dialog-check input { width: 18px; height: 18px; margin: 0; accent-color: #2fd3b5; cursor: pointer; }
+.pin-dialog-badge {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: rgba(var(--fg-accent-rgb), 0.16);
+    color: var(--fg-accent);
+}
+.pin-dialog-badge .MuiSvgIcon-root { font-size: 1.3rem; rotate: 35deg; }
+.pin-dialog-title { flex: 1; font-size: 1.15rem; font-weight: 700; color: var(--fg-ink); }
+
+/* сообщение, которое закрепляем, — как цитата */
+.pin-dialog-quote {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 8px 18px 4px;
+    padding: 9px 14px;
+    border-left: 3px solid var(--fg-accent);
+    border-radius: 6px 12px 12px 6px;
+    background: rgba(var(--fg-ink-rgb), 0.06);
+}
+.pin-dialog-quote-author { font-size: 0.8rem; font-weight: 700; color: var(--fg-accent); }
+.pin-dialog-quote-text {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 0.93rem;
+    color: rgba(var(--fg-ink-rgb), 0.9);
+    overflow-wrap: anywhere;
+}
+
+.pin-dialog-options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 18px 4px;
+}
+.pin-option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 11px 14px;
+    border: 1px solid rgba(var(--fg-ink-rgb), 0.18);
+    border-radius: 14px;
+    background: rgba(var(--fg-ink-rgb), 0.04);
+    color: var(--fg-ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.pin-option:hover { background: rgba(var(--fg-ink-rgb), 0.09); }
+.pin-option.is-selected {
+    border-color: var(--fg-accent);
+    background: rgba(var(--fg-accent-rgb), 0.13);
+}
+.pin-option-icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    background: rgba(var(--fg-ink-rgb), 0.08);
+    color: rgba(var(--fg-ink-rgb), 0.8);
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+.pin-option.is-selected .pin-option-icon { background: rgba(var(--fg-accent-rgb), 0.2); color: var(--fg-accent); }
+.pin-option-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.pin-option-title { font-weight: 600; }
+.pin-option-note { font-size: 0.8rem; color: rgba(var(--fg-ink-rgb), 0.6); }
+.pin-option-radio {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    box-sizing: border-box;
+    border: 2px solid rgba(var(--fg-ink-rgb), 0.35);
+    border-radius: 50%;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+.pin-option.is-selected .pin-option-radio {
+    border-color: var(--fg-accent);
+    background: var(--fg-accent);
+    box-shadow: inset 0 0 0 3.5px var(--fg-bg);
+}
+
+.pin-dialog-actions {
+    display: flex;
+    gap: 10px;
+    padding: 14px 18px 4px;
+}
+.pin-dialog-btn {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 11px 16px;
+    border: 1px solid rgba(var(--fg-ink-rgb), 0.22);
+    border-radius: 12px;
+    background: rgba(var(--fg-ink-rgb), 0.06);
+    color: var(--fg-ink);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, filter 0.15s ease;
+}
+.pin-dialog-btn:hover { background: rgba(var(--fg-ink-rgb), 0.12); }
+.pin-dialog-btn.is-primary {
+    border-color: transparent;
+    background: var(--fg-accent2);
+    color: var(--fg-on-accent);
+}
+.pin-dialog-btn.is-primary:hover { filter: brightness(1.08); background: var(--fg-accent2); }
+.pin-dialog-btn.is-primary .MuiSvgIcon-root { font-size: 1.1rem; rotate: 35deg; }
+.pin-dialog-btn:focus-visible { outline: 2px solid var(--fg-accent); outline-offset: 2px; }

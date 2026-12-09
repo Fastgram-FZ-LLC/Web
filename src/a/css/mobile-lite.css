@@ -9,7 +9,7 @@
     /* --- стекло без размытия: фон плотнее, чтобы текст читался так же --- */
     :root {
         --fg-glass-bg:
-            linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 45%, rgba(255, 255, 255, 0.04) 100%),
+            linear-gradient(180deg, rgba(var(--fg-ink-rgb), 0.08) 0%, rgba(var(--fg-ink-rgb), 0.02) 45%, rgba(var(--fg-ink-rgb), 0.04) 100%),
             rgba(10, 36, 31, 0.94);
         --fg-glass-blur: none;
     }

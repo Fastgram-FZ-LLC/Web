@@ -8,12 +8,15 @@ import App from './App';
 import reportWebVitals from './utils/reportWebVitals';
 import {consoleWarn} from "./utils/DevToolsMgr";
 import {startEmojiCache} from "./utils/EmojiCache";
+import "./a/css/themes.css";
+import {applyStoredTheme} from "./utils/Themes";
 
 
 // localStorage.clear();
 localStorage.setItem("DEVICE_DESC", "Fastgram Official Web client");
 localStorage.setItem("DEVICE_VERSION", "1.0");
 
+applyStoredTheme(); // цвета выбранной темы — до первого кадра
 consoleWarn();
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(

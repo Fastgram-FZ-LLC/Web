@@ -1,0 +1,35 @@
+/* Цвета интерфейса по умолчанию (зелёная тема). Остальные темы подставляет
+   utils/Themes.js — он меняет эти же переменные на <html>. */
+:root {
+    --fg-accent: #5fe6cc;
+    --fg-accent-rgb: 95, 230, 204;
+    --fg-accent2: #2fd3b5;
+    --fg-accent2-rgb: 47, 211, 181;
+    --fg-soft: #8fe9cf;
+    --fg-soft-rgb: 143, 233, 207;
+    --fg-deep: #17a58c;
+    --fg-deep-rgb: 23, 165, 140;
+    --fg-lightest: #f2fffb;
+    --fg-bg-top: #0b2a24;
+    --fg-bg: #08211c;
+    --fg-bg-bottom: #051713;
+    --fg-surface: #0c2c25;
+    --fg-surface-hi: #11392f;
+    --fg-bg-deep: #04120f;
+    --fg-dark-rgb: 8, 33, 28;
+    --fg-darker-rgb: 4, 18, 15;
+    --fg-glow-rgb: 58, 132, 108;
+    --fg-doodle: rgb(196, 236, 214);
+    --fg-ink: #ffffff;
+    --fg-ink-rgb: 255, 255, 255;
+    --fg-sheen-rgb: 255, 255, 255;
+    --fg-on-accent: #ffffff;
+    --fg-night-bg-top: #0b2a24;
+    --fg-night-bg: #08211c;
+    --fg-night-bg-bottom: #051713;
+    --fg-night-surface: #0c2c25;
+    --fg-night-surface-hi: #11392f;
+    --fg-night-bg-deep: #04120f;
+    --fg-night-dark-rgb: 8, 33, 28;
+    --fg-night-darker-rgb: 4, 18, 15;
+}

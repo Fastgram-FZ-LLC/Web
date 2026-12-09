@@ -105,10 +105,10 @@
     width: 78px;
     height: 78px;
     border-radius: 50%;
-    border: 3px solid rgba(143, 233, 207, 0.14);
-    border-top-color: #8fe9cf;
-    border-right-color: #2fd3b5;
-    box-shadow: 0 0 24px rgba(47, 211, 181, 0.22);
+    border: 3px solid rgba(var(--fg-soft-rgb), 0.14);
+    border-top-color: var(--fg-soft);
+    border-right-color: var(--fg-accent2);
+    box-shadow: 0 0 24px rgba(var(--fg-accent2-rgb), 0.22);
     animation: fg-logo-spin 1.05s linear infinite;
 }
 
@@ -150,7 +150,7 @@
        по тексту слева направо; нижний — основной градиент текста. */
     background-image:
         linear-gradient(100deg, transparent 0%, transparent 42%, #ffffff 50%, transparent 58%, transparent 100%),
-        linear-gradient(95deg, #8fe9cf 0%, #f2fffb 48%, #a9d6ff 100%);
+        linear-gradient(95deg, var(--fg-soft) 0%, var(--fg-lightest) 48%, #a9d6ff 100%);
     background-size: 250% 100%, 100% 100%;
     background-repeat: no-repeat;
     background-position: 100% 0, 0 0;
@@ -261,12 +261,12 @@ form.MuiPaper-root {
 #auth-container .auth-plain-field.Mui-focused,
 #auth-container .auth-plain-field .Mui-focused.MuiOutlinedInput-root {
     background-color: rgba(255, 255, 255, 0.08) !important;
-    box-shadow: 0 0 0 4px rgba(47, 211, 181, 0.14), 0 6px 20px rgba(0, 0, 0, 0.25) !important;
+    box-shadow: 0 0 0 4px rgba(var(--fg-accent2-rgb), 0.14), 0 6px 20px rgba(0, 0, 0, 0.25) !important;
 }
 
 #auth-container .auth-plain-field.Mui-focused .MuiOutlinedInput-notchedOutline,
 #auth-container .auth-plain-field .Mui-focused .MuiOutlinedInput-notchedOutline {
-    border: 1.5px solid #2fd3b5 !important;
+    border: 1.5px solid var(--fg-accent2) !important;
 }
 
 /* Ошибка в поле — красная рамка и красноватое свечение при фокусе. */
@@ -281,8 +281,8 @@ form.MuiPaper-root {
 /* Текст и курсор. */
 #auth-container .auth-plain-field input,
 #auth-container .auth-plain-field .MuiSelect-select {
-    color: #f2fffb !important;
-    caret-color: #2fd3b5;
+    color: var(--fg-lightest) !important;
+    caret-color: var(--fg-accent2);
     font-size: 1rem;
     letter-spacing: 0.02em;
 }
@@ -414,12 +414,12 @@ form.MuiPaper-root {
 
 /* Подпись поля: в фокусе — бирюзовая (кроме подписей-ошибок). */
 #auth-container .auth-plain-field .MuiInputLabel-root.Mui-focused:not(.Mui-error) {
-    color: #8fe9cf !important;
+    color: var(--fg-soft) !important;
 }
 
 /* Автозаполнение браузера не должно заливать поле белым/жёлтым. */
 #auth-container .auth-plain-field input:-webkit-autofill {
-    -webkit-text-fill-color: #f2fffb;
+    -webkit-text-fill-color: var(--fg-lightest);
     -webkit-box-shadow: 0 0 0 1000px rgba(12, 30, 42, 1) inset;
     transition: background-color 9999s ease-out 0s;
 }
@@ -466,7 +466,7 @@ button.MuiButton-root:hover {
     border-radius: 14px;
     background-image: linear-gradient(100deg, #14b8a6 0%, #1d8fe0 100%);
     background-color: transparent !important;
-    box-shadow: 0 8px 24px rgba(20, 184, 166, 0.25);
+    box-shadow: 0 8px 24px rgba(var(--fg-accent2-rgb), 0.25);
     letter-spacing: 0.04em;
 }
 
@@ -509,7 +509,7 @@ button.MuiButton-root:hover {
 #auth-container button.MuiButton-root:hover {
     background-color: transparent !important;
     filter: brightness(1.1);
-    box-shadow: 0 10px 28px rgba(20, 184, 166, 0.35);
+    box-shadow: 0 10px 28px rgba(var(--fg-accent2-rgb), 0.35);
 }
 
 #auth-container button.MuiButton-root:active {

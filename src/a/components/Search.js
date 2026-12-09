@@ -118,13 +118,13 @@ export function SearchResults({
                                 className="user-avatar"
                             />
                             <div>
-                                <h2 style={{margin: 0, fontSize: "1.2rem", color: "#ffffff"}}>
+                                <h2 style={{margin: 0, fontSize: "1.2rem", color: "var(--fg-ink)"}}>
                                     <EmojiText text={item.is_saved_messages
                                         ? "Saved Messages"
                                         : `${item.first_name ?? ""} ${item.last_name || ""}`.trim()}/> {item['is_verified'] &&
                                     <VerifiedBadge/>}
                                 </h2>
-                                <p style={{color: "#aaa"}}><ChatListCallIcon message={getLastMessage(item.chat_id)}/><EmojiText text={processMessageToChatList(getLastMessage(item.chat_id), item.name, item.is_saved_messages)}/> {isChatInUnread(item.chat_id) && <span className="unread-badge"></span>}</p>
+                                <p style={{color: "rgba(var(--fg-ink-rgb), 0.6)"}}><ChatListCallIcon message={getLastMessage(item.chat_id)}/><EmojiText text={processMessageToChatList(getLastMessage(item.chat_id), item.name, item.is_saved_messages)}/> {isChatInUnread(item.chat_id) && <span className="unread-badge"></span>}</p>
 
                             </div>
                         </div>

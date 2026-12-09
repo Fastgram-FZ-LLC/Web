@@ -139,7 +139,7 @@
 }
 
 .msg-photo-wave-glow {
-    stroke: rgba(95, 230, 204, 0.55);
+    stroke: rgba(var(--fg-accent-rgb), 0.55);
     stroke-width: 10px;
     filter: blur(6px);
 }
@@ -324,10 +324,10 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 2px dashed rgba(95, 230, 204, 0.7);
+    border: 2px dashed rgba(var(--fg-accent-rgb), 0.7);
     border-radius: 18px;
-    background: rgba(8, 33, 28, 0.72);
-    color: #5fe6cc;
+    background: rgba(var(--fg-night-dark-rgb), 0.72);
+    color: var(--fg-accent);
     font-family: var(--fg-font-display);
     font-size: 1.1rem;
     pointer-events: none;
