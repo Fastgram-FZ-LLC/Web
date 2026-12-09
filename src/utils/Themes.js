@@ -71,16 +71,50 @@ const black = {
     night: {...blackBase},
 };
 
-// «Белая»: светлая тема. Текст и линии — тёмные (ink), стекло — белое.
+// «Белая»: светлая тема, приглушённая (не режет глаза): серо-зелёные подложки
+// вместо чистого белого. Текст и линии — тёмные (ink), стекло — светлое.
+const lightBase = (h, sat = 14) => {
+    const c = (l, s = sat) => hsl(h, s, l);
+    return {
+        bgTop: hex(c(89)), bg: hex(c(85)), bgBottom: hex(c(80)), surface: hex(c(92)), surfaceHi: hex(c(90)), bgDeep: hex(c(72)),
+        dark: rgb(c(91)), darker: rgb(hsl(h, 40, 14)), glow: rgb(hsl(h, 30, 70)), doodle: rgb(hsl(h, 30, 30)),
+    };
+};
+const lightAccents = (h) => {
+    const a1 = hsl(h, 85, 30), a2 = hsl(h, 82, 35), soft = hsl(h, 55, 38), deep = hsl(h, 88, 24);
+    return {
+        accent: hex(a1), accentRgb: rgb(a1), accent2: hex(a2), accent2Rgb: rgb(a2),
+        soft: hex(soft), softRgb: rgb(soft), deep: hex(deep), deepRgb: rgb(deep), lightest: hex(hsl(h, 60, 10)),
+    };
+};
 const white = {
-    id: "white", name: "White", mode: "light", swatch: "#ffffff",
-    accent: "#0b8f7b", accentRgb: "11, 143, 123", accent2: "#0fa690", accent2Rgb: "15, 166, 144",
-    soft: "#2f9a88", softRgb: "47, 154, 136", deep: "#08705f", deepRgb: "8, 112, 95", lightest: "#0f2a25",
-    bgTop: "#f4f8f7", bg: "#ebf1ef", bgBottom: "#e0e9e6", surface: "#ffffff", surfaceHi: "#f6faf9", bgDeep: "#cfdcd8",
-    dark: "255, 255, 255", darker: "12, 34, 30", glow: "150, 214, 200", doodle: "70, 110, 100",
+    id: "white", name: "White", mode: "light", swatch: "#dfe6e4",
+    ...lightAccents(171), ...lightBase(171),
     ink: "#10231f", inkRgb: "16, 35, 31", sheenRgb: "255, 255, 255", onAccent: "#ffffff",
     night: darkBase(171, 62),
 };
+
+// Оттенки акцента для «Black» и «White» (у цветных тем оттенок — сама тема).
+export const ACCENTS = [
+    {id: "default", name: "Default", swatch: null},
+    {id: "green", name: "Green", hue: 171},
+    {id: "blue", name: "Blue", hue: 212},
+    {id: "purple", name: "Purple", hue: 268},
+    {id: "pink", name: "Pink", hue: 330},
+    {id: "red", name: "Red", hue: 358},
+    {id: "orange", name: "Orange", hue: 26},
+].map((a) => ({...a, swatch: a.hue == null ? null : hex(hsl(a.hue, 70, 52))}));
+
+const ACCENT_KEY = "fg-accent";
+export const ACCENT_THEMES = ["black", "white"];
+export function getAccentId() {
+    try {
+        const id = localStorage.getItem(ACCENT_KEY);
+        return ACCENTS.some((a) => a.id === id) ? id : "default";
+    } catch {
+        return "default";
+    }
+}
 
 export const THEMES = [
     green,
@@ -104,7 +138,13 @@ export function getThemeId() {
     }
 }
 
-export const getTheme = (id = getThemeId()) => THEMES.find((t) => t.id === id) || green;
+export function getTheme(id = getThemeId(), accentId = getAccentId()) {
+    const theme = THEMES.find((t) => t.id === id) || green;
+    const accent = ACCENTS.find((a) => a.id === accentId);
+    if (!ACCENT_THEMES.includes(theme.id) || !accent || accent.hue == null) return theme;
+    if (theme.mode === "light") return {...theme, ...lightAccents(accent.hue), ...lightBase(accent.hue)};
+    return {...theme, ...accents(accent.hue), onAccent: "#ffffff"};
+}
 
 const VARS = (t) => ({
     "--fg-accent": t.accent, "--fg-accent-rgb": t.accentRgb, "--fg-accent2": t.accent2, "--fg-accent2-rgb": t.accent2Rgb,
@@ -117,8 +157,8 @@ const VARS = (t) => ({
     "--fg-night-dark-rgb": t.night.dark, "--fg-night-darker-rgb": t.night.darker,
 });
 
-export function applyTheme(id) {
-    const theme = getTheme(id);
+export function applyTheme(id, accentId) {
+    const theme = getTheme(id, accentId);
     const root = document.documentElement;
     Object.entries(VARS(theme)).forEach(([name, value]) => root.style.setProperty(name, value));
     root.style.colorScheme = theme.mode;
@@ -135,6 +175,17 @@ export function setTheme(id) {
         // хранилище недоступно — тема действует до перезагрузки
     }
     const theme = applyTheme(id);
+    window.dispatchEvent(new CustomEvent(THEME_EVENT, {detail: theme}));
+    return theme;
+}
+
+export function setAccent(accentId) {
+    try {
+        localStorage.setItem(ACCENT_KEY, accentId);
+    } catch {
+        // см. setTheme
+    }
+    const theme = applyTheme(getThemeId(), accentId);
     window.dispatchEvent(new CustomEvent(THEME_EVENT, {detail: theme}));
     return theme;
 }

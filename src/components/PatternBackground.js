@@ -1,5 +1,6 @@
 import {useEffect, useMemo, useState} from "react";
 import "./pattern-background.css";
+import {PATTERN_EVENT, getPatternId} from "../utils/Patterns";
 
 // Набор «дудлов» в духе обоев Telegram/WhatsApp: контурные рисунки,
 // предметы и простые каракули. Все они рисуются currentColor, поэтому
@@ -391,6 +392,38 @@ function buildLayout(width, height) {
     return items;
 }
 
+// Геометрические рисунки: один <pattern> на весь фон (или на плитку-превью).
+export function GeometricPattern({kind, id, scale = 1}) {
+    const k = scale;
+    const common = {fill: "none", stroke: "currentColor", strokeWidth: 1, vectorEffect: "non-scaling-stroke", strokeLinecap: "round"};
+    let size = 0;
+    let body = null;
+    if (kind === "dots") {
+        size = 26 * k;
+        body = <circle cx={size / 2} cy={size / 2} r={1.6} fill="currentColor"/>;
+    } else if (kind === "grid") {
+        size = 36 * k;
+        body = <path d={`M ${size} 0 L 0 0 0 ${size}`} {...common}/>;
+    } else if (kind === "lines") {
+        size = 22 * k;
+        body = <path d={`M -2 ${size + 2} L ${size + 2} -2`} {...common}/>;
+    } else if (kind === "waves") {
+        size = 48 * k;
+        body = <path d={`M 0 ${size / 2} Q ${size / 4} ${size / 5} ${size / 2} ${size / 2} T ${size} ${size / 2}`} {...common}/>;
+    }
+    if (!body) return null;
+    return (
+        <>
+            <defs>
+                <pattern id={id} width={size} height={kind === "waves" ? size * 0.5 : size} patternUnits="userSpaceOnUse">
+                    {kind === "waves" ? <g transform={`translate(0 ${-size * 0.25})`}>{body}</g> : body}
+                </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill={`url(#${id})`}/>
+        </>
+    );
+}
+
 function getViewport() {
     if (typeof window === "undefined") return {width: 1440, height: 900};
     return {width: window.innerWidth, height: window.innerHeight};
@@ -398,6 +431,12 @@ function getViewport() {
 
 export default function PatternBackground({active = true, className = ""}) {
     const [viewport, setViewport] = useState(getViewport);
+    const [pattern, setPattern] = useState(getPatternId);
+    useEffect(() => {
+        const onPattern = (e) => setPattern(e.detail || getPatternId());
+        window.addEventListener(PATTERN_EVENT, onPattern);
+        return () => window.removeEventListener(PATTERN_EVENT, onPattern);
+    }, []);
     const items = useMemo(
         () => buildLayout(viewport.width, viewport.height),
         [viewport.width, viewport.height]
@@ -433,7 +472,10 @@ export default function PatternBackground({active = true, className = ""}) {
                 preserveAspectRatio="xMidYMid slice"
                 focusable="false"
             >
-                {items.map(({id, icon, x, y, size, sx, sy, rotate, opacity}) => (
+                {pattern !== "doodles" && pattern !== "plain" && (
+                    <g opacity="0.16"><GeometricPattern kind={pattern} id="fg-bg-geo"/></g>
+                )}
+                {pattern === "doodles" && items.map(({id, icon, x, y, size, sx, sy, rotate, opacity}) => (
                     <g
                         key={id}
                         transform={`translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${rotate.toFixed(2)}) scale(${(size / 24 * sx).toFixed(4)} ${(size / 24 * sy).toFixed(4)}) translate(-12 -12)`}
