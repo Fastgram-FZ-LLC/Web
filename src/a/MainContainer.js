@@ -2390,12 +2390,38 @@ export default function MainContainer({setPage}) {
 
     // ===== Фото и ссылки в карточке профиля =====
     // Только пока карточка собеседника открыта: берём уже загруженные сообщения.
+    // Весь список приходит от сервера сразу (get_chat_media: только превью, без самих
+    // фото); к нему добавляем загруженное в чате — там уже есть свежие сообщения.
+    const [mediaByChat, setMediaByChat] = useState(() => new Map());
+    const [mediaLoading, setMediaLoading] = useState(false);
+    const mediaOpen = profileCardOpen && profileCardWho === "peer" && currentChatId != null && !currChatProfile?.is_saved_messages;
+    useEffect(() => {
+        if (!mediaOpen) return undefined;
+        const chatId = Number(currentChatId);
+        if (!Number.isFinite(chatId) || chatId <= 0) return undefined;
+        let alive = true;
+        setMediaLoading(true);
+        const reqId = `media-${chatId}-${Date.now()}`;
+        askWS("get_chat_media", {chat_id: chatId, req_id: reqId}, (p) => p.req_id === reqId, 30000)
+            .then((res) => {
+                if (alive && res.is_ok) setMediaByChat((prev) => new Map(prev).set(chatId, res.messages ?? []));
+            })
+            .catch(() => {})
+            .finally(() => alive && setMediaLoading(false));
+        return () => {
+            alive = false;
+        };
+    }, [mediaOpen, currentChatId]);
+
     const sharedMedia = useMemo(() => {
-        if (!profileCardOpen || profileCardWho !== "peer" || currentChatId == null || currChatProfile?.is_saved_messages) return null;
+        if (!mediaOpen) return null;
+        const loaded = new Set(currChatMessages.map((m) => Number(m?.id)));
+        const extra = (mediaByChat.get(Number(currentChatId)) ?? []).filter((m) => !loaded.has(Number(m?.id)));
+        const all = [...extra, ...currChatMessages].sort(compareMessages);
         const photos = [];
         const links = [];
-        for (let i = currChatMessages.length - 1; i >= 0; i -= 1) {
-            const m = currChatMessages[i];
+        for (let i = all.length - 1; i >= 0; i -= 1) {
+            const m = all[i];
             if (!m || m.info?.is_deleted || m.pending || m.failed) continue;
             const chatId = m.chat?.id ?? currentChatId;
             messagePhotos(m).forEach((photo, index) => photos.push({photo, chatId, messageId: m.id, index}));
@@ -2415,21 +2441,7 @@ export default function MainContainer({setPage}) {
             }
         }
         return {photos, links};
-    }, [profileCardOpen, profileCardWho, currentChatId, currChatProfile?.is_saved_messages, currChatMessages]);
-
-    // Догрузить более старую переписку (несколько страниц), чтобы в плитках было больше.
-    const loadMoreSharedMedia = async () => {
-        const chatId = currentChatId;
-        for (let page = 0; page < 5; page += 1) {
-            if (olderDoneRef.current.has(chatId)) return;
-            try {
-                const {hasOlder, connected} = await fetchOlderPage(chatId);
-                if (!connected && !hasOlder) return;
-            } catch {
-                return;
-            }
-        }
-    };
+    }, [mediaOpen, mediaByChat, currentChatId, currChatMessages]);
 
     // ===== Закреплённые сообщения =====
     // Список берём у сервера при открытии чата и после переподключения; дальше его
@@ -3800,8 +3812,8 @@ export default function MainContainer({setPage}) {
                                 onSetBlocked={setPeerBlocked}
                                 onSaveContact={savePeerContact}
                                 media={sharedMedia}
-                                hasMoreMedia={Boolean(sharedMedia) && !olderDoneRef.current.has(currentChatId)}
-                                onLoadMoreMedia={loadMoreSharedMedia}
+                                mediaLoading={mediaLoading}
+                                onShowMessage={(messageId) => goToMessage(Number(messageId))}
                             />
                             )}
                             <ChatCalendar

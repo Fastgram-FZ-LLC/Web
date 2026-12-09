@@ -548,6 +548,8 @@
 }
 
 .gallery-tile {
+    display: block;
+    width: 100%;
     position: relative;
     aspect-ratio: 1;
     padding: 0;
@@ -640,3 +642,8 @@
 }
 .shared-media-more:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); }
 .shared-media-more:disabled { opacity: 0.6; cursor: default; }
+
+.shared-media-menu.MuiPaper-root { width: 220px; }
+
+/* меню над окном карточки (оно выше обычных меню) */
+.message-menu-popper.shared-media-popper { z-index: 10100 !important; }

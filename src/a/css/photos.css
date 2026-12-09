@@ -448,3 +448,9 @@
         border-radius: 0;
     }
 }
+
+.photo-viewer-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}

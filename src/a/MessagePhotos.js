@@ -3,6 +3,8 @@ import {createPortal} from "react-dom";
 import CloseIcon from "@mui/icons-material/CloseRounded";
 import PrevIcon from "@mui/icons-material/ChevronLeftRounded";
 import NextIcon from "@mui/icons-material/ChevronRightRounded";
+import DownloadIcon from "@mui/icons-material/DownloadRounded";
+import ShowInChatIcon from "@mui/icons-material/ChatBubbleOutlineRounded";
 import {cachedPhotoSrc, loadPhoto} from "../utils/Photos";
 import {getUploadProgress, subscribeUploadProgress, markRevealed, isInstantUpload} from "../utils/UploadProgress";
 
@@ -222,7 +224,7 @@ export default function MessagePhotos({photos, chatId, messageId, uploadId}) {
 }
 
 // Просмотр на весь экран: стрелки и ←/→ — соседние фото, Esc или клик мимо — закрыть.
-export function PhotoViewer({photos, chatId, messageId, refs, index, onIndex, onClose}) {
+export function PhotoViewer({photos, chatId, messageId, refs, index, onIndex, onClose, onShowMessage}) {
     const count = photos.length;
     const go = useCallback((step) => onIndex((i) => (i + step + count) % count), [onIndex, count]);
     useEffect(() => {
@@ -238,9 +240,21 @@ export function PhotoViewer({photos, chatId, messageId, refs, index, onIndex, on
         <div className="photo-viewer" role="dialog" aria-modal="true" aria-label="Photo" onClick={onClose}>
             <div className="photo-viewer-bar" onClick={(e) => e.stopPropagation()}>
                 <span className="photo-viewer-count">{count > 1 ? `${index + 1} / ${count}` : ""}</span>
-                <button type="button" className="photo-viewer-btn" onClick={onClose} aria-label="Close">
-                    <CloseIcon/>
-                </button>
+                <span className="photo-viewer-actions">
+                    <button type="button" className="photo-viewer-btn" aria-label="Download" title="Download"
+                            onClick={() => downloadPhoto(photos[index], refs ? refs[index] : {chatId, messageId, index})}>
+                        <DownloadIcon/>
+                    </button>
+                    {onShowMessage && refs && (
+                        <button type="button" className="photo-viewer-btn" aria-label="Show in chat" title="Show in chat"
+                                onClick={() => onShowMessage(refs[index])}>
+                            <ShowInChatIcon/>
+                        </button>
+                    )}
+                    <button type="button" className="photo-viewer-btn" onClick={onClose} aria-label="Close">
+                        <CloseIcon/>
+                    </button>
+                </span>
             </div>
             {/* refs — когда фото из разных сообщений (галерея в карточке профиля) */}
             <ViewerStage key={index} photo={photos[index]}
@@ -316,4 +330,22 @@ export function GalleryTile({photo, chatId, messageId, index, onOpen}) {
             {!src && failed && <span className="msg-photo-failed">Tap to retry</span>}
         </button>
     );
+}
+
+// Сохранить фото на устройство (полная версия).
+export async function downloadPhoto(photo, {chatId, messageId, index}) {
+    try {
+        const src = dataSrc(photo, "full")
+            || await loadPhoto(Number(chatId), Number(messageId), index, "full", photo?.hash);
+        const type = /^data:image\/(\w+)/.exec(src)?.[1];
+        const link = document.createElement("a");
+        link.href = src;
+        link.download = `fastgram-${messageId}-${index + 1}.${type === "jpeg" || !type ? "jpg" : type}`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        return true;
+    } catch {
+        return false;
+    }
 }

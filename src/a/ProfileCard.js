@@ -13,9 +13,13 @@ import EditIcon from "@mui/icons-material/EditOutlined";
 import BlockIcon from "@mui/icons-material/BlockOutlined";
 import RemoveContactIcon from "@mui/icons-material/PersonRemoveOutlined";
 import LinkIcon from "@mui/icons-material/LinkRounded";
+import DownloadIcon from "@mui/icons-material/DownloadRounded";
+import OpenIcon from "@mui/icons-material/OpenInNewRounded";
+import ShowInChatIcon from "@mui/icons-material/ChatBubbleOutlineRounded";
 import VerifiedBadge from "./components/VerifiedBadge";
 import {EmojiText} from "./emoji/Emoji";
-import {GalleryTile, PhotoViewer} from "./MessagePhotos";
+import Popover from "@mui/material/Popover";
+import {GalleryTile, PhotoViewer, downloadPhoto} from "./MessagePhotos";
 import {avatarSrc} from "../utils/Avatars";
 import "./css/profile-card.css";
 
@@ -91,22 +95,35 @@ function initialContactName(profile) {
 
 // Вкладки «Photos» и «Links»: плитка фото и ссылок из переписки с собеседником.
 // Берём то, что уже загружено; более старое догружается кнопкой.
-function SharedMedia({media, hasMore, onLoadMore}) {
+function SharedMedia({media, loading, onShowMessage}) {
     const photos = media?.photos ?? [];
     const links = media?.links ?? [];
     const [tab, setTab] = useState("photos");
     const [viewer, setViewer] = useState(null);
-    const [loading, setLoading] = useState(false);
+    const [ctx, setCtx] = useState(null); // меню по правому клику: {x, y, kind, item}
+    const [copied, copy] = useCopied();
+    const hoverRef = useRef({entered: false, timer: 0});
     const showPhotos = tab === "photos";
     const empty = showPhotos ? !photos.length : !links.length;
-    const loadMore = async () => {
-        setLoading(true);
-        try {
-            await onLoadMore?.();
-        } finally {
-            setLoading(false);
-        }
+    useEffect(() => () => clearTimeout(hoverRef.current.timer), []);
+    const openMenu = (e, kind, item) => {
+        e.preventDefault();
+        e.stopPropagation();
+        hoverRef.current.entered = false;
+        setCtx({x: e.clientX + 2, y: e.clientY - 6, kind, item});
     };
+    const closeMenu = () => setCtx(null);
+    const showInChat = (item) => {
+        closeMenu();
+        setViewer(null);
+        onShowMessage?.(item.chatId ?? item.photoChatId, item.messageId);
+    };
+    const menuItem = (icon, label, onClick) => (
+        <button type="button" role="menuitem" className="message-menu-item" onClick={onClick}>
+            <span className="message-menu-icon">{icon}</span>
+            <span className="message-menu-label">{label}</span>
+        </button>
+    );
     return (
         <div className="shared-media">
             <div className="shared-media-tabs" role="tablist">
@@ -120,15 +137,18 @@ function SharedMedia({media, hasMore, onLoadMore}) {
             {showPhotos && photos.length > 0 && (
                 <div className="shared-media-grid">
                     {photos.map((p, i) => (
-                        <GalleryTile key={`${p.messageId}:${p.index}`} photo={p.photo} chatId={p.chatId}
-                                     messageId={p.messageId} index={p.index} onOpen={() => setViewer(i)}/>
+                        <div key={`${p.messageId}:${p.index}`} onContextMenu={(e) => openMenu(e, "photo", p)}>
+                            <GalleryTile photo={p.photo} chatId={p.chatId}
+                                         messageId={p.messageId} index={p.index} onOpen={() => setViewer(i)}/>
+                        </div>
                     ))}
                 </div>
             )}
             {!showPhotos && links.length > 0 && (
                 <div className="shared-media-links">
                     {links.map((l, i) => (
-                        <a key={`${l.messageId}:${i}`} className="shared-link" href={l.href} target="_blank" rel="noopener noreferrer">
+                        <a key={`${l.messageId}:${i}`} className="shared-link" href={l.href} target="_blank" rel="noopener noreferrer"
+                           onContextMenu={(e) => openMenu(e, "link", l)}>
                             <span className="shared-link-icon"><LinkIcon/></span>
                             <span className="shared-link-text">
                                 <span className="shared-link-host">{l.host}</span>
@@ -138,18 +158,51 @@ function SharedMedia({media, hasMore, onLoadMore}) {
                     ))}
                 </div>
             )}
+            {loading && <p className="shared-media-empty is-loading">Loading…</p>}
             {empty && !loading && (
                 <p className="shared-media-empty">{showPhotos ? "No photos yet" : "No links yet"}</p>
             )}
-            {hasMore && (
-                <button type="button" className="shared-media-more" disabled={loading} onClick={loadMore}>
-                    {loading ? "Loading…" : "Load earlier messages"}
-                </button>
-            )}
             {viewer != null && (
                 <PhotoViewer photos={photos.map((p) => p.photo)} refs={photos} index={viewer}
-                             onIndex={setViewer} onClose={() => setViewer(null)}/>
+                             onIndex={setViewer} onClose={() => setViewer(null)}
+                             onShowMessage={(p) => showInChat(p)}/>
             )}
+            <Popover
+                open={Boolean(ctx)}
+                onClose={closeMenu}
+                anchorReference="anchorPosition"
+                anchorPosition={ctx ? {top: ctx.y, left: ctx.x} : undefined}
+                className="message-menu-popper shared-media-popper"
+                transitionDuration={140}
+                onContextMenu={(e) => { e.preventDefault(); closeMenu(); }}
+                PaperProps={{
+                    className: "message-menu-paper shared-media-menu",
+                    // курсор побывал на меню и ушёл — закрываем
+                    onMouseEnter: () => { hoverRef.current.entered = true; clearTimeout(hoverRef.current.timer); },
+                    onMouseLeave: () => {
+                        if (!hoverRef.current.entered) return;
+                        clearTimeout(hoverRef.current.timer);
+                        hoverRef.current.timer = setTimeout(closeMenu, 180);
+                    },
+                }}
+            >
+                {ctx && (
+                    <div className="message-menu" role="menu">
+                        {ctx.kind === "photo" ? (
+                            <>
+                                {menuItem(<OpenIcon/>, "Open", () => { setViewer(photos.indexOf(ctx.item)); closeMenu(); })}
+                                {menuItem(<DownloadIcon/>, "Download", () => { downloadPhoto(ctx.item.photo, ctx.item); closeMenu(); })}
+                            </>
+                        ) : (
+                            <>
+                                {menuItem(<OpenIcon/>, "Open link", () => { window.open(ctx.item.href, "_blank", "noopener,noreferrer"); closeMenu(); })}
+                                {menuItem(copied ? <CheckIcon/> : <CopyIcon/>, copied ? "Copied" : "Copy link", () => { copy(ctx.item.href); setTimeout(closeMenu, 450); })}
+                            </>
+                        )}
+                        {menuItem(<ShowInChatIcon/>, "Show in chat", () => showInChat(ctx.item))}
+                    </div>
+                )}
+            </Popover>
         </div>
     );
 }
@@ -162,7 +215,7 @@ export default function ProfileCard({
     open, onClose, profile, statusText, statusClass, onMessage,
     canManage, onCall, onSetBlocked, onSaveContact,
     isSelf = false, // своя карточка: без звонка и «написать»
-    media = null, hasMoreMedia = false, onLoadMoreMedia, // фото и ссылки из переписки
+    media = null, mediaLoading = false, onShowMessage, // фото и ссылки из переписки
 }) {
     // окно остаётся на экране, пока доигрывает анимация закрытия
     const [mounted, setMounted] = useState(open);
@@ -332,7 +385,8 @@ export default function ProfileCard({
                                 {media && (
                                     <>
                                         <div className="profile-card-sep"/>
-                                        <SharedMedia media={media} hasMore={hasMoreMedia} onLoadMore={onLoadMoreMedia}/>
+                                        <SharedMedia media={media} loading={mediaLoading}
+                                                 onShowMessage={(chatId, messageId) => closeThen(() => onShowMessage?.(messageId))}/>
                                     </>
                                 )}
 
