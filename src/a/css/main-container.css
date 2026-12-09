@@ -2700,3 +2700,115 @@ padding-top: -50%;
 .chat-head-btn.is-muted.MuiIconButton-root {
     color: rgba(255, 255, 255, 0.55);
 }
+
+/* ===== Закреплённые сообщения ===== */
+/* плашка над лентой — стеклянная, в ширину колонки поля ввода */
+.chat-pinned {
+    position: absolute;
+    top: 10px;
+    left: 0;
+    right: 0;
+    z-index: 4;
+    display: flex;
+    align-items: stretch;
+    width: min(var(--fg-chat-col), calc(100% - 64px));
+    margin: 0 auto;
+    overflow: hidden;
+    border: var(--fg-glass-border);
+    border-radius: 18px;
+    background: var(--fg-glass-bg);
+    -webkit-backdrop-filter: var(--fg-glass-blur);
+    backdrop-filter: var(--fg-glass-blur);
+    box-shadow: var(--fg-glass-shadow);
+    animation: fadeIn 0.25s ease-out;
+}
+
+.chat-pinned-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 8px 7px 14px;
+    border: 0;
+    background: transparent;
+    color: #fff;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.18s ease;
+}
+
+.chat-pinned-main:hover {
+    background: rgba(143, 233, 207, 0.1);
+}
+
+.chat-pinned-icon.MuiSvgIcon-root {
+    flex: none;
+    font-size: 1.25rem;
+    color: #5fe6cc;
+    rotate: 35deg;
+}
+
+.chat-pinned-body {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.chat-pinned-title {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #8fe9cf;
+}
+
+.chat-pinned-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.92rem;
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.chat-pinned-close {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.7);
+    cursor: pointer;
+    transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.chat-pinned-close:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+}
+
+.chat-pinned-close .MuiSvgIcon-root {
+    font-size: 1.2rem;
+}
+
+/* лента начинается под плашкой */
+#ChatViewport.has-pinned #ChatContent {
+    padding-top: calc(1rem + 64px);
+}
+
+/* значок возле времени у закреплённого сообщения */
+.message-pin.MuiSvgIcon-root {
+    margin-right: 3px;
+    font-size: 0.85em;
+    rotate: 35deg;
+    vertical-align: -1px;
+    opacity: 0.85;
+}
+
+@media (max-width: 768px) {
+    .chat-pinned {
+        width: calc(100% - 24px);
+    }
+}

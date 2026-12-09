@@ -57,6 +57,8 @@ import MenuInfoIcon from "@mui/icons-material/InfoOutlined";
 import MenuDeleteMineIcon from "@mui/icons-material/DeleteOutlineOutlined";
 import MenuDeleteIcon from "@mui/icons-material/DeleteForeverOutlined";
 import MenuCloseIcon from "@mui/icons-material/CloseOutlined";
+import MenuPinIcon from "@mui/icons-material/PushPinOutlined";
+import PinIcon from "@mui/icons-material/PushPinRounded";
 import MenuSearchIcon from "@mui/icons-material/SearchOutlined";
 import MenuBlockIcon from "@mui/icons-material/BlockOutlined";
 import MenuPersonIcon from "@mui/icons-material/PersonOutlineOutlined";
@@ -614,6 +616,11 @@ export default function MainContainer({setPage}) {
     const [topHint, setTopHint] = useState({text: "", visible: false});
     // Контекстное меню сообщения (правый клик): где открыть и о каком сообщении.
     const [messageMenu, setMessageMenu] = useState(null);
+    // закреплённые сообщения: чат → сообщения (закреплённые позже — первыми)
+    const [pinnedByChat, setPinnedByChat] = useState(() => new Map());
+    const [pinnedIdx, setPinnedIdx] = useState(0); // какое из закреплённых показано в плашке
+    const pinnedJumpBusy = useRef(false);
+    const menuHoverRef = useRef({}); // меню → {entered, timer}: см. hoverMenu
     const [chatMenuAnchor, setChatMenuAnchor] = useState(null); // кнопка «три точки» в шапке чата
     const [chatListMenu, setChatListMenu] = useState(null); // меню чата в списке
     const chatListPopoverRef = useRef(null);
@@ -1724,7 +1731,25 @@ export default function MainContainer({setPage}) {
                 });
                 return;
             }
+            // сообщение закрепили или открепили (кто-то из двоих, на любом устройстве)
+            if (type === "message_pinned") {
+                const chatId = Number(data['chat_id']);
+                const pinnedId = Number(data['message_id']);
+                setPinnedByChat((prev) => {
+                    const rest = (prev.get(chatId) ?? []).filter((m) => Number(m?.id) !== pinnedId);
+                    return new Map(prev).set(chatId, data['is_pinned'] && data['message'] ? [data['message'], ...rest] : rest);
+                });
+                if (data['is_pinned']) setPinnedIdx(0);
+                return;
+            }
             if (type === "message_deleted" && msg) {
+                // удалённое сообщение больше не закреплено
+                setPinnedByChat((prev) => {
+                    const chatKey = Number(msg.chat?.id ?? data['chat_id']);
+                    const list = prev.get(chatKey);
+                    if (!list?.some((m) => Number(m?.id) === Number(msg.id))) return prev;
+                    return new Map(prev).set(chatKey, list.filter((m) => Number(m?.id) !== Number(msg.id)));
+                });
                 const gone = {chat: {id: msg.chat?.id ?? data['chat_id']}, id: msg.id};
                 const goneKey = idKey(gone);
                 deletedAt.set(goneKey, ++liveSeq);
@@ -2361,6 +2386,87 @@ export default function MainContainer({setPage}) {
         setJumpTarget({chatId, day: dayKey});
     };
 
+    // ===== Закреплённые сообщения =====
+    // Список берём у сервера при открытии чата и после переподключения; дальше его
+    // ведут события message_pinned и message_deleted.
+    useEffect(() => {
+        const chatId = Number(currentChatId);
+        setPinnedIdx(0);
+        if (!Number.isFinite(chatId) || chatId <= 0) return undefined;
+        let alive = true;
+        const load = async () => {
+            if (!isSessionReady()) return;
+            const reqId = `pinned-${chatId}-${Date.now()}`;
+            try {
+                const res = await askWS("get_pinned_messages", {chat_id: chatId, req_id: reqId}, (p) => p.req_id === reqId, 10000);
+                if (!alive || !res.is_ok) return;
+                setPinnedByChat((prev) => new Map(prev).set(chatId, res.messages ?? []));
+            } catch {
+                // нет ответа — останется то, что уже знаем
+            }
+        };
+        load();
+        window.addEventListener("fg:session-ready", load);
+        return () => {
+            alive = false;
+            window.removeEventListener("fg:session-ready", load);
+        };
+    }, [currentChatId]);
+
+    // Перейти к сообщению; нет его в загруженной истории — догружаем до него.
+    const goToMessage = async (messageId) => {
+        if (pinnedJumpBusy.current) return;
+        pinnedJumpBusy.current = true;
+        const chatId = currentChatId;
+        try {
+            if (!currChatMessagesRef.current.some((m) => Number(m?.id) === messageId)) {
+                try {
+                    await loadOlderUntil(chatId, messageId);
+                } catch {
+                    // нет ответа — покажем, что успели загрузить
+                }
+            }
+            if (currentChatIdRef.current === chatId) setJumpTarget({chatId, messageId});
+        } finally {
+            pinnedJumpBusy.current = false;
+        }
+    };
+
+    // Нажали на плашку: к показанному сообщению, а в плашке — следующее закреплённое.
+    const openPinned = () => {
+        if (!pinnedShown) return;
+        goToMessage(Number(pinnedShown.id));
+        setPinnedIdx((i) => (pinnedList.length > 1 ? (Math.min(i, pinnedList.length - 1) + 1) % pinnedList.length : 0));
+    };
+
+    const setMessagePinned = async (item, pinned) => {
+        const chatId = Number(item?.chat?.id ?? currentChatId);
+        const messageId = Number(item?.id);
+        if (!chatId || !messageId) return;
+        try {
+            const res = await askWS("pin-message", {chat_id: chatId, message_id: messageId, pinned},
+                (p) => Number(p?.chat_id) === chatId && Number(p?.message_id) === messageId, 8000);
+            if (!res?.is_ok) throw new Error(res?.error);
+            // само событие придёт следом; не ждём его, чтобы плашка появилась сразу
+            setPinnedByChat((prev) => {
+                const rest = (prev.get(chatId) ?? []).filter((m) => Number(m?.id) !== messageId);
+                return new Map(prev).set(chatId, pinned ? [item, ...rest] : rest);
+            });
+            if (pinned) setPinnedIdx(0);
+            showTopHint(pinned ? "Message pinned" : "Message unpinned");
+        } catch (e) {
+            showTopHint(e?.message || (pinned ? "Could not pin the message" : "Could not unpin the message"), 3500);
+        }
+    };
+
+    const pinnedPreview = (m) => {
+        const text = String(m?.contents?.text ?? "").replace(/\s+/g, " ").trim();
+        if (text) return text;
+        const photos = messagePhotos(m).length;
+        if (photos) return photos > 1 ? "Photos" : "Photo";
+        return callRecord(m) ? "Call" : "Message";
+    };
+
     // ===== Поиск по сообщениям чата =====
     // Ищет сервер (по всей переписке, не только загруженной), от новых к старым.
     useEffect(() => {
@@ -2563,6 +2669,9 @@ export default function MainContainer({setPage}) {
     ));
     const isSavedChat = Boolean(currChatProfile?.is_saved_messages);
     const peerIsTyping = currentChatId != null && Boolean(typingChats.get(currentChatId));
+    const pinnedList = (currentChatId != null && pinnedByChat.get(Number(currentChatId))) || [];
+    const pinnedIds = new Set(pinnedList.map((m) => Number(m?.id)));
+    const pinnedShown = pinnedList[Math.min(pinnedIdx, pinnedList.length - 1)] ?? null;
 
     // Прочитал: чат открыт и виден — сообщаем серверу номер последнего сообщения
     // собеседника. Сервер запомнит и пришлёт собеседнику «прочитано» (две галочки).
@@ -3240,6 +3349,12 @@ export default function MainContainer({setPage}) {
         removeFromUnread(chatId);
         parkedRef.current.delete(chatId);
         dropHistoryChat(chatId);
+        setPinnedByChat((prev) => {
+            if (!prev.has(chatId)) return prev;
+            const next = new Map(prev);
+            next.delete(chatId);
+            return next;
+        });
         setUserChats((prev) => prev.filter((c) => c.chat_id !== chatId));
         setUserMessages((prev) => prev.filter((m) => m?.chat?.id !== chatId));
         setPendingMessages((prev) => prev.filter((m) => m?.chat?.id !== chatId));
@@ -3371,7 +3486,9 @@ export default function MainContainer({setPage}) {
         const canCopy = hasText;
         const canForward = hasText;
         const canShowInfo = saved;
-        if (!canCopy && !canForward && !canShowInfo && !canDeleteForMe) return;
+        // закрепить можно только отправленное и только там, где можно писать
+        const canPin = saved && !callRecord(item) && !currChatProfile?.is_blocked && !currChatProfile?.is_blocked_by_peer;
+        if (!canCopy && !canForward && !canShowInfo && !canDeleteForMe && !canPin) return;
         event.preventDefault();
         event.stopPropagation();
         setMessageMenu({
@@ -3383,7 +3500,49 @@ export default function MainContainer({setPage}) {
             canShowInfo,
             canDeleteForMe,
             canDeleteForEveryone,
+            canPin,
+            isPinned: pinnedIds.has(Number(item?.id)),
         });
+    };
+
+    const pinMenuMessage = () => {
+        const item = messageMenu?.message;
+        const pin = !messageMenu?.isPinned;
+        closeMessageMenu();
+        if (item && messageMenu?.canPin) setMessagePinned(item, pin);
+    };
+
+    // Меню, у которого курсор побывал и ушёл, закрывается само. Если курсор на него
+    // так и не попал (открыли с клавиатуры, пальцем), оно остаётся, пока не закроют.
+    const hoverMenu = (name, close, paperClass) => {
+        const state = () => (menuHoverRef.current[name] ??= {entered: false, timer: 0});
+        const canHover = () => Boolean(window.matchMedia?.("(hover: hover)").matches);
+        return {
+            PaperProps: {
+                className: paperClass,
+                onMouseEnter: () => {
+                    const h = state();
+                    h.entered = canHover();
+                    clearTimeout(h.timer);
+                },
+                onMouseLeave: () => {
+                    const h = state();
+                    if (!h.entered) return;
+                    clearTimeout(h.timer);
+                    h.timer = setTimeout(() => {
+                        h.entered = false;
+                        close();
+                    }, 180);
+                },
+            },
+            TransitionProps: {
+                onEnter: () => {
+                    const h = state();
+                    h.entered = false;
+                    clearTimeout(h.timer);
+                },
+            },
+        };
     };
 
     // Стрелки вверх/вниз внутри меню — как в обычном контекстном меню.
@@ -3869,7 +4028,7 @@ export default function MainContainer({setPage}) {
                 <div
                     id="ChatViewport"
                     ref={chatViewportRef}
-                    className={dropActive ? "is-drop-target" : undefined}
+                    className={`${dropActive ? "is-drop-target" : ""}${chatInUrl && pinnedShown ? " has-pinned" : ""}`.trim() || undefined}
                     onDragOver={(event) => {
                         if (messagingRestricted || !selectedChat || !Array.from(event.dataTransfer?.types || []).includes("Files")) return;
                         event.preventDefault();
@@ -3886,6 +4045,28 @@ export default function MainContainer({setPage}) {
                         addPhotoFiles(event.dataTransfer?.files);
                     }}
                 >
+                {chatInUrl && pinnedShown && (
+                    <div className="chat-pinned" role="region" aria-label="Pinned message">
+                        <button type="button" className="chat-pinned-main" onClick={openPinned}
+                                title={pinnedList.length > 1 ? "Next pinned message" : "Go to the message"}>
+                            <PinIcon className="chat-pinned-icon"/>
+                            <span className="chat-pinned-body">
+                                <span className="chat-pinned-title">
+                                    {pinnedList.length > 1
+                                        ? `Pinned message ${Math.min(pinnedIdx, pinnedList.length - 1) + 1} of ${pinnedList.length}`
+                                        : "Pinned message"}
+                                </span>
+                                <span className="chat-pinned-text"><EmojiText text={pinnedPreview(pinnedShown)}/></span>
+                            </span>
+                        </button>
+                        {!currChatProfile?.is_blocked && !currChatProfile?.is_blocked_by_peer && (
+                            <button type="button" className="chat-pinned-close" aria-label="Unpin" title="Unpin"
+                                    onClick={() => setMessagePinned(pinnedShown, false)}>
+                                <MenuCloseIcon/>
+                            </button>
+                        )}
+                    </div>
+                )}
                 <div id="ChatContent">
                     {/* догружаем более ранние сообщения (прокрутка вверх) */}
                     {chatInUrl && loadingOlder && (
@@ -3937,11 +4118,13 @@ export default function MainContainer({setPage}) {
                                         const jumbo = photos.length ? 0 : emojiOnlyCount(item['contents']?.['text']);
                                         const jumboClass = jumbo ? ` is-jumbo jumbo-${jumbo}` : "";
                                         const call = callRecord(item);
+                                        const pinned = pinnedIds.has(Number(item.id));
                                         // Невидимая копия времени: держит для него место в конце
                                         // текста (в карточке звонка — в её нижней строке). Само
                                         // время закреплено в правом нижнем углу пузыря.
                                         const timeSpacer = (
                                             <small className="message-time-spacer" aria-hidden="true">
+                                                {pinned && <PinIcon className="message-pin"/>}
                                                 {new Date((item?.info?.sent_at ?? 0) * 1000)
                                                     .toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}
                                                 {messageAuthor === "MessageFromMe" && !item.pending && !item.failed && (
@@ -3987,6 +4170,7 @@ export default function MainContainer({setPage}) {
                                                     )}
                                                     {!call && timeSpacer}
                                                     <small id={`Time${messageAuthor}`}>
+                                                        {pinned && <PinIcon className="message-pin" titleAccess="Pinned"/>}
                                                         {new Date((item?.info?.sent_at ?? 0) * 1000)
                                                             .toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}
                                                         {/* одна галочка — доставлено на сервер, две — прочитано */}
@@ -4257,7 +4441,7 @@ export default function MainContainer({setPage}) {
                 anchorOrigin={{vertical: "bottom", horizontal: "right"}}
                 transformOrigin={{vertical: "top", horizontal: "right"}}
                 className="message-menu-popper"
-                PaperProps={{className: "message-menu-paper"}}
+                {...hoverMenu("mute", () => setMuteMenuAnchor(null), "message-menu-paper")}
                 transitionDuration={140}
             >
                 <div className="message-menu" role="menu" aria-label="Notifications" onKeyDown={handleMessageMenuKeyDown}>
@@ -4296,7 +4480,7 @@ export default function MainContainer({setPage}) {
                 anchorOrigin={{vertical: "bottom", horizontal: "right"}}
                 transformOrigin={{vertical: "top", horizontal: "right"}}
                 className="message-menu-popper"
-                PaperProps={{className: "message-menu-paper"}}
+                {...hoverMenu("chat", () => setChatMenuAnchor(null), "message-menu-paper")}
                 transitionDuration={140}
             >
                 <div className="message-menu" role="menu" aria-label="Chat actions" onKeyDown={handleMessageMenuKeyDown}>
@@ -4366,7 +4550,7 @@ export default function MainContainer({setPage}) {
                 anchorReference="anchorPosition"
                 anchorPosition={chatListMenu ? {top: chatListMenu.y, left: chatListMenu.x} : undefined}
                 className="message-menu-popper"
-                PaperProps={{className: "message-menu-paper chat-list-menu-paper"}}
+                {...hoverMenu("chatList", closeChatListMenu, "message-menu-paper chat-list-menu-paper")}
                 transitionDuration={140}
             >
                 {renderChatListMenu()}
@@ -4379,7 +4563,7 @@ export default function MainContainer({setPage}) {
                 anchorReference="anchorPosition"
                 anchorPosition={messageMenu ? {top: messageMenu.mouseY, left: messageMenu.mouseX} : undefined}
                 className="message-menu-popper"
-                PaperProps={{className: "message-menu-paper"}}
+                {...hoverMenu("message", closeMessageMenu, "message-menu-paper")}
                 transitionDuration={140}
             >
                 {messageMenu && (
@@ -4389,6 +4573,12 @@ export default function MainContainer({setPage}) {
                         aria-label="Message actions"
                         onKeyDown={handleMessageMenuKeyDown}
                     >
+                        {messageMenu.canPin && (
+                            <button type="button" role="menuitem" className="message-menu-item" onClick={pinMenuMessage}>
+                                <span className="message-menu-icon"><MenuPinIcon/></span>
+                                <span className="message-menu-label">{messageMenu.isPinned ? "Unpin" : "Pin"}</span>
+                            </button>
+                        )}
                         {messageMenu.canCopy && (
                             <button type="button" role="menuitem" className="message-menu-item" onClick={copyMenuMessage}>
                                 <span className="message-menu-icon"><MenuCopyIcon/></span>
@@ -4407,7 +4597,7 @@ export default function MainContainer({setPage}) {
                                 <span className="message-menu-label">Message info</span>
                             </button>
                         )}
-                        {(messageMenu.canCopy || messageMenu.canForward || messageMenu.canShowInfo)
+                        {(messageMenu.canPin || messageMenu.canCopy || messageMenu.canForward || messageMenu.canShowInfo)
                             && (messageMenu.canDeleteForMe || messageMenu.canDeleteForEveryone) && (
                             <div className="message-menu-sep"/>
                         )}
