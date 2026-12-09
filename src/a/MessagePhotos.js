@@ -6,6 +6,7 @@ import NextIcon from "@mui/icons-material/ChevronRightRounded";
 import DownloadIcon from "@mui/icons-material/DownloadRounded";
 import ShowInChatIcon from "@mui/icons-material/ChatBubbleOutlineRounded";
 import {cachedPhotoSrc, loadPhoto} from "../utils/Photos";
+import {photoBlobUrl} from "../utils/PhotoBlobs";
 import {getUploadProgress, subscribeUploadProgress, markRevealed, isInstantUpload} from "../utils/UploadProgress";
 
 // Фото в пузыре сообщения. Содержимое есть сразу (только что отправленное или
@@ -14,8 +15,9 @@ import {getUploadProgress, subscribeUploadProgress, markRevealed, isInstantUploa
 
 // variant "small" — лёгкая версия для сетки в чате (нет её — берём само фото)
 function dataSrc(photo, variant = "full") {
-    if (variant === "small" && photo?.small) return `data:image/jpeg;base64,${photo.small}`;
-    return photo?.data ? `data:${photo.mime || "image/jpeg"};base64,${photo.data}` : null;
+    // base64 из сообщения показываем как Blob (blob: URL), а не огромной строкой
+    if (variant === "small" && photo?.small) return photoBlobUrl(photo, "small", "image/jpeg");
+    return photo?.data ? photoBlobUrl(photo, "data", photo.mime || "image/jpeg") : null;
 }
 const thumbSrc = (photo) => (photo?.thumb ? `data:image/jpeg;base64,${photo.thumb}` : null);
 
@@ -337,7 +339,7 @@ export async function downloadPhoto(photo, {chatId, messageId, index}) {
     try {
         const src = dataSrc(photo, "full")
             || await loadPhoto(Number(chatId), Number(messageId), index, "full", photo?.hash);
-        const type = /^data:image\/(\w+)/.exec(src)?.[1];
+        const type = /^image\/(\w+)/.exec(photo?.mime || (await (await fetch(src)).blob()).type)?.[1];
         const link = document.createElement("a");
         link.href = src;
         link.download = `fastgram-${messageId}-${index + 1}.${type === "jpeg" || !type ? "jpg" : type}`;

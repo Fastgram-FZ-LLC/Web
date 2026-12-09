@@ -1,5 +1,6 @@
 import {onWS, sendWS, isSessionReady} from "./Websocket";
 import {getStoredPhoto, storePhoto, getPhotoAlias, setPhotoAlias} from "./PhotoStore";
+import {base64ToBlob, dataUrlToBlob, holdUrl, releaseUrl} from "./PhotoBlobs";
 
 // ===== Фото в сообщениях =====
 // Отправляем сжатую копию (JPEG, длинная сторона до PHOTO_MAX_SIDE) и крошечное
@@ -182,7 +183,7 @@ export async function dedupePhotos(media, forceFull = false) {
 const MAX_PARALLEL = 12;
 const LOAD_RETRY_MS = [1500, 4000, 10000];
 const CACHE_LIMIT = 200;
-const cache = new Map(); // ключ → data: URL (последние CACHE_LIMIT)
+const cache = new Map(); // ключ → blob: URL (последние CACHE_LIMIT)
 const inflight = new Map(); // ключ → Promise
 const queue = [];
 let running = 0;
@@ -205,18 +206,31 @@ export function cachedPhotoSrc(chatId, messageId, index, variant = "full", hash 
 // Фото, которое уже есть у нас (только что отправленное), — сразу в кэш.
 export function rememberPhotoSrc(chatId, messageId, index, src, variant = "full", hash = null) {
     if (!src) return;
+    // пришло как data: URL (base64) — дальше держим как Blob
+    const blob = dataUrlToBlob(src);
+    if (blob) src = URL.createObjectURL(blob);
     if (chatId != null) remember(mediaKey(chatId, messageId, index, variant), src);
     if (hash) {
         markPhotoOnServer(hash);
         remember(hashKey(hash, variant), src);
-        storePhoto(hash, variant, src);
+        if (blob) storePhoto(hash, variant, blob);
     }
 }
 
 function remember(key, src) {
-    cache.delete(key);
+    const old = cache.get(key);
+    if (old !== undefined) {
+        cache.delete(key);
+        releaseUrl(old);
+    }
     cache.set(key, src);
-    if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value);
+    holdUrl(src);
+    if (cache.size > CACHE_LIMIT) {
+        const oldest = cache.keys().next().value;
+        const gone = cache.get(oldest);
+        cache.delete(oldest);
+        releaseUrl(gone);
+    }
 }
 
 function jobDone() {
@@ -246,7 +260,11 @@ function askMedia(chatId, messageId, index, variant, timeoutMs = 30000) {
             if ((payload?.variant ?? "full") !== variant) return;
             clearTimeout(timer);
             off();
-            if (payload.is_ok && payload.data) resolve({src: `data:${payload.mime || "image/jpeg"};base64,${payload.data}`, hash: payload.hash || null});
+            if (payload.is_ok && payload.data) {
+                // base64 из ответа сразу превращаем в Blob
+                const blob = base64ToBlob(payload.data, payload.mime || "image/jpeg");
+                resolve({src: URL.createObjectURL(blob), blob, hash: payload.hash || null});
+            }
             else reject(new Error(payload?.error || "Not found"));
         });
         sendWS({
@@ -298,7 +316,7 @@ export function loadPhoto(chatId, messageId, index, variant = "full", hash = nul
                             markPhotoOnServer(h);
                             setPhotoAlias(baseKey(chatId, messageId, index), h);
                             remember(hashKey(h, variant), got.src);
-                            storePhoto(h, variant, got.src);
+                            storePhoto(h, variant, got.blob);
                         }
                         resolve(got.src);
                         return;

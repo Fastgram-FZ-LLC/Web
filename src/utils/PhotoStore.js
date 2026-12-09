@@ -1,4 +1,5 @@
 import dbmgr from "./IDB";
+import {dataUrlToBlob} from "./PhotoBlobs";
 
 // Постоянный кеш фото на устройстве, по хешу содержимого (его считает сервер).
 // Одинаковое фото — одна запись, сколько бы сообщений и чатов на него ни
@@ -55,33 +56,39 @@ async function prune() {
     }
 }
 
-// Фото из кеша устройства (data: URL) или null.
+// Фото из кеша устройства (blob: URL) или null. Лежит как Blob; старые записи
+// (data: URL строкой) при первом чтении переписываются в Blob.
 export async function getStoredPhoto(hash, variant = "full") {
     if (!hash) return null;
     const key = keyOf(hash, variant);
     try {
         const record = await dbmgr(DB, STORE, "get", {key});
-        if (!record?.src) return null;
+        let blob = record?.blob instanceof Blob ? record.blob : null;
+        if (!blob && typeof record?.src === "string") {
+            blob = dataUrlToBlob(record.src);
+            if (blob) dbmgr(DB, STORE, "set", {key, value: {blob}}).catch(() => {});
+        }
+        if (!blob) return null;
         const idx = await loadIndex();
-        idx[key] = {at: Date.now(), size: record.src.length};
+        idx[key] = {at: Date.now(), size: blob.size};
         saveIndexSoon();
-        return record.src;
+        return URL.createObjectURL(blob);
     } catch {
         return null;
     }
 }
 
-// Положить фото в кеш устройства.
-export async function storePhoto(hash, variant, src) {
-    if (!hash || !src) return;
+// Положить фото (Blob) в кеш устройства.
+export async function storePhoto(hash, variant, blob) {
+    if (!hash || !(blob instanceof Blob)) return;
     const key = keyOf(hash, variant);
     try {
         const idx = await loadIndex();
         if (idx[key]) {
             idx[key].at = Date.now(); // уже есть — только «свежее»
         } else {
-            await dbmgr(DB, STORE, "set", {key, value: {src}});
-            idx[key] = {at: Date.now(), size: src.length};
+            await dbmgr(DB, STORE, "set", {key, value: {blob}});
+            idx[key] = {at: Date.now(), size: blob.size};
             await prune();
         }
         saveIndexSoon();
