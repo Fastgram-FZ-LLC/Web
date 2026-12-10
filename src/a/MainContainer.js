@@ -2723,9 +2723,10 @@ export default function MainContainer({setPage}) {
         if (call.phase === "incoming") setCallSetupPeer(null);
     }), []);
 
-    // Писать в чат нельзя: я заблокировал собеседника, он меня или это служебный аккаунт.
+    // Писать в чат нельзя: я заблокировал собеседника или он меня.
+    // Служебным аккаунтам писать можно.
     const messagingRestricted = Boolean(currChatProfile && !currChatProfile.is_saved_messages && (
-        currChatProfile.is_blocked || currChatProfile.is_blocked_by_peer || currChatProfile.is_service_account
+        currChatProfile.is_blocked || currChatProfile.is_blocked_by_peer
     ));
     const isSavedChat = Boolean(currChatProfile?.is_saved_messages);
     const peerIsTyping = currentChatId != null && Boolean(typingChats.get(currentChatId));

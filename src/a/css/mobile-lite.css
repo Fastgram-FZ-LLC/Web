@@ -156,3 +156,11 @@
         opacity: 0;
     }
 }
+
+/* Плашка закрепа на телефоне: полностью плотная, иначе текст ленты под ней просвечивает. */
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+    .chat-pinned {
+        background: var(--fg-surface-hi) !important;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(var(--fg-ink-rgb), 0.14) !important;
+    }
+}
