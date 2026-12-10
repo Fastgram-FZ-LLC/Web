@@ -2797,6 +2797,20 @@ export default function MainContainer({setPage}) {
         return [entry, ...others];
     }, [search, searchData, myAccount, userChats]);
 
+    // ☰ → Saved Messages: чат с самим собой (если его ещё нет — пустой,
+    // сервер создаст при первом сообщении).
+    const handleOpenSaved = () => {
+        const myId = Number(myAccount?.id);
+        if (!Number.isFinite(myId)) return;
+        const saved = userChats.find((c) => c.is_saved_messages);
+        const entry = saved
+            ? {...saved, id: saved.user_id ?? myId}
+            : {id: myId, user_id: myId, chat_id: null, name: "Saved Messages", is_saved_messages: true};
+        openChat(entry.id, entry.chat_id);
+        setCurrChatProfile(entry);
+        if (entry.chat_id != null) removeFromUnread(entry.chat_id);
+    };
+
     // Карточка профиля: изменить поля чата здесь же (в списке и в открытом чате).
     const updateChatFields = (chatId, fields) => {
         setUserChats((prev) => prev.map((c) => (c.chat_id === chatId ? {...c, ...fields} : c)));
@@ -3790,6 +3804,7 @@ export default function MainContainer({setPage}) {
                                 open={quickMenuOpen}
                                 onClose={() => setQuickMenuOpen(false)}
                                 onCreateChat={handleCreateChat}
+                                onOpenSaved={handleOpenSaved}
                                 onInviteFriend={handleInviteFriend}
                                 onOpenSettings={handleOpenSettings}
                             />

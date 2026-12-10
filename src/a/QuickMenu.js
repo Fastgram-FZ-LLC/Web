@@ -4,6 +4,7 @@ import ClickAwayListener from '@mui/material/ClickAwayListener';
 import AddCommentIcon from '@mui/icons-material/AddCommentOutlined';
 import PersonAddIcon from '@mui/icons-material/PersonAddAlt1Outlined';
 import SettingsIcon from '@mui/icons-material/SettingsOutlined';
+import SavedIcon from '@mui/icons-material/BookmarkBorderRounded';
 import DropTransition from "./DropTransition";
 import "./css/quick-menu.css";
 
@@ -16,9 +17,10 @@ function getOriginFromAnchor(anchorEl) {
 }
 
 // Быстрое меню под кнопкой ☰: небольшое окошко без затемнения фона.
-export default function QuickMenu({anchorEl, open, onClose, onCreateChat, onInviteFriend, onOpenSettings}) {
+export default function QuickMenu({anchorEl, open, onClose, onCreateChat, onOpenSaved, onInviteFriend, onOpenSettings}) {
     const items = [
         {key: "create", label: "New chat", icon: <AddCommentIcon/>, action: onCreateChat},
+        {key: "saved", label: "Saved Messages", icon: <SavedIcon/>, action: onOpenSaved},
         {key: "invite", label: "Invite a friend", icon: <PersonAddIcon/>, action: onInviteFriend},
         {key: "settings", label: "Settings", icon: <SettingsIcon/>, action: onOpenSettings, separated: true},
     ];
