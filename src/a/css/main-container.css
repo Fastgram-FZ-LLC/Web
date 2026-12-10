@@ -2857,3 +2857,14 @@ padding-top: -50%;
 .message-pin-private.MuiSvgIcon-root { font-size: 0.7rem; opacity: 0.8; }
 /* место под значок: последняя строка текста становится на строку выше */
 .message-time-spacer.is-pinned { height: 2.6em; vertical-align: bottom; }
+
+/* ссылки в тексте сообщения */
+.message .message-link {
+    color: var(--fg-accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    -webkit-touch-callout: none;
+}
+.message .message-link:hover { filter: brightness(1.15); }

@@ -77,6 +77,7 @@ import {avatarSrc} from "../utils/Avatars";
 import {ensureWebPushSubscription, notificationPermission, requestWebPush} from "../utils/WebPush";
 import VerifiedBadge from "./components/VerifiedBadge";
 import {EmojiText, splitEmoji, normalizeEmojiText, emojiOnlyCount} from "./emoji/Emoji";
+import MessageText from "./MessageText";
 import Swal from 'sweetalert2';
 
 export const current_chat_super_id  = { id: null };
@@ -4335,7 +4336,7 @@ export default function MainContainer({setPage}) {
                                                     {call ? (
                                                         <CallRecordRow call={call} own={messageAuthor === "MessageFromMe"} onCall={handleCall} timeSpace={timeSpacer}/>
                                                     ) : (
-                                                        <EmojiText text={item?.contents?.text ?? ""}/>
+                                                        <MessageText text={item?.contents?.text ?? ""}/>
                                                     )}
                                                     {!call && timeSpacer}
                                                     <small id={`Time${messageAuthor}`}>
