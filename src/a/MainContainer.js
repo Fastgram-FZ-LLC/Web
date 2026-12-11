@@ -1221,7 +1221,7 @@ export default function MainContainer({setPage}) {
         const at = Math.floor(Date.now() / 1000);
         const mineId = Number(myAccount?.id) || 0;
         addScreenshotChip(chatId, {key: `${chatId}:${mineId}:${at}`, at, name: "", mine: true});
-        sendWS({type: "screenshot-taken", token: localStorage.getItem("DC1-DEVICE-TOKEN"), chat_id: chatId});
+        sendWS({type: "screenshot-taken", token: localStorage.getItem("DC1-DEVICE-TOKEN"), chat_id: Number(chatId)});
     };
     useEffect(() => {
         // PrintScreen (отпускание), Win+Shift+S, Cmd+Shift+3/4/5
@@ -4685,7 +4685,7 @@ export default function MainContainer({setPage}) {
                                                 <div className="chat-chip" key={chip.key} role="status">
                                                     <ScreenshotIcon/>
                                                     <span>
-                                                        {chip.mine ? "You took a screenshot" : <><EmojiText text={chip.name}/> took a screenshot</>}
+                                                        {chip.mine ? "You took a screenshot" : <><EmojiText text={String(chip.name || "").trim().split(/\s+/)[0]}/> took a screenshot</>}
                                                     </span>
                                                 </div>
                                             );
