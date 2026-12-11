@@ -74,7 +74,7 @@ import MenuBellOffIcon from "@mui/icons-material/NotificationsOffOutlined";
 import MenuChatIcon from "@mui/icons-material/ChatBubbleOutlineOutlined";
 import {sendWS, subscribeWS, onWS, isSessionReady, probeConnection, isUploading} from "../utils/Websocket";
 import {setUploadProgress, hasUploadProgress, isRevealed, markInstantUpload} from "../utils/UploadProgress";
-import {FILE_MAX_BYTES, FILE_MAX_COUNT, fileSizeLabel, messageFile, newUploadId, fetchUploadQuota, uploadFileParts} from "../utils/Files";
+import {FILE_MAX_BYTES, FILE_MAX_COUNT, fileSizeLabel, messageFile, messageVoice, newUploadId, fetchUploadQuota, uploadFileParts} from "../utils/Files";
 import FileAttachment from "./FileAttachment";
 import {playSendSound, playReceiveSound} from "../utils/Sounds";
 import {takeChatCache, writeChatCache} from "../utils/ChatCache";
@@ -215,7 +215,8 @@ async function sendPendingMessage(p) {
     // фото, которое сервер уже хранит (по хешу), второй раз не грузим
     const isCall = Boolean(p.contents.media?.call);
     const fileInfo = p.contents.media?.file;
-    const media = p.contents.media && !isCall && !fileInfo
+    const voiceInfo = p.contents.media?.voice;
+    const media = p.contents.media && !isCall && !fileInfo && !voiceInfo
         ? await dedupePhotos(p.contents.media, sendFullPhotos.has(p.client_message_id))
         : null;
     // всё это уже есть на сервере — ничего не грузим, показываем быструю волну
@@ -240,6 +241,14 @@ async function sendPendingMessage(p) {
             // файл: куски уже на сервере (file-upload-part), здесь только его описание
             ...(fileInfo ? {content_type: "file", contents: {type: "file", text: p.contents.text, media: {file: {
                 id: fileInfo.id, name: fileInfo.name, mime: fileInfo.mime, size: fileInfo.size, parts: fileInfo.parts,
+            }}}} : {}),
+            // голосовое: звук так же загружен кусками, здесь — длительность и описание файла
+            ...(voiceInfo ? {content_type: "voice", contents: {type: "voice", text: "", media: {voice: {
+                duration_ms: voiceInfo.duration_ms,
+                file: {
+                    id: voiceInfo.file.id, name: voiceInfo.file.name, mime: voiceInfo.file.mime,
+                    size: voiceInfo.file.size, parts: voiceInfo.file.parts,
+                },
             }}}} : {}),
             client_message_id: p.client_message_id,
             ...(p.reply_to?.id ? {reply_to: {id: p.reply_to.id}} : {}),
@@ -1192,6 +1201,10 @@ export default function MainContainer({setPage}) {
     // фото к сообщению (см. «Фото к сообщению» ниже)
     const [attachments, setAttachments] = useState([]); // {id, url, promise, ready}
     const [stagedFiles, setStagedFiles] = useState([]); // обычные файлы к отправке: {id, file}
+    // запись голосового: null или {startedAt}; сам рекордер — в ref
+    const [voiceRec, setVoiceRec] = useState(null);
+    const [voiceSeconds, setVoiceSeconds] = useState(0);
+    const recorderRef = useRef(null);
     const [uploadQuota, setUploadQuota] = useState(null); // сколько загружено за сегодня (с сервера)
     const refreshQuota = useCallback(() => {
         fetchUploadQuota().then((q) => q && setUploadQuota(q), () => {});
@@ -1431,7 +1444,7 @@ export default function MainContainer({setPage}) {
 
     // Файл уходит кусками; сообщение показываем сразу, с полосой загрузки, а
     // «send-message» — когда все куски у сервера.
-    function sendFileMessage(file, caption) {
+    function sendFileMessage(file, caption, voice = null) {
         if (!selectedChat) return;
         const fromId = parseInt(JSON.parse(localStorage.getItem("DC1-USR-ACC"))?.id || 0);
         const chatId = parseInt(selectedChat);
@@ -1448,17 +1461,18 @@ export default function MainContainer({setPage}) {
             target_id: chatId,
             user_data: {from_user: {id: fromId}},
             info: {sent_at: Math.floor(Date.now() / 1000)},
-            contents: {
-                type: "file",
-                text: caption,
-                media: {file: {
+            contents: (() => {
+                const info = {
                     id: uploadId,
                     name: file.name,
                     mime: file.type || "application/octet-stream",
                     size: file.size,
                     parts: Math.max(1, Math.ceil(file.size / (512 * 1024))),
-                }},
-            },
+                };
+                return voice
+                    ? {type: "voice", text: "", media: {voice: {duration_ms: voice.durationMs, mime_type: info.mime, file: info}}}
+                    : {type: "file", text: caption, media: {file: info}};
+            })(),
             after_id: Number(lastMessageByChat.get(currentChatId)?.id) || 0,
             ...(replyTo && Number(replyTo.id) > 0 ? {reply_to: replySnapshotOf(replyTo)} : {}),
         };
@@ -1475,10 +1489,90 @@ export default function MainContainer({setPage}) {
         }, (error) => {
             pending.uploading = false;
             setPendingMessages((prev) => prev.map((m) => (m.client_message_id === clientMessageId ? {...m, failed: true} : m)));
-            showTopHint(error?.code ? error.message : "Couldn't upload the file", 4500);
+            showTopHint(error?.code ? error.message : (voice ? "Couldn't send the voice message" : "Couldn't upload the file"), 4500);
             refreshQuota();
         });
     }
+
+    // Голосовое: MediaRecorder пишет звук, по нажатию «отправить» он уходит как файл
+    // (те же куски и лимиты), только сообщением типа «voice».
+    async function toggleVoiceRecording() {
+        if (recorderRef.current) {
+            stopVoiceRecording(true);
+            return;
+        }
+        if (!selectedChat) return;
+        if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+            showTopHint("Voice messages aren't supported in this browser", 4000);
+            return;
+        }
+        let stream;
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({audio: true});
+        } catch (e) {
+            showTopHint("Allow microphone access to record voice messages", 4500);
+            return;
+        }
+        const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"]
+            .find((m) => MediaRecorder.isTypeSupported?.(m)) || "";
+        let recorder;
+        try {
+            recorder = new MediaRecorder(stream, mime ? {mimeType: mime} : undefined);
+        } catch (e) {
+            stream.getTracks().forEach((t) => t.stop());
+            showTopHint("Couldn't start recording", 4000);
+            return;
+        }
+        const state = {recorder, stream, chunks: [], startedAt: Date.now(), send: false, timer: null};
+        recorder.ondataavailable = (e) => {
+            if (e.data && e.data.size) state.chunks.push(e.data);
+        };
+        recorder.onstop = () => {
+            clearInterval(state.timer);
+            stream.getTracks().forEach((t) => t.stop());
+            if (recorderRef.current === state) recorderRef.current = null;
+            setVoiceRec(null);
+            setVoiceSeconds(0);
+            const durationMs = Date.now() - state.startedAt;
+            if (!state.send || durationMs < 700 || !state.chunks.length) return;
+            const type = (recorder.mimeType || mime || "audio/webm").split(";")[0];
+            const ext = type.includes("mp4") ? "m4a" : type.includes("ogg") ? "ogg" : "webm";
+            const blob = new Blob(state.chunks, {type: recorder.mimeType || mime || "audio/webm"});
+            if (blob.size > FILE_MAX_BYTES) {
+                showTopHint("The voice message is too long", 4000);
+                return;
+            }
+            const file = new File([blob], `voice-${Date.now()}.${ext}`, {type: blob.type});
+            sendFileMessage(file, "", {durationMs});
+        };
+        recorderRef.current = state;
+        setVoiceRec({startedAt: state.startedAt});
+        setVoiceSeconds(0);
+        state.timer = setInterval(() => {
+            const s = Math.floor((Date.now() - state.startedAt) / 1000);
+            setVoiceSeconds(s);
+            if (s >= 30 * 60) stopVoiceRecording(true); // потолок — полчаса
+        }, 250);
+        recorder.start(1000);
+    }
+
+    function stopVoiceRecording(send) {
+        const state = recorderRef.current;
+        if (!state) return;
+        state.send = Boolean(send);
+        if (state.recorder.state !== "inactive") state.recorder.stop();
+    }
+
+    // сменили чат или закрыли страницу — запись не должна остаться включённой
+    useEffect(() => () => {
+        const state = recorderRef.current;
+        if (state) {
+            state.send = false;
+            try {
+                if (state.recorder.state !== "inactive") state.recorder.stop();
+            } catch (e) { /* уже остановлен */ }
+        }
+    }, [selectedChat]);
 
     function removeAttachment(id) {
         setAttachments((prev) => {
@@ -2784,6 +2878,7 @@ export default function MainContainer({setPage}) {
         const text = String(m?.contents?.text ?? "").replace(/\s+/g, " ").trim();
         if (text) return text;
         if (messageFile(m)) return `File: ${messageFile(m).name}`;
+        if (messageVoice(m)) return "Voice message";
         const photos = messagePhotos(m).length;
         if (photos) return photos > 1 ? "Photos" : "Photo";
         return callRecord(m) ? "Call" : "Message";
@@ -3524,6 +3619,8 @@ export default function MainContainer({setPage}) {
                 msg = message.contents?.text || (photoCount > 1 ? `${photoCount} photos` : "Photo");
             } else if (messageFile(message) && !message.contents?.text) {
                 msg = `File: ${messageFile(message).name}`;
+            } else if (messageVoice(message)) {
+                msg = "Voice message";
             } else if (message.contents?.text) {
                 msg = message.contents.text;
             } else if (message.contents?.photo) {
@@ -4731,7 +4828,7 @@ export default function MainContainer({setPage}) {
                                         return (
                                             <Fragment key={rowKey(item)}>
                                                 <div
-                                                    className={`message ${messageAuthor}${jumboClass}${isSeriesEnd ? " has-tail" : ""}${photos.length ? " has-photo" : ""}${messageFile(item) ? " is-file" : ""}${photos.length && !item?.contents?.text ? " is-photo-only" : ""}${item.pending ? " is-pending" : ""}${item.failed ? " is-failed" : ""}${call ? " is-call" : ""}${isNew ? " is-new" : ""}${searchHit && searchHit.chatId === currentChatId && Number(item.id) === searchHit.id ? " is-search-hit" : ""}`}
+                                                    className={`message ${messageAuthor}${jumboClass}${isSeriesEnd ? " has-tail" : ""}${photos.length ? " has-photo" : ""}${messageFile(item) || messageVoice(item) ? " is-file" : ""}${photos.length && !item?.contents?.text ? " is-photo-only" : ""}${item.pending ? " is-pending" : ""}${item.failed ? " is-failed" : ""}${call ? " is-call" : ""}${isNew ? " is-new" : ""}${searchHit && searchHit.chatId === currentChatId && Number(item.id) === searchHit.id ? " is-search-hit" : ""}`}
                                                     data-msg-id={Number(item.id) > 0 ? item.id : undefined}
                                                     onContextMenu={(event) => openMessageMenu(event, item)}
                                                 >
@@ -4789,6 +4886,17 @@ export default function MainContainer({setPage}) {
                                                             failed={item.failed}
                                                             uploadId={!item.failed && item.client_message_id && ((item.pending) || (hasUploadProgress(item.client_message_id) && !isRevealed(item.client_message_id))) ? item.client_message_id : null}
                                                             onError={() => showTopHint("Couldn't download the file", 3500)}
+                                                        />
+                                                    )}
+                                                    {messageVoice(item)?.file && (
+                                                        <FileAttachment
+                                                            voice={messageVoice(item)}
+                                                            file={messageVoice(item).file}
+                                                            chatId={item?.chat?.id}
+                                                            messageId={item?.id}
+                                                            failed={item.failed}
+                                                            uploadId={!item.failed && item.client_message_id && ((item.pending) || (hasUploadProgress(item.client_message_id) && !isRevealed(item.client_message_id))) ? item.client_message_id : null}
+                                                            onError={() => showTopHint("Couldn't play the voice message", 3500)}
                                                         />
                                                     )}
                                                     {call ? (
@@ -4991,7 +5099,26 @@ export default function MainContainer({setPage}) {
                         <span>Messaging restricted</span>
                     </div>
                     ) : (<>
-                    <div id="ChatFooter">
+                    <div id="ChatFooter" className={voiceRec ? "is-recording" : undefined}>
+                        {voiceRec && (
+                            <div className="voice-rec" role="status" aria-label="Recording a voice message">
+                                <button
+                                    type="button"
+                                    className="voice-rec-cancel"
+                                    aria-label="Cancel recording"
+                                    title="Cancel"
+                                    onMouseDown={(event) => event.preventDefault()}
+                                    onClick={() => stopVoiceRecording(false)}
+                                >
+                                    <MenuDeleteMineIcon/>
+                                </button>
+                                <span className="voice-rec-dot" aria-hidden="true"/>
+                                <span className="voice-rec-time">
+                                    {Math.floor(voiceSeconds / 60)}:{String(voiceSeconds % 60).padStart(2, "0")}
+                                </span>
+                                <span className="voice-rec-hint">Recording… press send</span>
+                            </div>
+                        )}
                         <IconButton
                             className={`composer-emoji${emojiAnchor ? " is-open" : ""}`}
                             aria-label="Emoji"
@@ -5118,11 +5245,11 @@ export default function MainContainer({setPage}) {
                     </div>
                     <button
                         type="button"
-                        className={`composer-action ${hasMessageText ? "is-send" : "is-mic"}`}
-                        aria-label={hasMessageText ? "Send message" : "Voice message"}
-                        title={hasMessageText ? "Send (Enter)" : "Voice message"}
+                        className={`composer-action ${hasMessageText || voiceRec ? "is-send" : "is-mic"}`}
+                        aria-label={voiceRec ? "Send voice message" : hasMessageText ? "Send message" : "Voice message"}
+                        title={voiceRec ? "Send voice message" : hasMessageText ? "Send (Enter)" : "Voice message"}
                         onMouseDown={(event) => event.preventDefault() /* фокус остаётся в поле */}
-                        onClick={hasMessageText ? sendMessage : () => showTopHint("Voice messages are coming soon")}
+                        onClick={hasMessageText ? sendMessage : toggleVoiceRecording}
                     >
                         <MicIcon className="composer-icon composer-icon-mic"/>
                         <SendIcon className="composer-icon composer-icon-send"/>

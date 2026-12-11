@@ -116,9 +116,25 @@ function base64ToBytes(text) {
     return bytes;
 }
 
-// Скачивает файл из сообщения и отдаёт его браузеру как загрузку.
-export async function downloadMessageFile(chatId, messageId, file, onProgress) {
-    const total = Math.max(1, Number(file?.parts) || 1);
+// В плеер и на скачивание идёт только то, что сервер определил по содержимому как
+// звук или видео; всё остальное — всегда application/octet-stream (никаких text/html
+// и тому подобного: такой файл не может быть открыт как страница).
+const SAFE_MEDIA_TYPE = /^(audio|video)\/(mpeg|mp4|wav|ogg|webm|aac|flac|aiff|quicktime)$/;
+
+export function safeMediaType(mime) {
+    const type = String(mime || "").split(";")[0].trim().toLowerCase();
+    return SAFE_MEDIA_TYPE.test(type) ? type : "application/octet-stream";
+}
+
+export function messageVoice(message) {
+    const voice = message?.contents?.media?.voice;
+    return voice && typeof voice === "object" ? voice : null;
+}
+
+// Достаёт файл из сообщения по кускам; число кусков берёт из ответов сервера
+// (для голосовых старого формата в сообщении его нет).
+export async function fetchMessageBytes(chatId, messageId, file, onProgress) {
+    let total = Math.max(1, Number(file?.parts) || 1);
     const chunks = [];
     for (let i = 0; i < total; i++) {
         let res = null;
@@ -134,10 +150,22 @@ export async function downloadMessageFile(chatId, messageId, file, onProgress) {
             }
             if (res && !res.is_ok) throw new Error(res.error || "Download failed");
         }
+        if (Number(res.n) > 0) total = Math.min(Number(res.n), 400);
         chunks.push(base64ToBytes(res.data));
         onProgress?.((i + 1) / total);
     }
-    const url = URL.createObjectURL(new Blob(chunks, {type: file?.mime || "application/octet-stream"}));
+    return chunks;
+}
+
+export async function fetchMessageFileBlob(chatId, messageId, file, mimeHint, onProgress) {
+    const chunks = await fetchMessageBytes(chatId, messageId, file, onProgress);
+    return new Blob(chunks, {type: safeMediaType(file?.mime || mimeHint)});
+}
+
+// Скачивает файл из сообщения и отдаёт его браузеру как загрузку.
+export async function downloadMessageFile(chatId, messageId, file, onProgress) {
+    const blob = await fetchMessageFileBlob(chatId, messageId, file, "", onProgress);
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
     link.download = file?.name || "file";

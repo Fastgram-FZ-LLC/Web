@@ -3,10 +3,20 @@ import FileIcon from "@mui/icons-material/InsertDriveFileOutlined";
 import DownloadIcon from "@mui/icons-material/FileDownloadOutlined";
 import {getUploadProgress, subscribeUploadProgress} from "../utils/UploadProgress";
 import {downloadMessageFile, fileSizeLabel} from "../utils/Files";
+import {AudioPlayer, VideoPlayer} from "./MediaPlayers";
 
 // Файл в пузыре сообщения: значок, имя, размер. Пока файл уходит на сервер —
 // полоса загрузки (uploadId — client_message_id), потом нажатие скачивает его.
-export default function FileAttachment({file, chatId, messageId, uploadId, failed, onError}) {
+export default function FileAttachment(props) {
+    const {file, voice} = props;
+    // звук и видео — в своих проигрывателях; всё остальное — скачиванием
+    if (voice) return <AudioPlayer {...props}/>;
+    if (file?.kind === "audio") return <AudioPlayer {...props}/>;
+    if (file?.kind === "video") return <VideoPlayer {...props}/>;
+    return <GenericFile {...props}/>;
+}
+
+function GenericFile({file, chatId, messageId, uploadId, failed, onError}) {
     const [sent, setSent] = useState(() => (uploadId ? getUploadProgress(uploadId) : 0));
     const [down, setDown] = useState(null); // 0…1, пока скачивается
     useEffect(() => {
