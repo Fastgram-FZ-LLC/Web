@@ -55,6 +55,8 @@ import MarkReadIcon from '@mui/icons-material/MarkChatReadOutlined';
 import MenuCopyIcon from "@mui/icons-material/ContentCopyOutlined";
 import MenuReplyIcon from "@mui/icons-material/ReplyOutlined";
 import MenuEditIcon from "@mui/icons-material/EditOutlined";
+import MenuFileIcon from "@mui/icons-material/InsertDriveFileOutlined";
+import ScreenshotIcon from "@mui/icons-material/ScreenshotMonitorOutlined";
 import MenuForwardIcon from "@mui/icons-material/ForwardOutlined";
 import MenuInfoIcon from "@mui/icons-material/InfoOutlined";
 import MenuDeleteMineIcon from "@mui/icons-material/DeleteOutlineOutlined";
@@ -72,6 +74,8 @@ import MenuBellOffIcon from "@mui/icons-material/NotificationsOffOutlined";
 import MenuChatIcon from "@mui/icons-material/ChatBubbleOutlineOutlined";
 import {sendWS, subscribeWS, onWS, isSessionReady, probeConnection, isUploading} from "../utils/Websocket";
 import {setUploadProgress, hasUploadProgress, isRevealed, markInstantUpload} from "../utils/UploadProgress";
+import {FILE_MAX_BYTES, FILE_MAX_COUNT, fileSizeLabel, messageFile, newUploadId, fetchUploadQuota, uploadFileParts} from "../utils/Files";
+import FileAttachment from "./FileAttachment";
 import {playSendSound, playReceiveSound} from "../utils/Sounds";
 import {takeChatCache, writeChatCache} from "../utils/ChatCache";
 import {dropHistoryChat, loadHistory, saveHistoryChat, setHistorySyncedAt} from "../utils/HistoryCache";
@@ -198,6 +202,7 @@ function replyPreviewText(reply) {
     if (text) return text;
     if (reply?.content_type === "photo") return "Photo";
     if (reply?.content_type === "voice") return "Voice message";
+    if (reply?.content_type === "file") return "File";
     if (reply?.content_type === "call") return "Call";
     return "Message";
 }
@@ -209,7 +214,8 @@ async function sendPendingMessage(p) {
     if (!isResend) sendStartedAt.set(p.client_message_id, performance.now());
     // фото, которое сервер уже хранит (по хешу), второй раз не грузим
     const isCall = Boolean(p.contents.media?.call);
-    const media = p.contents.media && !isCall
+    const fileInfo = p.contents.media?.file;
+    const media = p.contents.media && !isCall && !fileInfo
         ? await dedupePhotos(p.contents.media, sendFullPhotos.has(p.client_message_id))
         : null;
     // всё это уже есть на сервере — ничего не грузим, показываем быструю волну
@@ -231,6 +237,10 @@ async function sendPendingMessage(p) {
             } : {}),
             // запись о звонке
             ...(isCall ? {content_type: "call", contents: {type: "call", text: p.contents.text, media: p.contents.media}} : {}),
+            // файл: куски уже на сервере (file-upload-part), здесь только его описание
+            ...(fileInfo ? {content_type: "file", contents: {type: "file", text: p.contents.text, media: {file: {
+                id: fileInfo.id, name: fileInfo.name, mime: fileInfo.mime, size: fileInfo.size, parts: fileInfo.parts,
+            }}}} : {}),
             client_message_id: p.client_message_id,
             ...(p.reply_to?.id ? {reply_to: {id: p.reply_to.id}} : {}),
             ...(isResend ? {is_resend: true} : {}),
@@ -1181,7 +1191,58 @@ export default function MainContainer({setPage}) {
 
     // фото к сообщению (см. «Фото к сообщению» ниже)
     const [attachments, setAttachments] = useState([]); // {id, url, promise, ready}
+    const [stagedFiles, setStagedFiles] = useState([]); // обычные файлы к отправке: {id, file}
+    const [uploadQuota, setUploadQuota] = useState(null); // сколько загружено за сегодня (с сервера)
+    const refreshQuota = useCallback(() => {
+        fetchUploadQuota().then((q) => q && setUploadQuota(q), () => {});
+    }, []);
+    const refreshQuotaRef = useRef(null);
+    refreshQuotaRef.current = refreshQuota;
+    // Плашки «сделал скриншот» по чатам (chat_id → [{key, at, name, mine}]); они живут,
+    // пока открыта страница.
+    const [screenshotChips, setScreenshotChips] = useState(() => new Map());
+    const addScreenshotChip = useCallback((chatId, chip) => {
+        setScreenshotChips((prev) => {
+            const list = prev.get(chatId) ?? [];
+            if (list.some((c) => c.key === chip.key)) return prev;
+            return new Map(prev).set(chatId, [...list, chip].sort((a, b) => a.at - b.at).slice(-30));
+        });
+    }, []);
+    const addScreenshotChipRef = useRef(null);
+    addScreenshotChipRef.current = addScreenshotChip;
+    const screenshotNowRef = useRef(null);
+    const lastShotAtRef = useRef(0);
+    // Сделали скриншот в открытом чате: плашка у нас и у собеседника.
+    screenshotNowRef.current = () => {
+        const chatId = currentChatId;
+        if (!chatId || !selectedChat || currChatProfile?.is_saved_messages || document.visibilityState !== "visible") return;
+        if (Date.now() - lastShotAtRef.current < 3000) return;
+        lastShotAtRef.current = Date.now();
+        const at = Math.floor(Date.now() / 1000);
+        const mineId = Number(myAccount?.id) || 0;
+        addScreenshotChip(chatId, {key: `${chatId}:${mineId}:${at}`, at, name: "", mine: true});
+        sendWS({type: "screenshot-taken", token: localStorage.getItem("DC1-DEVICE-TOKEN"), chat_id: chatId});
+    };
+    useEffect(() => {
+        // PrintScreen (отпускание), Win+Shift+S, Cmd+Shift+3/4/5
+        const onKey = (event) => {
+            const shot = event.type === "keyup"
+                ? event.key === "PrintScreen"
+                : event.metaKey && event.shiftKey && (event.code === "KeyS" || ["Digit3", "Digit4", "Digit5"].includes(event.code));
+            if (shot) screenshotNowRef.current?.();
+        };
+        window.addEventListener("keyup", onKey);
+        window.addEventListener("keydown", onKey);
+        return () => {
+            window.removeEventListener("keyup", onKey);
+            window.removeEventListener("keydown", onKey);
+        };
+    }, []);
+    // высота полос над полем ввода (фото — 88px, файлы — 84px)
+    const stripsHeight = (attachments.length > 0 ? 88 : 0) + (stagedFiles.length > 0 ? 84 : 0);
     const attachmentsRef = useRef(attachments);
+    const stagedFilesRef = useRef(stagedFiles);
+    stagedFilesRef.current = stagedFiles;
     // Панель ответа/исправления лежит над полем ввода: лента оставляет под ней место,
     // чтобы последнее сообщение не пряталось за ней (--fg-composer-extra).
     useLayoutEffect(() => {
@@ -1191,7 +1252,7 @@ export default function MainContainer({setPage}) {
         const content = document.getElementById("ChatContent");
         const bar = composer.querySelector(".composer-reply");
         const apply = () => {
-            const extra = bar ? bar.offsetHeight + 8 + (attachments.length > 0 ? 96 : 0) : 0;
+            const extra = (bar ? bar.offsetHeight + 8 : 0) + (stripsHeight > 0 ? stripsHeight + 8 : 0);
             if (viewport.style.getPropertyValue("--fg-composer-extra") === `${extra}px`) return;
             // лента была прокручена до низа — остаёмся внизу, последнее сообщение не прячется
             const atBottom = content && content.scrollHeight - content.scrollTop - content.clientHeight < 8;
@@ -1203,12 +1264,12 @@ export default function MainContainer({setPage}) {
         const observer = new ResizeObserver(apply);
         observer.observe(bar);
         return () => observer.disconnect();
-    }, [selectedChat, replyTo, editing, attachments.length]);
+    }, [selectedChat, replyTo, editing, stripsHeight]);
     attachmentsRef.current = attachments;
     const sendingPhotosRef = useRef(false);
     const photoInputRef = useRef(null);
     const [dropActive, setDropActive] = useState(false);
-    const hasMessageText = message.trim().length > 0 || attachments.length > 0;
+    const hasMessageText = message.trim().length > 0 || attachments.length > 0 || stagedFiles.length > 0;
 
     // Смайлики в поле ввода — тоже картинками Windows 11. В textarea картинку не
     // вставить, поэтому поверх неё лежит «зеркало» с тем же текстом: обычные
@@ -1253,6 +1314,26 @@ export default function MainContainer({setPage}) {
         if (editing) {
             await submitEdit();
             return;
+        }
+        // выбраны файлы — каждый уходит своим сообщением (кусками, с полосой загрузки)
+        if (stagedFiles.length) {
+            const files = stagedFiles.map((s) => s.file);
+            const caption = attachments.length ? "" : message.trim();
+            const quota = await fetchUploadQuota().catch(() => null);
+            if (quota) setUploadQuota(quota);
+            const total = files.reduce((sum, f) => sum + f.size, 0);
+            if (quota && total > quota.remaining_bytes) {
+                showTopHint(`Daily upload limit: ${fileSizeLabel(quota.remaining_bytes)} left of ${fileSizeLabel(quota.limit_bytes)} today`, 4500);
+                return;
+            }
+            files.forEach((f, i) => sendFileMessage(f, i === 0 ? caption : ""));
+            setStagedFiles([]);
+            if (!attachments.length) {
+                setMessage("");
+                stopMyTyping();
+                return;
+            }
+            if (caption) setMessage("");
         }
         // выбраны фото — ждём, пока все сожмутся, и отправляем одним сообщением,
         // текст из поля — подписью
@@ -1312,6 +1393,93 @@ export default function MainContainer({setPage}) {
         return true;
     }
 
+    // Выбрали, перетащили или вставили файлы: картинки идут фото, остальное — файлами.
+    function addPickedFiles(fileList) {
+        const all = Array.from(fileList || []);
+        if (!all.length) return false;
+        const photos = all.filter(isImageFile);
+        const others = all.filter((f) => !isImageFile(f));
+        if (photos.length) addPhotoFiles(photos);
+        if (others.length) stageFiles(others);
+        return true;
+    }
+
+    function stageFiles(files) {
+        const accepted = [];
+        let total = stagedFilesRef.current.reduce((sum, s) => sum + s.file.size, 0);
+        for (const file of files) {
+            if (!file.size) {
+                showTopHint(`“${file.name}” is empty`, 3000);
+            } else if (file.size > FILE_MAX_BYTES) {
+                showTopHint(`“${file.name}” is larger than ${fileSizeLabel(FILE_MAX_BYTES)}`, 4000);
+            } else if (stagedFilesRef.current.length + accepted.length >= FILE_MAX_COUNT) {
+                showTopHint(`Up to ${FILE_MAX_COUNT} files in one go`, 3000);
+                break;
+            } else if (uploadQuota && total + file.size > uploadQuota.remaining_bytes) {
+                showTopHint(`Daily upload limit: ${fileSizeLabel(uploadQuota.remaining_bytes)} left of ${fileSizeLabel(uploadQuota.limit_bytes)} today`, 4500);
+            } else {
+                total += file.size;
+                accepted.push({id: `fl-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, file});
+            }
+        }
+        refreshQuota();
+        if (accepted.length) {
+            setStagedFiles((prev) => [...prev, ...accepted]);
+            messageInputRef.current?.focus();
+        }
+    }
+
+    // Файл уходит кусками; сообщение показываем сразу, с полосой загрузки, а
+    // «send-message» — когда все куски у сервера.
+    function sendFileMessage(file, caption) {
+        if (!selectedChat) return;
+        const fromId = parseInt(JSON.parse(localStorage.getItem("DC1-USR-ACC"))?.id || 0);
+        const chatId = parseInt(selectedChat);
+        const uploadId = newUploadId();
+        const clientMessageId = `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        lastSendAtRef.current = Date.now();
+        const pending = {
+            local_id: clientMessageId,
+            client_message_id: clientMessageId,
+            seq: ++sendSeq,
+            pending: true,
+            uploading: true,
+            chat: {id: currentChatId},
+            target_id: chatId,
+            user_data: {from_user: {id: fromId}},
+            info: {sent_at: Math.floor(Date.now() / 1000)},
+            contents: {
+                type: "file",
+                text: caption,
+                media: {file: {
+                    id: uploadId,
+                    name: file.name,
+                    mime: file.type || "application/octet-stream",
+                    size: file.size,
+                    parts: Math.max(1, Math.ceil(file.size / (512 * 1024))),
+                }},
+            },
+            after_id: Number(lastMessageByChat.get(currentChatId)?.id) || 0,
+            ...(replyTo && Number(replyTo.id) > 0 ? {reply_to: replySnapshotOf(replyTo)} : {}),
+        };
+        pendingRef.current = [...pendingRef.current, pending];
+        setPendingMessages((prev) => [...prev, pending]);
+        setUploadProgress(clientMessageId, 0);
+        setReplyTo(null);
+        scrollChatToEnd();
+        uploadFileParts(file, uploadId, (done) => setUploadProgress(clientMessageId, done * 0.95)).then(() => {
+            pending.uploading = false;
+            if (!sendOrQueue(pending, findPending)) pending.throttled = true;
+            playSendSound();
+            refreshQuota();
+        }, (error) => {
+            pending.uploading = false;
+            setPendingMessages((prev) => prev.map((m) => (m.client_message_id === clientMessageId ? {...m, failed: true} : m)));
+            showTopHint(error?.code ? error.message : "Couldn't upload the file", 4500);
+            refreshQuota();
+        });
+    }
+
     function removeAttachment(id) {
         setAttachments((prev) => {
             const gone = prev.find((a) => a.id === id);
@@ -1323,6 +1491,7 @@ export default function MainContainer({setPage}) {
     function clearAttachments() {
         attachmentsRef.current.forEach((a) => URL.revokeObjectURL(a.url));
         setAttachments([]);
+        setStagedFiles([]);
     }
 
     // Отправить текст (и фото) в открытый чат (поле ввода, кнопка приветствия в пустом чате).
@@ -1414,7 +1583,7 @@ export default function MainContainer({setPage}) {
     // (заново). Дубликатов не будет: сервер узнаёт сообщение по client_message_id.
     useEffect(() => {
         const resend = () => pendingRef.current.forEach((p) => {
-            if (!p.failed && p.target_id != null && !isSendQueued(p)) sendPendingMessage(p);
+            if (!p.failed && !p.uploading && p.target_id != null && !isSendQueued(p)) sendPendingMessage(p);
         });
         window.addEventListener("fg:session-ready", resend);
         return () => window.removeEventListener("fg:session-ready", resend);
@@ -1672,6 +1841,9 @@ export default function MainContainer({setPage}) {
                 }
                 if (payload.error === "Messaging restricted") {
                     showTopHint("You can't message this user", 3500);
+                } else if (["quota_exceeded", "file_too_large", "upload_incomplete"].includes(payload.code)) {
+                    showTopHint(payload.error, 4500);
+                    refreshQuotaRef.current?.();
                 }
                 setPendingMessages((prev) => {
                     const i = failedId
@@ -1817,6 +1989,17 @@ export default function MainContainer({setPage}) {
                     return new Map(prev).set(chatId, data['is_pinned'] && data['message'] ? [data['message'], ...rest] : rest);
                 });
                 if (data['is_pinned']) setPinnedIdx(0);
+                return;
+            }
+            // собеседник сделал скриншот чата
+            if (type === "screenshot_taken") {
+                const chatKey = Number(data['chat_id']);
+                const at = Number(data['at']) || Math.floor(Date.now() / 1000);
+                if (chatKey) {
+                    addScreenshotChipRef.current?.(chatKey, {
+                        key: `${chatKey}:${data['user_id']}:${at}`, at, name: String(data['name'] || "Someone"), mine: false,
+                    });
+                }
                 return;
             }
             // сообщение исправили (я с другого устройства или собеседник)
@@ -2600,6 +2783,7 @@ export default function MainContainer({setPage}) {
     const pinnedPreview = (m) => {
         const text = String(m?.contents?.text ?? "").replace(/\s+/g, " ").trim();
         if (text) return text;
+        if (messageFile(m)) return `File: ${messageFile(m).name}`;
         const photos = messagePhotos(m).length;
         if (photos) return photos > 1 ? "Photos" : "Photo";
         return callRecord(m) ? "Call" : "Message";
@@ -3337,6 +3521,8 @@ export default function MainContainer({setPage}) {
             const photoCount = messagePhotos(message).length;
             if (photoCount) {
                 msg = message.contents?.text || (photoCount > 1 ? `${photoCount} photos` : "Photo");
+            } else if (messageFile(message) && !message.contents?.text) {
+                msg = `File: ${messageFile(message).name}`;
             } else if (message.contents?.text) {
                 msg = message.contents.text;
             } else if (message.contents?.photo) {
@@ -3844,6 +4030,32 @@ export default function MainContainer({setPage}) {
         const canReply = messageMenu?.canReply;
         closeMessageMenu();
         if (!item || !canReply) return;
+        if (editing) cancelEditing();
+        setReplyTo(item);
+        setTimeout(() => messageInputRef.current?.focus(), 0);
+    };
+
+    // Двойной щелчок по сообщению или по пустому месту сбоку от него (на той же
+    // строке) — ответить на это сообщение.
+    const replyByDoubleClick = (event) => {
+        if (currChatProfile?.is_blocked || currChatProfile?.is_blocked_by_peer) return;
+        const target = event.target;
+        // кнопки, ссылки, медиа и поля — у них свой двойной щелчок
+        if (target?.closest?.("a, button, input, textarea, video, audio, img, canvas, [role='button'], .message-reply, .chat-day-date")) return;
+        const rows = Array.from(event.currentTarget.querySelectorAll(".message[data-msg-id]"));
+        let hit = target?.closest?.(".message[data-msg-id]") ?? null;
+        if (!hit) {
+            const y = event.clientY;
+            hit = rows.find((el) => {
+                const r = el.getBoundingClientRect();
+                return y >= r.top && y <= r.bottom;
+            }) ?? null;
+        }
+        if (!hit) return;
+        const id = Number(hit.getAttribute("data-msg-id"));
+        const item = currChatMessages.find((m) => Number(m?.id) === id);
+        if (!item || item.pending || item.failed || callRecord(item)) return;
+        window.getSelection?.()?.removeAllRanges();
         if (editing) cancelEditing();
         setReplyTo(item);
         setTimeout(() => messageInputRef.current?.focus(), 0);
@@ -4404,7 +4616,7 @@ export default function MainContainer({setPage}) {
                         if (!dropActive) return;
                         event.preventDefault();
                         setDropActive(false);
-                        addPhotoFiles(event.dataTransfer?.files);
+                        addPickedFiles(event.dataTransfer?.files);
                     }}
                 >
                 {chatInUrl && pinnedShown && (
@@ -4437,7 +4649,7 @@ export default function MainContainer({setPage}) {
                         )}
                     </div>
                 )}
-                <div id="ChatContent">
+                <div id="ChatContent" onDoubleClick={replyByDoubleClick}>
                     {/* догружаем более ранние сообщения (прокрутка вверх) */}
                     {chatInUrl && loadingOlder && (
                         <div className="chat-history-loader" role="status" aria-label="Loading earlier messages"/>
@@ -4447,7 +4659,7 @@ export default function MainContainer({setPage}) {
                             // Сообщения сгруппированы по дням: дата дня закреплена (sticky) вверху
                             // своей группы и уезжает вместе с ней, когда при прокрутке начинается
                             // другой день, — так наверху всегда дата видимых сообщений.
-                            ? groupMessagesByDay(visibleMessages, formatDate).map(({day, dayKey, entries}) => (
+                            ? groupMessagesByDay(visibleMessages, formatDate, screenshotChips.get(currentChatId)).map(({day, dayKey, entries}) => (
                                 <section className="chat-day" key={dayKey} data-day={dayKey}>
                                     {/* нажатие на дату — календарь с днями, где есть сообщения */}
                                     <span
@@ -4464,7 +4676,17 @@ export default function MainContainer({setPage}) {
                                             }
                                         }}
                                     >{day}</span>
-                                    {entries.map(({item, idx}) => {
+                                    {entries.map(({item, idx, chip}) => {
+                                        if (chip) {
+                                            return (
+                                                <div className="chat-chip" key={chip.key} role="status">
+                                                    <ScreenshotIcon/>
+                                                    <span>
+                                                        {chip.mine ? "You took a screenshot" : <><EmojiText text={chip.name}/> took a screenshot</>}
+                                                    </span>
+                                                </div>
+                                            );
+                                        }
                                         // в «Saved Messages» (чат с собой) все сообщения — мои
                                         let messageAuthor =
                                             !isSavedChat && item?.user_data?.from_user?.id === selectedChat
@@ -4506,7 +4728,7 @@ export default function MainContainer({setPage}) {
                                         return (
                                             <Fragment key={rowKey(item)}>
                                                 <div
-                                                    className={`message ${messageAuthor}${jumboClass}${isSeriesEnd ? " has-tail" : ""}${photos.length ? " has-photo" : ""}${photos.length && !item?.contents?.text ? " is-photo-only" : ""}${item.pending ? " is-pending" : ""}${item.failed ? " is-failed" : ""}${call ? " is-call" : ""}${isNew ? " is-new" : ""}${searchHit && searchHit.chatId === currentChatId && Number(item.id) === searchHit.id ? " is-search-hit" : ""}`}
+                                                    className={`message ${messageAuthor}${jumboClass}${isSeriesEnd ? " has-tail" : ""}${photos.length ? " has-photo" : ""}${messageFile(item) ? " is-file" : ""}${photos.length && !item?.contents?.text ? " is-photo-only" : ""}${item.pending ? " is-pending" : ""}${item.failed ? " is-failed" : ""}${call ? " is-call" : ""}${isNew ? " is-new" : ""}${searchHit && searchHit.chatId === currentChatId && Number(item.id) === searchHit.id ? " is-search-hit" : ""}`}
                                                     data-msg-id={Number(item.id) > 0 ? item.id : undefined}
                                                     onContextMenu={(event) => openMessageMenu(event, item)}
                                                 >
@@ -4555,6 +4777,16 @@ export default function MainContainer({setPage}) {
                                                     )}
                                                     {photos.length > 0 && (
                                                         <MessagePhotos photos={photos} chatId={item?.chat?.id} messageId={item?.id} uploadId={!item.failed && item.client_message_id && ((item.pending) || (hasUploadProgress(item.client_message_id) && !isRevealed(item.client_message_id))) ? item.client_message_id : null}/>
+                                                    )}
+                                                    {messageFile(item) && (
+                                                        <FileAttachment
+                                                            file={messageFile(item)}
+                                                            chatId={item?.chat?.id}
+                                                            messageId={item?.id}
+                                                            failed={item.failed}
+                                                            uploadId={!item.failed && item.client_message_id && ((item.pending) || (hasUploadProgress(item.client_message_id) && !isRevealed(item.client_message_id))) ? item.client_message_id : null}
+                                                            onError={() => showTopHint("Couldn't download the file", 3500)}
+                                                        />
                                                     )}
                                                     {call ? (
                                                         <CallRecordRow call={call} own={messageAuthor === "MessageFromMe"} onCall={handleCall} timeSpace={timeSpacer}/>
@@ -4668,7 +4900,7 @@ export default function MainContainer({setPage}) {
                         </div>
                     )}
                     {replyTo && !editing && !messagingRestricted && (
-                        <div className="composer-reply" style={attachments.length > 0 ? {bottom: "calc(100% + 96px)"} : undefined}>
+                        <div className="composer-reply" style={stripsHeight > 0 ? {bottom: `calc(100% + ${8 + stripsHeight}px)`} : undefined}>
                             <span className="composer-reply-icon" aria-hidden="true"><MenuReplyIcon/></span>
                             <div className="composer-reply-body">
                                 <span className="composer-reply-name">
@@ -4687,6 +4919,40 @@ export default function MainContainer({setPage}) {
                             >
                                 <CloseIcon/>
                             </button>
+                        </div>
+                    )}
+                    {stagedFiles.length > 0 && !messagingRestricted && (
+                        <div
+                            className="composer-files"
+                            style={{bottom: `calc(100% + ${8 + (attachments.length > 0 ? 88 : 0)}px)`}}
+                            aria-label="Files to send"
+                        >
+                            <div className="composer-files-row" role="list">
+                                {stagedFiles.map((s) => (
+                                    <div key={s.id} className="composer-file" role="listitem" title={s.file.name}>
+                                        <span className="composer-file-icon" aria-hidden="true"><MenuFileIcon/></span>
+                                        <span className="composer-file-info">
+                                            <span className="composer-file-name">{s.file.name}</span>
+                                            <span className="composer-file-size">{fileSizeLabel(s.file.size)}</span>
+                                        </span>
+                                        <button
+                                            type="button"
+                                            className="composer-attachment-remove"
+                                            aria-label="Remove file"
+                                            onMouseDown={(event) => event.preventDefault()}
+                                            onClick={() => setStagedFiles((prev) => prev.filter((x) => x.id !== s.id))}
+                                        >
+                                            <CloseIcon/>
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="composer-files-quota">
+                                {uploadQuota
+                                    ? `Uploaded today: ${fileSizeLabel(uploadQuota.used_bytes)} of ${fileSizeLabel(uploadQuota.limit_bytes)}`
+                                    : "Up to 50 MB per file, 200 MB per day"}
+                                {" · up to 50 MB per file · temporary limit for now"}
+                            </div>
                         </div>
                     )}
                     {attachments.length > 0 && !messagingRestricted && (
@@ -4766,9 +5032,9 @@ export default function MainContainer({setPage}) {
                             // вставили картинку (Ctrl+V) — она уходит в выбранные фото
                             onPaste={(event) => {
                                 const files = event.clipboardData?.files;
-                                if (files?.length && Array.from(files).some(isImageFile)) {
+                                if (files?.length) {
                                     event.preventDefault();
-                                    addPhotoFiles(files);
+                                    addPickedFiles(files);
                                 }
                             }}
                             // запоминаем курсор, когда фокус уходит (например, в поиск смайликов)
@@ -4823,22 +5089,26 @@ export default function MainContainer({setPage}) {
                         </div>
                         <IconButton
                             className="composer-attach"
-                            aria-label="Attach photos"
-                            title="Attach photos"
+                            aria-label="Attach photos or files"
+                            title={uploadQuota
+                                ? `Attach photos or files (uploaded today: ${fileSizeLabel(uploadQuota.used_bytes)} of ${fileSizeLabel(uploadQuota.limit_bytes)}, temporary limit)`
+                                : "Attach photos or files (up to 50 MB each, 200 MB per day, temporary limit)"}
                             tabIndex={-1}
                             onMouseDown={(event) => event.preventDefault() /* фокус остаётся в поле */}
-                            onClick={() => photoInputRef.current?.click()}
+                            onClick={() => {
+                                refreshQuota();
+                                photoInputRef.current?.click();
+                            }}
                         >
                             <AttachIcon/>
                         </IconButton>
                         <input
                             ref={photoInputRef}
                             type="file"
-                            accept="image/*"
                             multiple
                             hidden
                             onChange={(event) => {
-                                addPhotoFiles(event.target.files);
+                                addPickedFiles(event.target.files);
                                 event.target.value = ""; // тот же файл можно выбрать снова
                             }}
                         />
@@ -5194,7 +5464,7 @@ export default function MainContainer({setPage}) {
 }
 
 // Делит сообщения на дни (по formatDate) с сохранением порядка; idx — индекс в общем списке.
-function groupMessagesByDay(messages, formatDate) {
+function groupMessagesByDay(messages, formatDate, chips = null) {
     const groups = [];
     messages.forEach((item, idx) => {
         const at = item?.info?.sent_at ?? 0;
@@ -5203,6 +5473,22 @@ function groupMessagesByDay(messages, formatDate) {
         if (last && last.day === day) last.entries.push({item, idx});
         else groups.push({day, dayKey: localDayKey(at), entries: [{item, idx}]});
     });
+    // плашки «сделал скриншот» — на своё место по времени (раньше самого раннего
+    // показанного сообщения не ставим)
+    if (chips?.length && messages.length) {
+        const firstAt = messages[0]?.info?.sent_at ?? 0;
+        const lastAt = messages[messages.length - 1]?.info?.sent_at ?? 0;
+        for (const chip of chips) {
+            if (chip.at < firstAt) continue;
+            const group = groups.find((g) => g.day === formatDate(chip.at))
+                ?? (chip.at >= lastAt ? groups[groups.length - 1] : null);
+            if (!group) continue;
+            const at = group.entries.findIndex((e) => e.item && (e.item?.info?.sent_at ?? 0) > chip.at);
+            const entry = {chip, idx: -1};
+            if (at === -1) group.entries.push(entry);
+            else group.entries.splice(at, 0, entry);
+        }
+    }
     return groups;
 }
 
