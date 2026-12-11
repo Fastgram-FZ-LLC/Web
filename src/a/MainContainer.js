@@ -53,7 +53,8 @@ import ArrowUpIcon from '@mui/icons-material/KeyboardArrowUpRounded';
 import ChatBubbleIcon from '@mui/icons-material/ChatBubbleOutlineRounded';
 import MarkReadIcon from '@mui/icons-material/MarkChatReadOutlined';
 import MenuCopyIcon from "@mui/icons-material/ContentCopyOutlined";
-import MenuForwardIcon from "@mui/icons-material/ReplyOutlined";
+import MenuReplyIcon from "@mui/icons-material/ReplyOutlined";
+import MenuForwardIcon from "@mui/icons-material/ForwardOutlined";
 import MenuInfoIcon from "@mui/icons-material/InfoOutlined";
 import MenuDeleteMineIcon from "@mui/icons-material/DeleteOutlineOutlined";
 import MenuDeleteIcon from "@mui/icons-material/DeleteForeverOutlined";
@@ -179,6 +180,27 @@ function muteStatusText(chat) {
 // клиенты, которым сервер ответил «Photo missing»: их фото шлём целиком
 const sendFullPhotos = new Set();
 
+// Ответ на сообщение: что показать в цитате, пока сервер не вернул своё (он хранит
+// кусочек самого сообщения, поэтому цитата остаётся, даже если оригинал удалят).
+const REPLY_PREVIEW_CHARS = 240;
+function replySnapshotOf(item) {
+    return {
+        id: Number(item?.id),
+        from_user_id: Number(item?.user_data?.from_user?.id) || null,
+        text: String(item?.contents?.text ?? "").trim().slice(0, REPLY_PREVIEW_CHARS),
+        content_type: messagePhotos(item).length ? "photo" : String(item?.contents?.type || "text"),
+    };
+}
+
+function replyPreviewText(reply) {
+    const text = String(reply?.text ?? "").trim().replace(/\s+/g, " ");
+    if (text) return text;
+    if (reply?.content_type === "photo") return "Photo";
+    if (reply?.content_type === "voice") return "Voice message";
+    if (reply?.content_type === "call") return "Call";
+    return "Message";
+}
+
 async function sendPendingMessage(p) {
     // повтор (после переподключения): сервер тогда проверит, не сохранено ли уже
     const isResend = sendStartedAt.has(p.client_message_id);
@@ -209,6 +231,7 @@ async function sendPendingMessage(p) {
             // запись о звонке
             ...(isCall ? {content_type: "call", contents: {type: "call", text: p.contents.text, media: p.contents.media}} : {}),
             client_message_id: p.client_message_id,
+            ...(p.reply_to?.id ? {reply_to: {id: p.reply_to.id}} : {}),
             ...(isResend ? {is_resend: true} : {}),
             from_user: {id: p.user_data.from_user.id},
             chat: {id: p.target_id},
@@ -644,6 +667,8 @@ export default function MainContainer({setPage}) {
     }, []);
     // Диалог пересылки и окно «информация о сообщении».
     const [forwarding, setForwarding] = useState(null);
+    // Сообщение, на которое отвечаем (следующее отправленное станет ответом на него).
+    const [replyTo, setReplyTo] = useState(null);
     const [messageInfo, setMessageInfo] = useState(null);
     const snapTimerRef = useRef(null);
     const hintTimerRef = useRef(null);
@@ -728,6 +753,9 @@ export default function MainContainer({setPage}) {
     // кто сейчас печатает: id переписки → true (гаснет сам через TYPING_SHOW_MS)
     const [typingChats, setTypingChats] = useState(() => new Map());
     const typingTimersRef = useRef(new Map());
+    // где я печатаю с другого своего устройства: id переписки → true
+    const [ownTypingChats, setOwnTypingChats] = useState(() => new Map());
+    const ownTypingTimersRef = useRef(new Map());
     // подписи «был в сети N минут назад» перерисовываются раз в 30 с (и по событиям)
     const [, setPresenceNow] = useState(() => Date.now());
     const chatHeadAvatarRef = useRef(null);
@@ -779,7 +807,7 @@ export default function MainContainer({setPage}) {
     useEffect(() => {
         if ((openUserMenu || search.trim()) && isSidebarCompact) snapSidebarTo(getDefaultSidebarWidth());
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [openUserMenu, isSidebarCompact]);
+    }, [openUserMenu, search, isSidebarCompact]);
 
     const handleSidebarResizeReset = () => {
         snapSidebarTo(getDefaultSidebarWidth());
@@ -1292,6 +1320,7 @@ export default function MainContainer({setPage}) {
                 // после какого сообщения с сервера отправлено — там и стоит в ленте,
                 // даже если не отправилось, а после него уже пришли новые
                 after_id: Number(lastMessageByChat.get(currentChatId)?.id) || 0,
+                ...(replyTo && Number(replyTo.id) > 0 ? {reply_to: replySnapshotOf(replyTo)} : {}),
             };
             // слишком часто в этот чат — встаёт в очередь, часики видны сразу.
             // Сессии ещё нет (вход, переподключение) — уйдёт, как только она
@@ -1299,6 +1328,7 @@ export default function MainContainer({setPage}) {
             pendingRef.current = [...pendingRef.current, pending];
             if (!sendOrQueue(pending, findPending)) pending.throttled = true;
             setPendingMessages((prev) => [...prev, pending]);
+            setReplyTo(null);
             playSendSound();
             scrollChatToEnd();
             return true;
@@ -1700,6 +1730,12 @@ export default function MainContainer({setPage}) {
                 for (const key of ["is_blocked", "is_blocked_by_peer", "is_muted", "muted_until"]) {
                     if (key in uc) fields[key] = uc[key];
                 }
+                // имя, номер и фото — как их теперь показывает собеседник (приватность)
+                for (const key of ["name", "username", "phone_number", "avatar_base64", "is_verified"]) {
+                    if (key in uc) fields[key] = uc[key];
+                }
+                // без этого прежнее фото вернулось бы из кэша
+                if ("avatar_base64" in uc) fields.has_avatar = Boolean(uc.avatar_base64);
                 if (uc.is_blocked_by_peer) Object.assign(fields, {is_online: false, last_seen: null});
                 setUserChats((prev) => prev.map((c) => (c.chat_id === chatId ? {...c, ...fields} : c)));
                 setCurrChatProfile((p) => (p && p.chat_id === chatId ? {...p, ...fields} : p));
@@ -1712,11 +1748,17 @@ export default function MainContainer({setPage}) {
                 const lastSeen = data['last_seen'] != null ? Number(data['last_seen']) : null;
                 const apply = (c) => {
                     if (!c || Number(c.user_id) !== userId || c.is_saved_messages) return c;
-                    return {...c, is_online: isOnline, last_seen: isOnline ? c.last_seen : (lastSeen ?? c.last_seen)};
+                    // не в сети и без времени — время скрыто: «last seen recently»
+                    return {...c, is_online: isOnline, last_seen: isOnline ? c.last_seen : lastSeen};
                 };
                 setUserChats((prev) => prev.map(apply));
                 setCurrChatProfile(apply);
                 setPresenceNow(Date.now());
+                return;
+            }
+            // я сам печатаю с другого устройства
+            if (type === "own_typing_status") {
+                setOwnTyping(Number(data['chat_id']), Boolean(data['is_typing']));
                 return;
             }
             // собеседник печатает (или перестал)
@@ -2866,6 +2908,24 @@ export default function MainContainer({setPage}) {
         showTopHint(contact ? "Contact saved" : "Contact deleted");
     };
 
+    // ===== «Вы печатаете» (с другого устройства) =====
+    function setOwnTyping(chatId, isTyping) {
+        if (chatId == null || Number.isNaN(chatId)) return;
+        const timers = ownTypingTimersRef.current;
+        clearTimeout(timers.get(chatId));
+        timers.delete(chatId);
+        if (isTyping) {
+            timers.set(chatId, setTimeout(() => setOwnTyping(chatId, false), TYPING_SHOW_MS));
+        }
+        setOwnTypingChats((prev) => {
+            if (Boolean(prev.get(chatId)) === isTyping) return prev;
+            const next = new Map(prev);
+            if (isTyping) next.set(chatId, true);
+            else next.delete(chatId);
+            return next;
+        });
+    }
+
     // ===== Статус собеседника: «печатает» =====
     function setPeerTyping(chatId, isTyping) {
         if (chatId == null || Number.isNaN(chatId)) return;
@@ -2994,6 +3054,7 @@ export default function MainContainer({setPage}) {
 
     // другой чат — выбранные фото не переносим
     useEffect(() => {
+        setReplyTo(null);
         clearAttachments();
         setDropActive(false);
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3561,10 +3622,12 @@ export default function MainContainer({setPage}) {
         const canDeleteForEveryone = isOwn && saved;
         const canCopy = hasText;
         const canForward = hasText;
+        // ответить можно на отправленное и только там, где можно писать
+        const canReply = saved && !callRecord(item) && !currChatProfile?.is_blocked && !currChatProfile?.is_blocked_by_peer;
         const canShowInfo = saved;
         // закрепить можно только отправленное и только там, где можно писать
         const canPin = saved && !callRecord(item) && !currChatProfile?.is_blocked && !currChatProfile?.is_blocked_by_peer;
-        if (!canCopy && !canForward && !canShowInfo && !canDeleteForMe && !canPin) return;
+        if (!canCopy && !canForward && !canShowInfo && !canDeleteForMe && !canPin && !canReply) return;
         event.preventDefault();
         event.stopPropagation();
         setMessageMenu({
@@ -3573,6 +3636,7 @@ export default function MainContainer({setPage}) {
             message: item,
             canCopy,
             canForward,
+            canReply,
             canShowInfo,
             canDeleteForMe,
             canDeleteForEveryone,
@@ -3649,6 +3713,15 @@ export default function MainContainer({setPage}) {
         } catch (e) {
             showTopHint("Could not copy the message");
         }
+    };
+
+    const replyMenuMessage = () => {
+        const item = messageMenu?.message;
+        const canReply = messageMenu?.canReply;
+        closeMessageMenu();
+        if (!item || !canReply) return;
+        setReplyTo(item);
+        setTimeout(() => messageInputRef.current?.focus(), 0);
     };
 
     const forwardMenuMessage = () => {
@@ -4042,6 +4115,8 @@ export default function MainContainer({setPage}) {
                                                                 width: "100%"
                                                             }}>{typingChats.get(chat.chat_id) && !chat.is_saved_messages ? (
                                                                 <span className="chat-item-typing">typing<span className="typing-dots" aria-hidden="true"><i/><i/><i/></span></span>
+                                                            ) : ownTypingChats.get(chat.chat_id) && !chat.is_saved_messages ? (
+                                                                <span className="chat-item-typing">you are typing<span className="typing-dots" aria-hidden="true"><i/><i/><i/></span></span>
                                                             ) : (<>
                                                                 <ChatListTicks message={getLastMessage(chat.chat_id)} myId={myAccount?.id} isRead={isReadByPeer}/>
                                                                 <ChatListCallIcon message={getLastMessage(chat.chat_id)}/>
@@ -4330,6 +4405,28 @@ export default function MainContainer({setPage}) {
                                                         </div>
                                                     )}
 
+                                                    {item?.reply_to?.id > 0 && (
+                                                        <div
+                                                            className="message-reply"
+                                                            role="button"
+                                                            tabIndex={0}
+                                                            title="Go to the message"
+                                                            onClick={() => goToMessage(Number(item.reply_to.id))}
+                                                            onKeyDown={(e) => {
+                                                                if (e.key === "Enter" || e.key === " ") {
+                                                                    e.preventDefault();
+                                                                    goToMessage(Number(item.reply_to.id));
+                                                                }
+                                                            }}
+                                                        >
+                                                            <span className="message-reply-name">
+                                                                {Number(item.reply_to.from_user_id) === Number(myAccount?.id)
+                                                                    ? "You"
+                                                                    : <EmojiText text={userDisplayName(currChatProfile) || currChatProfile?.name || ""}/>}
+                                                            </span>
+                                                            <span className="message-reply-text">{replyPreviewText(item.reply_to)}</span>
+                                                        </div>
+                                                    )}
                                                     {photos.length > 0 && (
                                                         <MessagePhotos photos={photos} chatId={item?.chat?.id} messageId={item?.id} uploadId={!item.failed && item.client_message_id && ((item.pending) || (hasUploadProgress(item.client_message_id) && !isRevealed(item.client_message_id))) ? item.client_message_id : null}/>
                                                     )}
@@ -4425,6 +4522,28 @@ export default function MainContainer({setPage}) {
                     (display: none), оно меряет высоту как 0 и текст съезжает вниз. */}
                 {selectedChat && (
                 <div id="ChatComposer" ref={composerRef}>
+                    {replyTo && !messagingRestricted && (
+                        <div className="composer-reply" style={attachments.length > 0 ? {bottom: "calc(100% + 96px)"} : undefined}>
+                            <span className="composer-reply-icon" aria-hidden="true"><MenuReplyIcon/></span>
+                            <div className="composer-reply-body">
+                                <span className="composer-reply-name">
+                                    Reply to {Number(replyTo?.user_data?.from_user?.id) === Number(myAccount?.id)
+                                        ? "yourself"
+                                        : <EmojiText text={userDisplayName(currChatProfile) || currChatProfile?.name || ""}/>}
+                                </span>
+                                <span className="composer-reply-text">{replyPreviewText(replySnapshotOf(replyTo))}</span>
+                            </div>
+                            <button
+                                type="button"
+                                className="composer-reply-close"
+                                aria-label="Cancel reply"
+                                onMouseDown={(event) => event.preventDefault()}
+                                onClick={() => setReplyTo(null)}
+                            >
+                                <CloseIcon/>
+                            </button>
+                        </div>
+                    )}
                     {attachments.length > 0 && !messagingRestricted && (
                         <div className="composer-attachments" role="list" aria-label="Photos to send">
                             {attachments.map((a) => (
@@ -4515,6 +4634,12 @@ export default function MainContainer({setPage}) {
                                 };
                             }}
                             onKeyDown={(event) => {
+                                // Esc — отменить ответ
+                                if (event.key === "Escape" && replyTo) {
+                                    event.preventDefault();
+                                    setReplyTo(null);
+                                    return;
+                                }
                                 // Enter — отправить, Shift+Enter — новая строка
                                 if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                                     event.preventDefault();
@@ -4748,6 +4873,12 @@ export default function MainContainer({setPage}) {
                         aria-label="Message actions"
                         onKeyDown={handleMessageMenuKeyDown}
                     >
+                        {messageMenu.canReply && (
+                            <button type="button" role="menuitem" className="message-menu-item" onClick={replyMenuMessage}>
+                                <span className="message-menu-icon"><MenuReplyIcon/></span>
+                                <span className="message-menu-label">Reply</span>
+                            </button>
+                        )}
                         {messageMenu.canPin && (
                             <button type="button" role="menuitem" className="message-menu-item" onClick={pinMenuMessage}>
                                 <span className="message-menu-icon"><MenuPinIcon/></span>
@@ -4772,7 +4903,7 @@ export default function MainContainer({setPage}) {
                                 <span className="message-menu-label">Message info</span>
                             </button>
                         )}
-                        {(messageMenu.canPin || messageMenu.canCopy || messageMenu.canForward || messageMenu.canShowInfo)
+                        {(messageMenu.canReply || messageMenu.canPin || messageMenu.canCopy || messageMenu.canForward || messageMenu.canShowInfo)
                             && (messageMenu.canDeleteForMe || messageMenu.canDeleteForEveryone) && (
                             <div className="message-menu-sep"/>
                         )}
