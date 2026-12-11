@@ -18,6 +18,9 @@ localStorage.setItem("DEVICE_VERSION", "1.0");
 
 applyStoredTheme(); // цвета выбранной темы — до первого кадра
 consoleWarn();
+// Правая кнопка и долгое нажатие открывают только меню самого сайта: свои
+// обработчики (React) отрабатывают раньше, браузерное меню не показываем нигде.
+document.addEventListener('contextmenu', (event) => event.preventDefault());
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
     <BrowserRouter>

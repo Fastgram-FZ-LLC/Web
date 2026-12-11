@@ -674,9 +674,9 @@ export default function MainContainer({setPage}) {
         document.body.classList.add("is-resizing-sidebar");
 
         let currentWidth = size.width;
-        // С открытыми настройками схлопывать сайдбар нельзя: панель настроек
-        // в колонку аватарок не помещается, поэтому упираемся в минимальную ширину.
-        const allowCompact = !openUserMenu;
+        // Пока в сайдбаре не список чатов (настройки, результаты поиска), схлопывать
+        // его нельзя: в колонку аватарок они не помещаются — упираемся в минимальную ширину.
+        const allowCompact = !openUserMenu && !search.trim();
 
         const onMove = (e) => {
             const pointerX = e.clientX;
@@ -777,7 +777,7 @@ export default function MainContainer({setPage}) {
 
     // Если настройки всё же открылись при схлопнутом сайдбаре — разворачиваем его.
     useEffect(() => {
-        if (openUserMenu && isSidebarCompact) snapSidebarTo(getDefaultSidebarWidth());
+        if ((openUserMenu || search.trim()) && isSidebarCompact) snapSidebarTo(getDefaultSidebarWidth());
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [openUserMenu, isSidebarCompact]);
 

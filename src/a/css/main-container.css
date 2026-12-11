@@ -1021,8 +1021,8 @@ body.is-resizing-sidebar * {
 
 .typing-dots {
     display: inline-flex;
-    gap: 2px;
-    margin-left: 3px;
+    gap: 3px;
+    margin-left: 6px;
     vertical-align: middle;
 }
 
