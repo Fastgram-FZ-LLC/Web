@@ -2698,6 +2698,19 @@ padding-top: -50%;
     background: rgba(255, 255, 255, 0.1);
 }
 
+/* пометка «изменено» рядом со временем */
+.message-edited {
+    opacity: 0.7;
+    margin-right: 2px;
+}
+
+.composer-reply.is-editing .composer-reply-body,
+.composer-reply.is-editing .composer-reply-name,
+.composer-reply.is-editing .composer-reply-icon {
+    color: var(--fg-accent2);
+    border-color: var(--fg-accent2);
+}
+
 /* сообщение, к которому перешли из поиска, — короткая вспышка */
 .message.is-search-hit {
     animation: fg-search-hit 1.8s ease-out;

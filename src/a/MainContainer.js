@@ -54,6 +54,7 @@ import ChatBubbleIcon from '@mui/icons-material/ChatBubbleOutlineRounded';
 import MarkReadIcon from '@mui/icons-material/MarkChatReadOutlined';
 import MenuCopyIcon from "@mui/icons-material/ContentCopyOutlined";
 import MenuReplyIcon from "@mui/icons-material/ReplyOutlined";
+import MenuEditIcon from "@mui/icons-material/EditOutlined";
 import MenuForwardIcon from "@mui/icons-material/ForwardOutlined";
 import MenuInfoIcon from "@mui/icons-material/InfoOutlined";
 import MenuDeleteMineIcon from "@mui/icons-material/DeleteOutlineOutlined";
@@ -669,6 +670,9 @@ export default function MainContainer({setPage}) {
     const [forwarding, setForwarding] = useState(null);
     // Сообщение, на которое отвечаем (следующее отправленное станет ответом на него).
     const [replyTo, setReplyTo] = useState(null);
+    // Сообщение, которое исправляем: текст уже в поле, «отправить» сохранит исправление.
+    const [editing, setEditing] = useState(null);
+    const applyEditedRef = useRef(null);
     const [messageInfo, setMessageInfo] = useState(null);
     const snapTimerRef = useRef(null);
     const hintTimerRef = useRef(null);
@@ -1224,6 +1228,10 @@ export default function MainContainer({setPage}) {
 
     // Send message
     async function sendMessage() {
+        if (editing) {
+            await submitEdit();
+            return;
+        }
         // выбраны фото — ждём, пока все сожмутся, и отправляем одним сообщением,
         // текст из поля — подписью
         if (attachments.length) {
@@ -1787,6 +1795,11 @@ export default function MainContainer({setPage}) {
                     return new Map(prev).set(chatId, data['is_pinned'] && data['message'] ? [data['message'], ...rest] : rest);
                 });
                 if (data['is_pinned']) setPinnedIdx(0);
+                return;
+            }
+            // сообщение исправили (я с другого устройства или собеседник)
+            if (type === "message_edited" && msg) {
+                applyEditedRef.current?.(msg);
                 return;
             }
             if (type === "message_deleted" && msg) {
@@ -3055,6 +3068,10 @@ export default function MainContainer({setPage}) {
     // другой чат — выбранные фото не переносим
     useEffect(() => {
         setReplyTo(null);
+        setEditing((prev) => {
+            if (prev) setMessage("");
+            return null;
+        });
         clearAttachments();
         setDropActive(false);
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3624,10 +3641,13 @@ export default function MainContainer({setPage}) {
         const canForward = hasText;
         // ответить можно на отправленное и только там, где можно писать
         const canReply = saved && !callRecord(item) && !currChatProfile?.is_blocked && !currChatProfile?.is_blocked_by_peer;
+        // исправить можно своё отправленное: текст или подпись к фото
+        const itemType = String(item?.contents?.type || "text");
+        const canEdit = isOwn && canReply && (itemType === "text" || itemType === "photo");
         const canShowInfo = saved;
         // закрепить можно только отправленное и только там, где можно писать
         const canPin = saved && !callRecord(item) && !currChatProfile?.is_blocked && !currChatProfile?.is_blocked_by_peer;
-        if (!canCopy && !canForward && !canShowInfo && !canDeleteForMe && !canPin && !canReply) return;
+        if (!canCopy && !canForward && !canShowInfo && !canDeleteForMe && !canPin && !canReply && !canEdit) return;
         event.preventDefault();
         event.stopPropagation();
         setMessageMenu({
@@ -3637,6 +3657,7 @@ export default function MainContainer({setPage}) {
             canCopy,
             canForward,
             canReply,
+            canEdit,
             canShowInfo,
             canDeleteForMe,
             canDeleteForEveryone,
@@ -3715,11 +3736,93 @@ export default function MainContainer({setPage}) {
         }
     };
 
+    // Исправленное сообщение — на место прежнего во всех списках, что держит страница.
+    applyEditedRef.current = (msg) => {
+        const key = `${msg?.chat?.id}:${msg?.id}`;
+        const keyOf = (m) => `${m?.chat?.id}:${m?.id}`;
+        const swap = (m) => (keyOf(m) === key
+            ? {
+                ...m,
+                contents: {...m.contents, text: msg?.contents?.text ?? m?.contents?.text ?? ""},
+                info: {...m.info, is_edited: true, edited_at: msg?.info?.edited_at ?? m?.info?.edited_at},
+            }
+            : m);
+        setUserMessages((prev) => (prev.some((m) => keyOf(m) === key) ? prev.map(swap) : prev));
+        setOlderByChat((prev) => {
+            const list = prev.get(msg?.chat?.id);
+            if (!list || !list.some((m) => keyOf(m) === key)) return prev;
+            return new Map(prev).set(msg.chat.id, list.map(swap));
+        });
+        // и в сохранённой в браузере истории, ещё не показанной
+        const parked = parkedRef.current.get(msg?.chat?.id);
+        if (parked?.messages.some((m) => keyOf(m) === key)) {
+            parked.messages = parked.messages.map(swap);
+            saveHistoryChat(msg.chat.id, parked.messages, parked.complete);
+        }
+    };
+
+    const editMenuMessage = () => {
+        const item = messageMenu?.message;
+        const canEdit = messageMenu?.canEdit;
+        closeMessageMenu();
+        if (!item || !canEdit) return;
+        setReplyTo(null);
+        setEditing(item);
+        setMessage(String(item?.contents?.text ?? ""));
+        setTimeout(() => {
+            const input = messageInputRef.current;
+            if (!input) return;
+            input.focus();
+            input.setSelectionRange?.(input.value.length, input.value.length);
+        }, 0);
+    };
+
+    const cancelEditing = () => {
+        setEditing(null);
+        setMessage("");
+        stopMyTyping();
+    };
+
+    // Сохранить исправление: сервер меняет сообщение у обоих и рассылает событие.
+    const submitEdit = async () => {
+        const item = editing;
+        if (!item) return;
+        const text = message.trim();
+        const type = String(item?.contents?.type || "text");
+        if (type === "text" && !text) {
+            showTopHint("The message can't be empty", 2500);
+            return;
+        }
+        if (text === String(item?.contents?.text ?? "").trim()) {
+            cancelEditing();
+            return;
+        }
+        const chatId = Number(item?.chat?.id ?? currentChatId);
+        const messageId = Number(item?.id);
+        const reqId = `edit-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        try {
+            const res = await askWS("edit-message", {
+                chat_id: chatId, message_id: messageId, text, req_id: reqId,
+            }, (payload) => payload?.req_id === reqId, 8000);
+            if (!res?.is_ok) {
+                showTopHint(res?.error || "Could not edit the message", 3500);
+                return;
+            }
+            if (res.message && res.changed !== false) applyEditedRef.current?.(res.message);
+            setEditing(null);
+            setMessage("");
+            stopMyTyping();
+        } catch (e) {
+            showTopHint("Could not edit the message", 3500);
+        }
+    };
+
     const replyMenuMessage = () => {
         const item = messageMenu?.message;
         const canReply = messageMenu?.canReply;
         closeMessageMenu();
         if (!item || !canReply) return;
+        if (editing) cancelEditing();
         setReplyTo(item);
         setTimeout(() => messageInputRef.current?.focus(), 0);
     };
@@ -4370,6 +4473,7 @@ export default function MainContainer({setPage}) {
                                         // время закреплено в правом нижнем углу пузыря.
                                         const timeSpacer = (
                                             <small className={`message-time-spacer${pinned ? " is-pinned" : ""}`} aria-hidden="true">
+                                                {item?.info?.is_edited ? "edited " : ""}
                                                 {new Date((item?.info?.sent_at ?? 0) * 1000)
                                                     .toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}
                                                 {messageAuthor === "MessageFromMe" && !item.pending && !item.failed && (
@@ -4443,6 +4547,7 @@ export default function MainContainer({setPage}) {
                                                                 {pinnedSelf && <OnlyYouIcon className="message-pin-private"/>}
                                                             </span>
                                                         )}
+                                                        {item?.info?.is_edited && <span className="message-edited">edited </span>}
                                                         {new Date((item?.info?.sent_at ?? 0) * 1000)
                                                             .toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}
                                                         {/* одна галочка — доставлено на сервер, две — прочитано */}
@@ -4522,7 +4627,25 @@ export default function MainContainer({setPage}) {
                     (display: none), оно меряет высоту как 0 и текст съезжает вниз. */}
                 {selectedChat && (
                 <div id="ChatComposer" ref={composerRef}>
-                    {replyTo && !messagingRestricted && (
+                    {editing && !messagingRestricted && (
+                        <div className="composer-reply is-editing">
+                            <span className="composer-reply-icon" aria-hidden="true"><MenuEditIcon/></span>
+                            <div className="composer-reply-body">
+                                <span className="composer-reply-name">Editing message</span>
+                                <span className="composer-reply-text">{replyPreviewText(replySnapshotOf(editing))}</span>
+                            </div>
+                            <button
+                                type="button"
+                                className="composer-reply-close"
+                                aria-label="Cancel editing"
+                                onMouseDown={(event) => event.preventDefault()}
+                                onClick={cancelEditing}
+                            >
+                                <CloseIcon/>
+                            </button>
+                        </div>
+                    )}
+                    {replyTo && !editing && !messagingRestricted && (
                         <div className="composer-reply" style={attachments.length > 0 ? {bottom: "calc(100% + 96px)"} : undefined}>
                             <span className="composer-reply-icon" aria-hidden="true"><MenuReplyIcon/></span>
                             <div className="composer-reply-body">
@@ -4634,10 +4757,11 @@ export default function MainContainer({setPage}) {
                                 };
                             }}
                             onKeyDown={(event) => {
-                                // Esc — отменить ответ
-                                if (event.key === "Escape" && replyTo) {
+                                // Esc — отменить ответ или исправление
+                                if (event.key === "Escape" && (replyTo || editing)) {
                                     event.preventDefault();
-                                    setReplyTo(null);
+                                    if (editing) cancelEditing();
+                                    else setReplyTo(null);
                                     return;
                                 }
                                 // Enter — отправить, Shift+Enter — новая строка
@@ -4879,6 +5003,12 @@ export default function MainContainer({setPage}) {
                                 <span className="message-menu-label">Reply</span>
                             </button>
                         )}
+                        {messageMenu.canEdit && (
+                            <button type="button" role="menuitem" className="message-menu-item" onClick={editMenuMessage}>
+                                <span className="message-menu-icon"><MenuEditIcon/></span>
+                                <span className="message-menu-label">Edit</span>
+                            </button>
+                        )}
                         {messageMenu.canPin && (
                             <button type="button" role="menuitem" className="message-menu-item" onClick={pinMenuMessage}>
                                 <span className="message-menu-icon"><MenuPinIcon/></span>
@@ -4903,7 +5033,7 @@ export default function MainContainer({setPage}) {
                                 <span className="message-menu-label">Message info</span>
                             </button>
                         )}
-                        {(messageMenu.canReply || messageMenu.canPin || messageMenu.canCopy || messageMenu.canForward || messageMenu.canShowInfo)
+                        {(messageMenu.canReply || messageMenu.canEdit || messageMenu.canPin || messageMenu.canCopy || messageMenu.canForward || messageMenu.canShowInfo)
                             && (messageMenu.canDeleteForMe || messageMenu.canDeleteForEveryone) && (
                             <div className="message-menu-sep"/>
                         )}
