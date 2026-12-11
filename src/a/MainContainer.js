@@ -3197,12 +3197,13 @@ export default function MainContainer({setPage}) {
 
     // шапка чата: открыть/закрыть карточку собеседника
     function toggleHeadProfileCard() {
-        if (isSavedChat) return;
-        if (profileCardOpen && profileCardWho === "peer") {
+        // в «Избранном» собеседник — я сам: открывается мой профиль
+        const who = isSavedChat ? "me" : "peer";
+        if (profileCardOpen && profileCardWho === who) {
             setProfileCardOpen(false);
             return;
         }
-        setProfileCardWho("peer");
+        setProfileCardWho(who);
         setProfileCardOpen(true);
     }
 
@@ -4559,12 +4560,14 @@ export default function MainContainer({setPage}) {
                                 )}
                             </div>
                             <div id='RightChatMenu'>
+                                {!isSavedChat && (
                                 <IconButton
                                     className={`chat-head-btn${isChatMuted(currChatProfile) ? " is-muted" : ""}`}
                                     aria-label="Notifications"
                                     aria-haspopup="menu"
                                     onClick={(e) => setMuteMenuAnchor(e.currentTarget)}
                                 ><NotificationIcon/></IconButton>
+                                )}
                                 {!isSavedChat && (
                                     <IconButton className="chat-head-btn" aria-label="Call" onClick={handleCall}><CallIcon/></IconButton>
                                 )}
@@ -5200,15 +5203,13 @@ export default function MainContainer({setPage}) {
                 transitionDuration={140}
             >
                 <div className="message-menu" role="menu" aria-label="Chat actions" onKeyDown={handleMessageMenuKeyDown}>
-                    {!isSavedChat && (
-                        <button type="button" role="menuitem" className="message-menu-item" onClick={() => {
-                            setChatMenuAnchor(null);
-                            toggleHeadProfileCard();
-                        }}>
-                            <span className="message-menu-icon"><MenuPersonIcon/></span>
-                            <span className="message-menu-label">View profile</span>
-                        </button>
-                    )}
+                    <button type="button" role="menuitem" className="message-menu-item" onClick={() => {
+                        setChatMenuAnchor(null);
+                        toggleHeadProfileCard();
+                    }}>
+                        <span className="message-menu-icon"><MenuPersonIcon/></span>
+                        <span className="message-menu-label">View profile</span>
+                    </button>
                     <button type="button" role="menuitem" className="message-menu-item" onClick={() => {
                         setChatMenuAnchor(null);
                         openChatSearch();
@@ -5216,6 +5217,7 @@ export default function MainContainer({setPage}) {
                         <span className="message-menu-icon"><MenuSearchIcon/></span>
                         <span className="message-menu-label">Search in chat</span>
                     </button>
+                    {!isSavedChat && (
                     <button type="button" role="menuitem" className="message-menu-item" onClick={() => {
                         setMuteMenuAnchor(chatMenuAnchor);
                         setChatMenuAnchor(null);
@@ -5223,6 +5225,7 @@ export default function MainContainer({setPage}) {
                         <span className="message-menu-icon">{isChatMuted(currChatProfile) ? <MenuBellOffIcon/> : <MenuBellIcon/>}</span>
                         <span className="message-menu-label">{isChatMuted(currChatProfile) ? "Notifications off" : "Mute notifications"}</span>
                     </button>
+                    )}
                     <button type="button" role="menuitem" className="message-menu-item" onClick={() => {
                         setChatMenuAnchor(null);
                         closeChatView();
