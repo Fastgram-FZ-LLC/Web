@@ -38,7 +38,16 @@ export async function createKeys() {
 }
 
 export async function commitment(fingerprint, publicKey) {
-    return toBase64(await sha256(`fg-call-commit-v1|${fingerprint}|${publicKey}`));
+    return toBase64(await sha256(`fg-call-commit-v2|${fingerprint}|${publicKey}`));
+}
+
+const FRAME_SALT = "fg-call-frame-v2";
+
+export async function frameKeyOf(material) {
+    const base = await crypto.subtle.importKey("raw", material, "HKDF", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey(
+        {name: "HKDF", hash: "SHA-256", salt: encoder.encode(FRAME_SALT), info: new Uint8Array(128)},
+        base, {name: "AES-GCM", length: 256}, false, ["encrypt", "decrypt"]);
 }
 
 // → {code, send: {audio, video}, receive: {audio, video}}
@@ -58,9 +67,10 @@ export async function deriveSecrets({
     const digits = new DataView(await crypto.subtle.deriveBits(hkdf("code"), base, 64));
     const group = (offset) => String(digits.getUint32(offset) % 10000).padStart(4, "0");
 
-    // у каждого направления и вида дорожки свой ключ
-    const frameKey = (label) => crypto.subtle.deriveKey(
-        hkdf(label), base, {name: "AES-GCM", length: 256}, false, ["encrypt", "decrypt"]);
+    // У каждого направления и вида дорожки свой ключ. Выводим его в два шага, как
+    // FrameCryptor в приложении для Android: сначала материал из общего секрета,
+    // из материала — ключ кадров (HKDF, соль FRAME_SALT, info — 128 нулей).
+    const frameKey = async (label) => frameKeyOf(await crypto.subtle.deriveBits(hkdf(label), base, 256));
     const keysOf = async (side) => ({audio: await frameKey(`${side} audio`), video: await frameKey(`${side} video`)});
 
     return {

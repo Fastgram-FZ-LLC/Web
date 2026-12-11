@@ -11,7 +11,7 @@ function pipe(readable, writable, {op, kind}) {
             if (!keys) return;
             const data = op === "encrypt"
                 ? await encryptFrame(frame.data, keys.send[kind], headerBytes(kind, frame.type))
-                : await decryptFrame(frame.data, keys.receive[kind]);
+                : await decryptFrame(frame.data, keys.receive[kind], headerBytes(kind, frame.type));
             if (!data) return;
             frame.data = data;
             controller.enqueue(frame);
