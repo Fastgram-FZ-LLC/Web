@@ -1,6 +1,8 @@
 import {Img} from "../../utils/ImageMgr";
-import {Button, MenuItem, Paper, Select, TextField} from '@mui/material';
+import {Button, IconButton, InputAdornment, MenuItem, Paper, Select, TextField} from '@mui/material';
 import SimCardIcon from '@mui/icons-material/SimCard';
+import VisibilityRoundedIcon from '@mui/icons-material/VisibilityRounded';
+import VisibilityOffRoundedIcon from '@mui/icons-material/VisibilityOffRounded';
 import {countryCodes} from "../../utils/CountryCodes";
 import * as Flags from 'country-flag-icons/string/3x2';
 import {useRef, useState, useEffect, useLayoutEffect} from "react";
@@ -10,6 +12,7 @@ import {
     handleVerificationCodeChange,
     handleSubmitLogin,
     handleSubmitVerifyCode,
+    handleSubmitPassword,
     validateEmail,
     isValidName,
     handleSubmitProfileData,
@@ -73,6 +76,9 @@ export default function AuthContainer(props) {
     const [RegVerifyEmailCodeLength, setRegVerifyEmailCodeLength] = useState(0);
     const [RegEmailCode, setRegEmailCode] = useState("");
     const [RegEmailCodeErr, setRegEmailCodeErr] = useState(undefined);
+    // Двухэтапная проверка: {hint}, когда после кода сервер ждёт ещё и пароль.
+    const [passwordStep, setPasswordStep] = useState(null);
+    const [password, setPassword] = useState("");
     // ISO-коды стран, заблокированных на сервере (BLOCKED_COUNTRIES в fastcore).
     const [blockedCountries, setBlockedCountries] = useState(() => new Set());
 
@@ -105,13 +111,27 @@ export default function AuthContainer(props) {
         if (isSelectedBlocked) return;
         setLoginSubmitValueRaw((prev) => (isSubmitError(prev) ? "SUBMIT" : prev));
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [phoneNumber, countryCode, VerificationCode, firstName, lastName, email, RegEmailCode]);
+    }, [phoneNumber, countryCode, VerificationCode, firstName, lastName, email, RegEmailCode, password]);
 
     // Ð¿Ñ€Ð¸ Ð¿ÐµÑ€ÐµÑ…Ð¾Ð´Ðµ Ð½Ð° ÑÐ»ÐµÐ´ÑƒÑŽÑ‰Ð¸Ð¹ ÑˆÐ°Ð³ ÑÐ±Ñ€Ð°ÑÑ‹Ð²Ð°ÐµÐ¼ Ñ‚ÐµÐºÑÑ‚ ÐºÐ½Ð¾Ð¿ÐºÐ¸,
     // Ñ‡Ñ‚Ð¾Ð±Ñ‹ ÑÑ‚Ð°Ñ€Ð¾Ðµ ÑÐ¾Ð¾Ð±Ñ‰ÐµÐ½Ð¸Ðµ Ð¾Ð± Ð¾ÑˆÐ¸Ð±ÐºÐµ Ð½Ðµ Ð¾ÑÑ‚Ð°Ð²Ð°Ð»Ð¾ÑÑŒ Ð½Ð° ÑÐºÑ€Ð°Ð½Ðµ
     useEffect(() => {
         setLoginSubmitValue("SUBMIT");
-    }, [EnterVerifyCode, EnterProfileData, isRegVerifyEmail]);
+    }, [EnterVerifyCode, EnterProfileData, isRegVerifyEmail, passwordStep]);
+
+    // Сервер перестал ждать пароль — возвращаемся к номеру (он остаётся в поле).
+    const handleLoginLost = () => {
+        setPasswordStep(null);
+        setPassword("");
+        setEnterVerifyCode(null);
+        setVerificationCode("");
+        Swal.fire({
+            title: 'Fastgram',
+            text: 'Time is up. Please sign in again.',
+            icon: 'info',
+            confirmButtonText: 'OK',
+        });
+    };
 
     // Ошибки без типа запроса (type "null").
     useEffect(() => {
@@ -174,9 +194,16 @@ export default function AuthContainer(props) {
     return (
         <>
             <div id="auth-container" onKeyDown={handleEnterKey}>
-                <AuthHat/>
+                <AuthHat hint={passwordStep ? "Two-step verification is on for this account" : undefined}/>
                 {
-                    !isRegVerifyEmail ? (
+                    passwordStep ? (
+                        <PasswordInput
+                            password={password}
+                            setPassword={setPassword}
+                            hint={passwordStep.hint}
+                            isWrong={loginSubmitValue === "INVALID_PASSWORD"}
+                        />
+                    ) : !isRegVerifyEmail ? (
                         !EnterProfileData ? (
                             <AuthForm
                                 EnterVerifyCode={EnterVerifyCode}
@@ -262,6 +289,10 @@ export default function AuthContainer(props) {
                     RegEmailCode={RegEmailCode}
                     RegVerifyEmailCodeLength={RegVerifyEmailCodeLength}
                     setRegEmailCodeErr={setRegEmailCodeErr}
+                    passwordStep={passwordStep}
+                    setPasswordStep={setPasswordStep}
+                    password={password}
+                    onLoginLost={handleLoginLost}
 
 
                 />
@@ -271,7 +302,7 @@ export default function AuthContainer(props) {
 }
 
 
-export function AuthHat() {
+export function AuthHat({hint = "Please authorize to continue"}) {
     // Пока логотип не загрузился (первый визит, пустой кеш) — на его месте
     // крутится анимация ожидания; после загрузки логотип плавно проявляется.
     const [logoLoaded, setLogoLoaded] = useState(false);
@@ -289,7 +320,7 @@ export function AuthHat() {
             </div>
             <span id='auth-title'>Fastgram</span>
             <br/>
-            <span id='auth-action-hint'>Please authorize to continue</span>
+            <span id='auth-action-hint'>{hint}</span>
             <br/>
         </>
     );
@@ -420,7 +451,11 @@ export function SubmitBtn(
         isRegVerifyEmail,
         RegEmailCode,
         RegVerifyEmailCodeLength,
-        setRegEmailCodeErr
+        setRegEmailCodeErr,
+        passwordStep,
+        setPasswordStep,
+        password,
+        onLoginLost
     }
 ) {
     // Покачивание кнопки при каждой ошибке (submitErrorTick растёт на каждую).
@@ -455,7 +490,9 @@ export function SubmitBtn(
                 variant="contained"
                 disableElevation
 
-                onClick={!isRegVerifyEmail ? !EnterProfileData ? !EnterVerifyCode
+                onClick={passwordStep ? (event) => {
+                    handleSubmitPassword({event, password, setLoginSubmitValue, onLoginLost})
+                } : !isRegVerifyEmail ? !EnterProfileData ? !EnterVerifyCode
                     ? (event) => {
                         handleSubmitLogin({
                             event,
@@ -487,7 +524,8 @@ export function SubmitBtn(
                             decrypt,
                             setLoginSubmitValue,
                             setEnterProfileData,
-                            setIsEmailRequiredByCfg
+                            setIsEmailRequiredByCfg,
+                            setPasswordStep
                         })
                     } : (event) => {
                     handleSubmitProfileData({
@@ -919,6 +957,54 @@ export function PhoneInput({
                 }}
             ></TextField>
         </>
+    );
+}
+
+
+// Пароль двухэтапной проверки — последний шаг входа после кода.
+export function PasswordInput({password, setPassword, hint, isWrong}) {
+    const [isShown, setIsShown] = useState(false);
+    return (
+        <TextField
+            className="auth-plain-field"
+            id="two-step-password"
+            name="password"
+            type={isShown ? "text" : "password"}
+            autoFocus
+            error={isWrong}
+            label="Password"
+            variant="outlined"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            helperText={hint ? `Hint: ${hint}` : undefined}
+            InputLabelProps={{
+                style: {color: '#B0CFFF'},
+            }}
+            FormHelperTextProps={{
+                style: {color: '#B0CFFF', overflowWrap: "anywhere"},
+            }}
+            inputProps={{
+                maxLength: 128,
+                autoCapitalize: 'none', spellCheck: false,
+            }}
+            InputProps={{
+                endAdornment: (
+                    <InputAdornment position="end">
+                        <IconButton
+                            edge="end"
+                            aria-label={isShown ? "Hide password" : "Show password"}
+                            // курсор остаётся в поле
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={() => setIsShown((shown) => !shown)}
+                            style={{color: '#B0CFFF'}}
+                        >
+                            {isShown ? <VisibilityOffRoundedIcon/> : <VisibilityRoundedIcon/>}
+                        </IconButton>
+                    </InputAdornment>
+                ),
+            }}
+        />
     );
 }
 

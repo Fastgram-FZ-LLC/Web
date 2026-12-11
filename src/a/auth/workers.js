@@ -333,7 +333,8 @@ export async function handleSubmitVerifyCode({
                                                  VerificationCodeMaxLen,
                                                  setLoginSubmitValue,
                                                  setEnterProfileData,
-                                                 setIsEmailRequiredByCfg
+                                                 setIsEmailRequiredByCfg,
+                                                 setPasswordStep
                                              }) {
     if (event && event.preventDefault) event.preventDefault();
 
@@ -365,6 +366,12 @@ export async function handleSubmitVerifyCode({
         endRequest("auth2");
     }
 
+    // Код верный, но у аккаунта включена двухэтапная проверка — нужен ещё пароль.
+    if (payload['err_code'] === "#PASSWORD_NEEDED") {
+        setPasswordStep({hint: String(payload['hint'] || "")});
+        return;
+    }
+
     if (!payload['is_ok']) {
         console.error(payload);
         setLoginSubmitValue(serverErrorCode(payload, "CODE_IS_INVALID"));
@@ -390,6 +397,58 @@ export async function handleSubmitVerifyCode({
     }
 
     // данные уже есть — регистрация завершена, сразу входим
+    finishAuthentication(payload['user']);
+}
+
+
+// Сервер больше не ждёт пароль (вышло время, переподключились) — вход заново.
+const LOGIN_LOST_ERRORS = new Set(["CODE_EXPIRED", "AUTH_TOKEN_INCORRECT", "PROHIBITED_METHOD"]);
+
+// Последний шаг входа в аккаунт с двухэтапной проверкой.
+export async function handleSubmitPassword({
+                                               event,
+                                               password,
+                                               setLoginSubmitValue,
+                                               onLoginLost
+                                           }) {
+    if (event && event.preventDefault) event.preventDefault();
+
+    if (password === "") {
+        setLoginSubmitValue("PASSWORD_REQUIRED");
+        return;
+    }
+
+    // защита от второго клика: неверные попытки сервер считает
+    if (!tryBeginRequest("auth_password")) return;
+
+    setLoginSubmitValue("PLEASE WAIT...");
+
+    let payload;
+    try {
+        payload = await requestWS("auth_password", {
+            type: "auth_password",
+            password,
+            token: localStorage.getItem("DC1-DEVICE-TOKEN")
+        });
+    } catch (e) {
+        console.error(e);
+        setLoginSubmitValue("CONNECTION_ERROR");
+        return;
+    } finally {
+        endRequest("auth_password");
+    }
+
+    if (!payload['is_ok']) {
+        console.error(payload);
+        const errCode = serverErrorCode(payload, "UNKNOWN_ERROR");
+        if (LOGIN_LOST_ERRORS.has(errCode)) {
+            onLoginLost();
+        } else {
+            setLoginSubmitValue(errCode);
+        }
+        return;
+    }
+
     finishAuthentication(payload['user']);
 }
 
