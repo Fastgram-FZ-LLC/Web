@@ -1182,6 +1182,28 @@ export default function MainContainer({setPage}) {
     // фото к сообщению (см. «Фото к сообщению» ниже)
     const [attachments, setAttachments] = useState([]); // {id, url, promise, ready}
     const attachmentsRef = useRef(attachments);
+    // Панель ответа/исправления лежит над полем ввода: лента оставляет под ней место,
+    // чтобы последнее сообщение не пряталось за ней (--fg-composer-extra).
+    useLayoutEffect(() => {
+        const viewport = chatViewportRef.current;
+        const composer = composerRef.current;
+        if (!viewport || !composer) return undefined;
+        const content = document.getElementById("ChatContent");
+        const bar = composer.querySelector(".composer-reply");
+        const apply = () => {
+            const extra = bar ? bar.offsetHeight + 8 + (attachments.length > 0 ? 96 : 0) : 0;
+            if (viewport.style.getPropertyValue("--fg-composer-extra") === `${extra}px`) return;
+            // лента была прокручена до низа — остаёмся внизу, последнее сообщение не прячется
+            const atBottom = content && content.scrollHeight - content.scrollTop - content.clientHeight < 8;
+            viewport.style.setProperty("--fg-composer-extra", `${extra}px`);
+            if (atBottom) content.scrollTop = content.scrollHeight;
+        };
+        apply();
+        if (!bar) return undefined;
+        const observer = new ResizeObserver(apply);
+        observer.observe(bar);
+        return () => observer.disconnect();
+    }, [selectedChat, replyTo, editing, attachments.length]);
     attachmentsRef.current = attachments;
     const sendingPhotosRef = useRef(false);
     const photoInputRef = useRef(null);
@@ -4473,7 +4495,7 @@ export default function MainContainer({setPage}) {
                                         // время закреплено в правом нижнем углу пузыря.
                                         const timeSpacer = (
                                             <small className={`message-time-spacer${pinned ? " is-pinned" : ""}`} aria-hidden="true">
-                                                {item?.info?.is_edited ? "edited " : ""}
+                                                {item?.info?.is_edited && <span className="message-edited">edited</span>}
                                                 {new Date((item?.info?.sent_at ?? 0) * 1000)
                                                     .toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}
                                                 {messageAuthor === "MessageFromMe" && !item.pending && !item.failed && (
@@ -4547,7 +4569,7 @@ export default function MainContainer({setPage}) {
                                                                 {pinnedSelf && <OnlyYouIcon className="message-pin-private"/>}
                                                             </span>
                                                         )}
-                                                        {item?.info?.is_edited && <span className="message-edited">edited </span>}
+                                                        {item?.info?.is_edited && <span className="message-edited">edited</span>}
                                                         {new Date((item?.info?.sent_at ?? 0) * 1000)
                                                             .toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}
                                                         {/* одна галочка — доставлено на сервер, две — прочитано */}

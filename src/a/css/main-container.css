@@ -316,7 +316,7 @@ body.is-resizing-sidebar * {
     padding: 1rem;
     /* снизу — место под поле ввода: последние сообщения видны над ним,
        а при прокрутке уходят под него */
-    padding-bottom: calc(var(--fg-composer-h) + var(--fg-composer-gap) + 1rem);
+    padding-bottom: calc(var(--fg-composer-h) + var(--fg-composer-extra, 0px) + var(--fg-composer-gap) + 1rem);
     /* сообщения — в колонке поля ввода (#ChatComposer: min(720px, 100% - 64px)
        по центру), чуть шире него: на 20px с каждой стороны */
     padding-inline: max(1.5rem, calc((100% - var(--fg-chat-col)) / 2 - 20px));
@@ -2701,7 +2701,7 @@ padding-top: -50%;
 /* пометка «изменено» рядом со временем */
 .message-edited {
     opacity: 0.7;
-    margin-right: 2px;
+    margin-right: 7px;
 }
 
 .composer-reply.is-editing .composer-reply-body,
