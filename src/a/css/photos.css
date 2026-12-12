@@ -711,6 +711,38 @@
     animation: voice-rec-blink 1s ease-in-out infinite;
 }
 .voice-rec-time { font-variant-numeric: tabular-nums; font-weight: 600; }
-.voice-rec-hint { margin-left: auto; font-size: 0.8rem; opacity: 0.65; }
+.voice-rec-wave {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
+    overflow: hidden;
+}
+.voice-rec-wave i {
+    flex: 0 0 3px;
+    height: max(3px, calc(var(--h) * 100%));
+    border-radius: 2px;
+    background: currentColor;
+    opacity: 0.75;
+    animation: voice-bar-in 160ms ease-out;
+}
+@keyframes voice-bar-in { from { transform: scaleY(0.2); opacity: 0; } }
+
+.message-audio-track { display: contents; }
+.message-wave { position: relative; display: block; height: 28px; }
+.message-wave-bars { position: absolute; inset: 0; display: flex; align-items: center; gap: 2px; }
+.message-wave-bars i {
+    flex: 1 1 0;
+    height: max(3px, calc(var(--h) * 100%));
+    border-radius: 2px;
+    background: currentColor;
+    opacity: 0.35;
+    transition: height 300ms ease, opacity 150ms linear;
+}
+.message-wave-bars i.is-played { opacity: 1; }
+.message-wave .message-audio-seek { position: absolute; inset: 0; height: 100%; opacity: 0; }
 @keyframes voice-rec-blink { 50% { opacity: 0.25; } }
 @media (prefers-reduced-motion: reduce) { .voice-rec-dot { animation: none; } }

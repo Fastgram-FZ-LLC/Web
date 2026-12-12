@@ -1205,6 +1205,7 @@ export default function MainContainer({setPage}) {
     const [voiceRec, setVoiceRec] = useState(null);
     const [voiceSeconds, setVoiceSeconds] = useState(0);
     const recorderRef = useRef(null);
+    const voiceWaveRef = useRef(null);
     const [uploadQuota, setUploadQuota] = useState(null); // сколько загружено за сегодня (с сервера)
     const refreshQuota = useCallback(() => {
         fetchUploadQuota().then((q) => q && setUploadQuota(q), () => {});
@@ -1529,6 +1530,8 @@ export default function MainContainer({setPage}) {
         };
         recorder.onstop = () => {
             clearInterval(state.timer);
+            clearInterval(state.meter);
+            state.audio?.close().catch(() => {});
             stream.getTracks().forEach((t) => t.stop());
             if (recorderRef.current === state) recorderRef.current = null;
             setVoiceRec(null);
@@ -1545,6 +1548,26 @@ export default function MainContainer({setPage}) {
             const file = new File([blob], `voice-${Date.now()}.${ext}`, {type: blob.type});
             sendFileMessage(file, "", {durationMs});
         };
+        // Дорожка во время записи: громкость микрофона несколько раз в секунду.
+        try {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            const audio = new AudioContextClass();
+            const analyser = audio.createAnalyser();
+            analyser.fftSize = 512;
+            audio.createMediaStreamSource(stream).connect(analyser);
+            const data = new Uint8Array(analyser.fftSize);
+            state.meter = setInterval(() => {
+                const wave = voiceWaveRef.current;
+                if (!wave) return;
+                analyser.getByteTimeDomainData(data);
+                const rms = Math.sqrt(data.reduce((sum, v) => sum + (v - 128) * (v - 128), 0) / data.length) / 128;
+                const bar = document.createElement("i");
+                bar.style.setProperty("--h", Math.min(1, Math.sqrt(rms) * 1.6).toFixed(2));
+                wave.appendChild(bar);
+                while (wave.childElementCount > 120) wave.firstElementChild.remove();
+            }, 80);
+            state.audio = audio;
+        } catch (e) { /* без дорожки запись всё равно идёт */ }
         recorderRef.current = state;
         setVoiceRec({startedAt: state.startedAt});
         setVoiceSeconds(0);
@@ -5116,7 +5139,7 @@ export default function MainContainer({setPage}) {
                                 <span className="voice-rec-time">
                                     {Math.floor(voiceSeconds / 60)}:{String(voiceSeconds % 60).padStart(2, "0")}
                                 </span>
-                                <span className="voice-rec-hint">Recording… press send</span>
+                                <span className="voice-rec-wave" ref={voiceWaveRef} aria-hidden="true"/>
                             </div>
                         )}
                         <IconButton

@@ -10,12 +10,41 @@ import {fetchMessageFileBlob, fileSizeLabel} from "../utils/Files";
 // имя файла и подписи выводятся только текстом.
 
 const urlCache = new Map(); // «чат:сообщение» → Promise<адрес Blob>
+const peakCache = new Map(); // «чат:сообщение» → высоты столбиков дорожки
+export const WAVE_BARS = 44;
+
+// Громкость по отрезкам записи: для дорожки голосового.
+async function readPeaks(blob) {
+    const Context = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!Context) return null;
+    const data = await blob.arrayBuffer();
+    const context = new Context(1, 1, 44100);
+    const audio = await new Promise((resolve, reject) => context.decodeAudioData(data, resolve, reject));
+    const samples = audio.getChannelData(0);
+    const size = Math.max(1, Math.floor(samples.length / WAVE_BARS));
+    const peaks = Array.from({length: WAVE_BARS}, (_, bar) => {
+        let sum = 0;
+        let count = 0;
+        for (let i = bar * size; i < Math.min(samples.length, (bar + 1) * size); i += 8) {
+            sum += samples[i] * samples[i];
+            count++;
+        }
+        return count ? Math.sqrt(sum / count) : 0;
+    });
+    const max = Math.max(...peaks) || 1;
+    return peaks.map((peak) => peak / max);
+}
 let activeAudio = null; // играет одно за раз
 
 function loadUrl(key, chatId, messageId, file, mimeHint, onProgress) {
     let pending = urlCache.get(key);
     if (!pending) {
-        pending = fetchMessageFileBlob(chatId, messageId, file, mimeHint, onProgress).then((blob) => URL.createObjectURL(blob));
+        pending = fetchMessageFileBlob(chatId, messageId, file, mimeHint, onProgress).then((blob) => {
+            if (mimeHint.startsWith("audio/") && !peakCache.has(key)) {
+                peakCache.set(key, readPeaks(blob).catch(() => null));
+            }
+            return URL.createObjectURL(blob);
+        });
         urlCache.set(key, pending);
         pending.catch(() => urlCache.delete(key));
         // не копим бесконечно: старые адреса отпускаем
@@ -56,6 +85,20 @@ export function AudioPlayer({chatId, messageId, file, voice, uploadId, failed, o
     const [rate, setRate] = useState(1);
     const sent = useUploadFraction(uploadId);
     const uploading = Boolean(uploadId) && !failed;
+    const [peaks, setPeaks] = useState(null);
+
+    // Голосовое подгружается сразу: дорожка видна ещё до нажатия.
+    useEffect(() => {
+        if (!voice || uploading || !(Number(messageId) > 0)) return undefined;
+        let alive = true;
+        loadUrl(key, chatId, messageId, file, voice.mime_type || "audio/mp4", () => {})
+            .then(() => peakCache.get(key))
+            .then((found) => alive && found && setPeaks(found))
+            .catch(() => {});
+        return () => {
+            alive = false;
+        };
+    }, [key, uploading]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => () => {
         const audio = audioRef.current;
@@ -105,8 +148,9 @@ export function AudioPlayer({chatId, messageId, file, voice, uploadId, failed, o
         }
     }
 
-    function seek(value) {
-        const audio = audioRef.current;
+    async function seek(value) {
+        const audio = audioRef.current || (voice && !uploading && Number(messageId) > 0
+            ? await ensureAudio().catch(() => null) : null);
         if (!audio) return;
         audio.currentTime = Number(value) || 0;
         setTime(audio.currentTime);
@@ -135,17 +179,30 @@ export function AudioPlayer({chatId, messageId, file, voice, uploadId, failed, o
             </button>
             <div className="message-audio-body">
                 {!voice && <span className="message-audio-name">{file?.name || "Audio"}</span>}
-                <input
-                    type="range"
-                    className="message-audio-seek"
-                    aria-label="Position"
-                    min={0}
-                    max={duration || 1}
-                    step={0.05}
-                    value={Math.min(time, duration || 1)}
-                    disabled={state !== "ready"}
-                    onChange={(e) => seek(e.target.value)}
-                />
+                <span className={voice ? "message-wave" : "message-audio-track"}>
+                    {voice && (
+                        <span className="message-wave-bars" aria-hidden="true">
+                            {Array.from({length: WAVE_BARS}, (_, bar) => (
+                                <i
+                                    key={bar}
+                                    className={bar / WAVE_BARS < time / (duration || 1) ? "is-played" : undefined}
+                                    style={{"--h": peaks ? peaks[bar] : 0}}
+                                />
+                            ))}
+                        </span>
+                    )}
+                    <input
+                        type="range"
+                        className="message-audio-seek"
+                        aria-label="Position"
+                        min={0}
+                        max={duration || 1}
+                        step={0.05}
+                        value={Math.min(time, duration || 1)}
+                        disabled={!voice && state !== "ready"}
+                        onChange={(e) => seek(e.target.value)}
+                    />
+                </span>
                 <span className="message-audio-time">
                     {formatTime(shown)}{!voice && file?.size ? ` · ${fileSizeLabel(file.size)}` : ""}
                 </span>
