@@ -81,6 +81,7 @@ import {takeChatCache, writeChatCache} from "../utils/ChatCache";
 import {dropHistoryChat, loadHistory, saveHistoryChat, setHistorySyncedAt} from "../utils/HistoryCache";
 import {avatarSrc} from "../utils/Avatars";
 import {ensureWebPushSubscription, notificationPermission, requestWebPush} from "../utils/WebPush";
+import {clearDeepLink, pendingDeepLink} from "../utils/DeepLink";
 import VerifiedBadge from "./components/VerifiedBadge";
 import {EmojiText, splitEmoji, normalizeEmojiText, emojiOnlyCount} from "./emoji/Emoji";
 import MessageText from "./MessageText";
@@ -3191,6 +3192,45 @@ export default function MainContainer({setPage}) {
         if (entry.chat_id != null) removeFromUnread(entry.chat_id);
     };
 
+    // Пришли по ссылке fast.pp.ua/username: как только сессия принята сервером,
+    // ищем этого человека и открываем чат с ним.
+    const openDeepLinkRef = useRef(null);
+    openDeepLinkRef.current = async () => {
+        const username = pendingDeepLink();
+        if (!username) return;
+        clearDeepLink();
+        const wanted = username.toLowerCase();
+        if (String(myAccount?.username || "").toLowerCase() === wanted) {
+            handleOpenSaved();
+            return;
+        }
+        const requestId = `link-${Date.now()}`;
+        try {
+            const res = await askWS("search", {query: username, request_id: requestId},
+                (p) => p.request_id === requestId);
+            const found = Object.values(res.items || {})
+                .find((item) => String(item.username || "").toLowerCase() === wanted);
+            if (!found) {
+                showTopHint(`@${username} was not found`, 4000);
+                return;
+            }
+            openChat(found.id, found.chat_id);
+            setCurrChatProfile(found);
+            removeFromUnread(found.chat_id);
+            setSearch("");
+            await dbmgr('acc1', 'users', 'set', {key: found.id, value: found});
+        } catch (error) {
+            console.error("Could not open the chat from the link:", error);
+            showTopHint(`Couldn't open @${username}`, 4000);
+        }
+    };
+    useEffect(() => {
+        const open = () => openDeepLinkRef.current();
+        if (isSessionReady()) open();
+        window.addEventListener("fg:session-ready", open);
+        return () => window.removeEventListener("fg:session-ready", open);
+    }, []);
+
     // Карточка профиля: изменить поля чата здесь же (в списке и в открытом чате).
     const updateChatFields = (chatId, fields) => {
         setUserChats((prev) => prev.map((c) => (c.chat_id === chatId ? {...c, ...fields} : c)));
@@ -4925,7 +4965,7 @@ export default function MainContainer({setPage}) {
                                                     {call ? (
                                                         <CallRecordRow call={call} own={messageAuthor === "MessageFromMe"} onCall={handleCall} timeSpace={timeSpacer}/>
                                                     ) : (
-                                                        <MessageText text={item?.contents?.text ?? ""}/>
+                                                        <MessageText text={item?.contents?.text ?? ""} entities={item?.contents?.entities}/>
                                                     )}
                                                     {!call && timeSpacer}
                                                     <small id={`Time${messageAuthor}`}>

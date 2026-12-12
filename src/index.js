@@ -10,12 +10,14 @@ import {consoleWarn} from "./utils/DevToolsMgr";
 import {startEmojiCache} from "./utils/EmojiCache";
 import "./a/css/themes.css";
 import {applyStoredTheme} from "./utils/Themes";
+import {captureDeepLink} from "./utils/DeepLink";
 
 
 // localStorage.clear();
 localStorage.setItem("DEVICE_DESC", "Fastgram Official Web client");
 localStorage.setItem("DEVICE_VERSION", "1.0");
 
+captureDeepLink(); // fast.pp.ua/username → /?to=username
 applyStoredTheme(); // цвета выбранной темы — до первого кадра
 consoleWarn();
 // Правая кнопка и долгое нажатие открывают только меню самого сайта: свои
