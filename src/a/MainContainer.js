@@ -461,6 +461,19 @@ function askWS(type, extra, match, timeoutMs = 15000) {
     });
 }
 
+// Переход в чат по @username: шапка и переписка мягко въезжают справа.
+function animateChatSwitch() {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    requestAnimationFrame(() => {
+        document.querySelectorAll("#ChatHead, #ChatContent").forEach((element, index) => {
+            element.animate(
+                [{opacity: 0, transform: "translateX(36px) scale(0.98)"}, {opacity: 1, transform: "none"}],
+                {duration: 420, delay: index * 50, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "backwards"},
+            );
+        });
+    });
+}
+
 // Порядок сообщений в чате: номер на сервере, затем время отправки.
 function compareMessages(a, b) {
     const ai = Number(a?.id) || 0;
@@ -3217,7 +3230,19 @@ export default function MainContainer({setPage}) {
             handleOpenSaved();
             return;
         }
+        // собеседник уже в списке — открываем сразу, без запроса к серверу
+        const known = userChats.find((c) => !c.is_saved_messages && c.user_id != null
+            && String(c.username || "").toLowerCase() === wanted);
+        if (known) {
+            const entry = {...known, id: known.user_id};
+            openChat(entry.id, entry.chat_id);
+            setCurrChatProfile(entry);
+            if (entry.chat_id != null) removeFromUnread(entry.chat_id);
+            animateChatSwitch();
+            return;
+        }
         const requestId = `link-${Date.now()}`;
+        showTopHint(`Opening @${username}…`, 1500);
         try {
             const res = await askWS("search", {query: username, request_id: requestId},
                 (p) => p.request_id === requestId);
@@ -3230,6 +3255,7 @@ export default function MainContainer({setPage}) {
             openChat(found.id, found.chat_id);
             setCurrChatProfile(found);
             removeFromUnread(found.chat_id);
+            animateChatSwitch();
             setSearch("");
             await dbmgr('acc1', 'users', 'set', {key: found.id, value: found});
         } catch (error) {
