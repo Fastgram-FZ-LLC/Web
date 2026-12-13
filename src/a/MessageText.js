@@ -25,7 +25,7 @@ function confirmOpen(event, href) {
 const STYLE_TAGS = {bold: "strong", italic: "em", underline: "u", strike: "s", code: "code", pre: "pre"};
 
 // Кусок текста [start, end): режем по границам форматирования и оборачиваем в теги.
-function renderStyled(text, start, end, styles) {
+function renderStyled(text, start, end, styles, clean = (piece) => piece) {
     const cuts = new Set([start, end]);
     styles.forEach((s) => [s.offset, s.offset + s.length].forEach((at) => at > start && at < end && cuts.add(at)));
     const points = [...cuts].sort((a, b) => a - b);
@@ -36,8 +36,17 @@ function renderStyled(text, start, end, styles) {
             .reduce((child, s) => {
                 const Tag = STYLE_TAGS[s.type];
                 return <Tag key={`${from}-${s.type}`}>{child}</Tag>;
-            }, <EmojiText key={`t${from}`} text={text.slice(from, to)}/>);
+            }, <EmojiText key={`t${from}`} text={clean(text.slice(from, to))}/>);
     });
+}
+
+// Строка в списке чатов: то же форматирование, без ссылок; пустые строки не занимают места.
+export function PreviewText({text, entities}) {
+    const source = String(text ?? "");
+    const oneBreak = (piece) => piece.replace(/\n\s*\n/g, "\n");
+    const styles = Array.isArray(entities) ? entities.filter((e) => STYLE_TAGS[e?.type] && e.length > 0) : [];
+    if (!styles.length) return <EmojiText text={oneBreak(source)}/>;
+    return renderStyled(source, 0, source.length, styles, oneBreak);
 }
 
 // Текст сообщения: ссылки и @username подсвечены, смайлики — картинками, форматирование — тегами.

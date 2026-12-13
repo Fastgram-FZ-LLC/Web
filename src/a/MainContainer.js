@@ -84,7 +84,7 @@ import {ensureWebPushSubscription, notificationPermission, requestWebPush} from 
 import {clearDeepLink, pendingDeepLink} from "../utils/DeepLink";
 import VerifiedBadge from "./components/VerifiedBadge";
 import {EmojiText, splitEmoji, normalizeEmojiText, emojiOnlyCount} from "./emoji/Emoji";
-import MessageText from "./MessageText";
+import MessageText, {PreviewText} from "./MessageText";
 import Swal from 'sweetalert2';
 
 export const current_chat_super_id  = { id: null };
@@ -3699,6 +3699,7 @@ export default function MainContainer({setPage}) {
     function processMessageToChatList(message, other_name, isSaved = false) {
         if (!message) return "No messages";
 
+        let entities = null;
         let sender = "You";
         let msg = "Message";
 
@@ -3717,7 +3718,9 @@ export default function MainContainer({setPage}) {
 
             // Определяем текст
             const photoCount = messagePhotos(message).length;
-            if (photoCount) {
+            if (isUnsupported(message)) {
+                msg = "Unsupported message";
+            } else if (photoCount) {
                 msg = message.contents?.text || (photoCount > 1 ? `${photoCount} photos` : "Photo");
             } else if (messageFile(message) && !message.contents?.text) {
                 msg = `File: ${messageFile(message).name}`;
@@ -3737,10 +3740,10 @@ export default function MainContainer({setPage}) {
         } else {
             return "Unknown message";
         }
-        if (sender === "" || isSaved) {
-            return `${msg}`;
-        }
-        return `${sender}: ${msg}`;
+        // форматирование — только когда в строке сам текст сообщения
+        if (msg === message.contents?.text) entities = message.contents?.entities;
+        const prefix = sender === "" || isSaved ? "" : `${sender}: `;
+        return (<>{prefix}<PreviewText text={msg} entities={entities}/></>);
     }
 
     function formatDate(timestamp) {
@@ -4654,11 +4657,13 @@ export default function MainContainer({setPage}) {
                                                                 <span className="chat-item-typing">typing<span className="typing-dots" aria-hidden="true"><i/><i/><i/></span></span>
                                                             ) : ownTypingChats.get(chat.chat_id) && !chat.is_saved_messages ? (
                                                                 <span className="chat-item-typing">you are typing<span className="typing-dots" aria-hidden="true"><i/><i/><i/></span></span>
-                                                            ) : (<>
-                                                                <ChatListTicks message={getLastMessage(chat.chat_id)} myId={myAccount?.id} isRead={isReadByPeer}/>
-                                                                <ChatListCallIcon message={getLastMessage(chat.chat_id)}/>
-                                                                <EmojiText text={processMessageToChatList(getLastMessage(chat.chat_id), chat.name, chat.is_saved_messages)}/>
-                                                            </>)}
+                                                            ) : (
+                                                                <span className="chat-item-preview"><span>
+                                                                    <ChatListTicks message={getLastMessage(chat.chat_id)} myId={myAccount?.id} isRead={isReadByPeer}/>
+                                                                    <ChatListCallIcon message={getLastMessage(chat.chat_id)}/>
+                                                                    {processMessageToChatList(getLastMessage(chat.chat_id), chat.name, chat.is_saved_messages)}
+                                                                </span></span>
+                                                            )}
                                                                 {isChatInUnread(chat.chat_id) && <span className={`unread-badge${isChatMuted(chat) ? " is-muted" : ""}`}></span>}</p>
                                                         </div>
                                                     </div>

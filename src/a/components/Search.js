@@ -124,7 +124,7 @@ export function SearchResults({
                                         : `${item.first_name ?? ""} ${item.last_name || ""}`.trim()}/> {item['is_verified'] &&
                                     <VerifiedBadge/>}
                                 </h2>
-                                <p style={{color: "rgba(var(--fg-ink-rgb), 0.6)"}}><ChatListCallIcon message={getLastMessage(item.chat_id)}/><EmojiText text={processMessageToChatList(getLastMessage(item.chat_id), item.name, item.is_saved_messages)}/> {isChatInUnread(item.chat_id) && <span className="unread-badge"></span>}</p>
+                                <p style={{color: "rgba(var(--fg-ink-rgb), 0.6)"}}><span className="chat-item-preview"><span><ChatListCallIcon message={getLastMessage(item.chat_id)}/>{processMessageToChatList(getLastMessage(item.chat_id), item.name, item.is_saved_messages)}</span></span> {isChatInUnread(item.chat_id) && <span className="unread-badge"></span>}</p>
 
                             </div>
                         </div>
