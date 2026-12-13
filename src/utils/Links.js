@@ -46,6 +46,17 @@ function toHref(link) {
     return `${secure ? "https" : "http"}://${link}`;
 }
 
+// @username: не часть почты, слова или адреса
+const MENTION = /(?<![\p{L}\p{N}_@./-])@([A-Za-z][A-Za-z0-9_]{2,31})(?![\p{L}\p{N}_@]|\.[\p{L}\p{N}])/gu;
+
+// [{start, end, username}] по порядку появления.
+export function findMentions(text) {
+    const source = String(text ?? "");
+    if (!source.includes("@")) return [];
+    return Array.from(source.matchAll(MENTION),
+        (match) => ({start: match.index, end: match.index + match[0].length, username: match[1]}));
+}
+
 // [{start, end, text, href}] по порядку появления.
 export function findLinks(text) {
     const source = String(text ?? "");

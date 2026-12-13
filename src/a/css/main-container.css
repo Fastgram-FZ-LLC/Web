@@ -3022,6 +3022,30 @@ padding-top: -50%;
     -webkit-touch-callout: none;
 }
 .message .message-link:hover { filter: brightness(1.15); }
+.message .message-mention { text-decoration: none; font-weight: 600; }
+
+.message-unsupported {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px 8px 8px;
+    border-radius: 14px;
+    border: 1px dashed rgba(var(--fg-ink-rgb), 0.25);
+    background: rgba(var(--fg-ink-rgb), 0.06);
+    text-align: left;
+}
+.message-unsupported-icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: rgba(var(--fg-ink-rgb), 0.1);
+    color: var(--fg-accent);
+}
+.message-unsupported strong { display: block; font-size: 0.95em; }
+.message-unsupported span span { display: block; font-size: 0.8em; opacity: 0.65; }
 
 .message code, .message pre {
     font-family: var(--fg-font-mono);

@@ -198,7 +198,19 @@ function replySnapshotOf(item) {
     };
 }
 
+// Что эта версия умеет показать. Сообщение другого вида (от более новой) —
+// вместо текста пишем, что оно не поддерживается.
+const SUPPORTED_TYPES = new Set(["text", "photo", "voice", "file", "call"]);
+
+function isUnsupported(item) {
+    const type = String(item?.contents?.type || "text");
+    if (!SUPPORTED_TYPES.has(type)) return true;
+    if (item?.pending || item?.failed) return false;
+    return (type === "voice" && !messageVoice(item)?.file) || (type === "file" && !messageFile(item));
+}
+
 function replyPreviewText(reply) {
+    if (reply?.content_type && !SUPPORTED_TYPES.has(reply.content_type)) return "Unsupported message";
     const text = String(reply?.text ?? "").trim().replace(/\s+/g, " ");
     if (text) return text;
     if (reply?.content_type === "photo") return "Photo";
@@ -3195,10 +3207,11 @@ export default function MainContainer({setPage}) {
     // Пришли по ссылке fast.pp.ua/username: как только сессия принята сервером,
     // ищем этого человека и открываем чат с ним.
     const openDeepLinkRef = useRef(null);
-    openDeepLinkRef.current = async () => {
-        const username = pendingDeepLink();
+    openDeepLinkRef.current = async (mentioned) => {
+        // тот же путь и для @username, на который нажали в сообщении
+        const username = mentioned || pendingDeepLink();
         if (!username) return;
-        clearDeepLink();
+        if (!mentioned) clearDeepLink();
         const wanted = username.toLowerCase();
         if (String(myAccount?.username || "").toLowerCase() === wanted) {
             handleOpenSaved();
@@ -4003,7 +4016,7 @@ export default function MainContainer({setPage}) {
     const openMessageMenu = (event, item) => {
         const isOwn = Number(item?.user_data?.from_user?.id) === Number(myAccount?.id);
         const saved = !item?.pending && !item?.failed && Number(item?.id) > 0;
-        const hasText = Boolean(item?.contents?.text) && !callRecord(item);
+        const hasText = Boolean(item?.contents?.text) && !callRecord(item) && !isUnsupported(item);
         const canDeleteForMe = isOwn && saved;
         const canDeleteForEveryone = isOwn && saved;
         const canCopy = hasText;
@@ -4873,6 +4886,7 @@ export default function MainContainer({setPage}) {
                                         const jumbo = photos.length ? 0 : emojiOnlyCount(item['contents']?.['text']);
                                         const jumboClass = jumbo ? ` is-jumbo jumbo-${jumbo}` : "";
                                         const call = callRecord(item);
+                                        const unsupported = isUnsupported(item);
                                         const pinned = pinnedIds.has(Number(item.id));
                                         const pinnedSelf = pinned && pinnedList.find((m) => Number(m?.id) === Number(item.id))?.info?.pin_scope === "self";
                                         // Невидимая копия времени: держит для него место в конце
@@ -4891,7 +4905,7 @@ export default function MainContainer({setPage}) {
                                         return (
                                             <Fragment key={rowKey(item)}>
                                                 <div
-                                                    className={`message ${messageAuthor}${jumboClass}${isSeriesEnd ? " has-tail" : ""}${photos.length ? " has-photo" : ""}${messageFile(item) || messageVoice(item) ? " is-file" : ""}${photos.length && !item?.contents?.text ? " is-photo-only" : ""}${item.pending ? " is-pending" : ""}${item.failed ? " is-failed" : ""}${call ? " is-call" : ""}${isNew ? " is-new" : ""}${searchHit && searchHit.chatId === currentChatId && Number(item.id) === searchHit.id ? " is-search-hit" : ""}`}
+                                                    className={`message ${messageAuthor}${jumboClass}${isSeriesEnd ? " has-tail" : ""}${photos.length ? " has-photo" : ""}${messageFile(item) || messageVoice(item) ? " is-file" : ""}${photos.length && !item?.contents?.text ? " is-photo-only" : ""}${item.pending ? " is-pending" : ""}${item.failed ? " is-failed" : ""}${call ? " is-call" : ""}${unsupported ? " is-unsupported" : ""}${isNew ? " is-new" : ""}${searchHit && searchHit.chatId === currentChatId && Number(item.id) === searchHit.id ? " is-search-hit" : ""}`}
                                                     data-msg-id={Number(item.id) > 0 ? item.id : undefined}
                                                     onContextMenu={(event) => openMessageMenu(event, item)}
                                                 >
@@ -4962,10 +4976,23 @@ export default function MainContainer({setPage}) {
                                                             onError={() => showTopHint("Couldn't play the voice message", 3500)}
                                                         />
                                                     )}
-                                                    {call ? (
+                                                    {unsupported ? (
+                                                        <div className="message-unsupported">
+                                                            <span className="message-unsupported-icon" aria-hidden="true">
+                                                                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                                                    <path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>
+                                                                </svg>
+                                                            </span>
+                                                            <span>
+                                                                <strong>Unsupported message</strong>
+                                                                <span>Reload the page to get the latest version</span>
+                                                            </span>
+                                                        </div>
+                                                    ) : call ? (
                                                         <CallRecordRow call={call} own={messageAuthor === "MessageFromMe"} onCall={handleCall} timeSpace={timeSpacer}/>
                                                     ) : (
-                                                        <MessageText text={item?.contents?.text ?? ""} entities={item?.contents?.entities}/>
+                                                        <MessageText text={item?.contents?.text ?? ""} entities={item?.contents?.entities}
+                                                                     onMention={(username) => openDeepLinkRef.current(username)}/>
                                                     )}
                                                     {!call && timeSpacer}
                                                     <small id={`Time${messageAuthor}`}>
