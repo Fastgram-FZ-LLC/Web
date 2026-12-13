@@ -3022,6 +3022,7 @@ padding-top: -50%;
     -webkit-touch-callout: none;
 }
 .message .message-link:hover { filter: brightness(1.15); }
+.message .message-mention { text-decoration: none; }
 
 .message-unsupported {
     display: flex;

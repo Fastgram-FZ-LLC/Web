@@ -69,7 +69,7 @@ export default function MessageText({text, entities, onMention}) {
             parts.push(
                 <a
                     key={`m${link.start}`}
-                    className="message-link"
+                    className="message-link message-mention"
                     href={`https://fast.pp.ua/${link.username}`}
                     draggable={false}
                     onClick={open}
