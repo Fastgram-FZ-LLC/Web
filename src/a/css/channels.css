@@ -170,3 +170,56 @@
 
 .ch-post-author { font-size: 0.8rem; font-weight: 700; color: var(--fg-accent2); margin-bottom: 2px; }
 .ch-menu-page .ch-create + .ch-create { margin-top: -4px; }
+
+/* ---- сообщения как в личных чатах: те же стеклянные пузыри ---- */
+.ch-posts-inner .ch-msg {
+    position: relative;
+    max-width: min(78%, 30rem) !important;
+    min-width: 64px !important;
+    margin: 0 !important;
+    width: fit-content;
+    align-self: flex-start;
+    padding: 9px 12px 6px !important;
+    color: var(--fg-ink);
+}
+.ch-posts-inner .ch-msg.MessageFromMe { align-self: flex-end; }
+.ch-posts-inner .ch-post { display: none; }
+.ch-msg .ch-post-meta { display: flex; justify-content: flex-end; align-items: center; gap: 5px; font-size: 0.74rem; opacity: 0.62; margin-top: 2px; }
+.ch-ticks { color: rgba(var(--fg-ink-rgb), 0.7); }
+.ch-msg.is-pending { opacity: 0.7; }
+.ch-msg.is-failed { border-color: rgba(255, 110, 110, 0.7) !important; }
+.ch-failed { color: #ff8f8f; font-weight: 700; }
+
+/* новый пост выпрыгивает из своего угла, как в Telegram */
+.ch-msg.is-new { animation: ch-pop 0.36s cubic-bezier(0.2, 1.1, 0.3, 1) both; transform-origin: 0 100%; }
+.ch-msg.MessageFromMe.is-new { transform-origin: 100% 100%; }
+@keyframes ch-pop {
+    0% { opacity: 0; transform: translateY(18px) scale(0.84); }
+    60% { opacity: 1; }
+    100% { opacity: 1; transform: none; }
+}
+.ch-day { animation: ch-fade 0.3s ease both; }
+.ch-row { animation: ch-fade 0.28s ease both; }
+@keyframes ch-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* кнопка отправки появляется с первой буквой */
+.ch-send { transition: transform 0.22s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.16s ease; }
+.ch-send:disabled { transform: scale(0.4); opacity: 0; pointer-events: none; }
+.ch-composer-row { align-items: center; }
+.ch-composer textarea { border-radius: 24px; }
+.ch-composer { margin: 0 auto 10px; max-width: 744px; width: calc(100% - 24px); border: 0; border-radius: 30px; background: rgba(var(--fg-dark-rgb), 0.9); box-shadow: 0 8px 26px rgba(0, 0, 0, 0.3); padding: 8px 10px; box-sizing: border-box; }
+.ch-composer textarea { background: transparent; }
+@media (prefers-reduced-motion: reduce) {
+    .ch-msg.is-new, .ch-day, .ch-row { animation: none; }
+    .ch-send { transition: none; }
+}
+
+/* ---- выбор людей ---- */
+.ch-people { display: flex; flex-direction: column; gap: 10px; }
+.ch-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ch-chip { display: inline-flex; align-items: center; gap: 4px; padding: 5px 8px 5px 12px; border: 0; border-radius: 999px; background: rgba(var(--fg-accent2-rgb), 0.25); color: var(--fg-ink); font: inherit; font-size: 0.88rem; cursor: pointer; animation: ch-fade 0.2s ease both; }
+.ch-chip svg { font-size: 16px; }
+.ch-check { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 2px solid rgba(var(--fg-ink-rgb), 0.4); box-sizing: border-box; display: grid; place-items: center; transition: background-color 0.15s ease, border-color 0.15s ease; }
+.ch-check i { width: 10px; height: 6px; border-left: 2px solid #fff; border-bottom: 2px solid #fff; transform: rotate(-45deg) scale(0) translate(1px, -1px); transition: transform 0.2s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.ch-check.is-on { background: var(--fg-accent2); border-color: var(--fg-accent2); }
+.ch-check.is-on i { transform: rotate(-45deg) scale(1) translate(1px, -1px); }

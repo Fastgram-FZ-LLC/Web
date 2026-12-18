@@ -156,6 +156,128 @@ function PostText({text, entities}) {
     );
 }
 
+// Пост пришёл: заменяем серую «отправляется» копию, иначе добавляем в конец.
+function mergePost(list, post) {
+    if (list.some((p) => p.post_id === post.post_id)) return list.map((p) => (p.post_id === post.post_id ? post : p));
+    const temp = list.findIndex((p) => p.pending && p.text === post.text && p.author_id === post.author_id);
+    if (temp >= 0) return list.map((p, i) => (i === temp ? post : p));
+    return [...list, post];
+}
+
+function Ticks() {
+    return (
+        <svg className="ch-ticks" viewBox="0 0 20 12" width="16" height="10" aria-label="Sent">
+            <path d="M1.5 6.5l3.2 3.2L11 3" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+    );
+}
+
+// Кого добавить: ищем людей по имени или @нику и отмечаем галочкой.
+function PeoplePicker({selected, onToggle, exclude = []}) {
+    const [query, setQuery] = useState("");
+    const [people, setPeople] = useState([]);
+    const [busy, setBusy] = useState(false);
+    const seq = useRef(0);
+    useEffect(() => {
+        const text = query.trim().replace(/^@+/, "");
+        if (text.length < 2) {
+            setPeople([]);
+            setBusy(false);
+            return undefined;
+        }
+        setBusy(true);
+        const mine = ++seq.current;
+        const timer = setTimeout(async () => {
+            try {
+                const res = await request("search", {query: text, request_id: `ch-people-${mine}`});
+                if (mine !== seq.current) return;
+                const list = Object.values(res.items || {}).filter((u) => u && u.id && !u.is_saved_messages && !u.is_service_account
+                    && !exclude.includes(u.id));
+                setPeople(list);
+            } catch {
+                if (mine === seq.current) setPeople([]);
+            } finally {
+                if (mine === seq.current) setBusy(false);
+            }
+        }, 280);
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [query]);
+    return (
+        <div className="ch-people">
+            <div className="ch-search">
+                <SearchIcon/>
+                <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search people by name or @username"
+                       autoCapitalize="none" autoCorrect="off" spellCheck={false}/>
+            </div>
+            {selected.size > 0 && (
+                <div className="ch-chips">
+                    {[...selected.values()].map((u) => (
+                        <button type="button" key={u.id} className="ch-chip" onClick={() => onToggle(u)}>
+                            {u.name || u.username || u.id} <CloseIcon/>
+                        </button>
+                    ))}
+                </div>
+            )}
+            <div className="ch-list">
+                {busy && <div className="ch-hint">Searching…</div>}
+                {!busy && query.trim().length >= 2 && !people.length && <div className="ch-hint">Nobody found</div>}
+                {!busy && query.trim().length < 2 && !selected.size && <div className="ch-hint">Type a name or @username</div>}
+                {people.map((u) => (
+                    <button type="button" key={u.id} className="ch-row" onClick={() => onToggle(u)}>
+                        <img src={avatarSrc(u)} alt=""/>
+                        <span className="ch-row-text">
+                            <span className="ch-row-title">{u.name || u.username}</span>
+                            <span className="ch-row-sub">{u.username ? `@${u.username}` : ""}</span>
+                        </span>
+                        <span className={`ch-check${selected.has(u.id) ? " is-on" : ""}`}><i/></span>
+                    </button>
+                ))}
+            </div>
+        </div>
+    );
+}
+
+// Добавить людей в уже созданную группу или канал.
+function AddMembersDialog({channel, onClose}) {
+    const [selected, setSelected] = useState(() => new Map());
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState(null);
+    const toggle = (u) => setSelected((prev) => {
+        const next = new Map(prev);
+        if (next.has(u.id)) next.delete(u.id); else next.set(u.id, u);
+        return next;
+    });
+    const add = async () => {
+        if (!selected.size) return onClose();
+        setBusy(true);
+        try {
+            await request("channel-add-members", {channel_id: channel.channel_id, user_ids: [...selected.keys()]});
+            onClose();
+        } catch (e) {
+            setError(e.message);
+            setBusy(false);
+        }
+    };
+    return (
+        <Portal>
+            <div className="ch-overlay" role="dialog" aria-label="Add members">
+                <div className="ch-bar">
+                    <button type="button" className="ch-icon-btn" aria-label="Back" onClick={onClose}><ArrowBackIcon/></button>
+                    <div className="ch-bar-title">Add members</div>
+                    <button type="button" className="ch-text-btn" disabled={busy || !selected.size} onClick={add}>Add</button>
+                </div>
+                <div className="ch-scroll">
+                    <div className="ch-form">
+                        <PeoplePicker selected={selected} onToggle={toggle}/>
+                        {error && <InlineError message={error} onClose={() => setError(null)}/>}
+                    </div>
+                </div>
+            </div>
+        </Portal>
+    );
+}
+
 function Portal({children}) {
     return createPortal(children, document.body);
 }
@@ -173,7 +295,13 @@ function ChannelEditor({channel, initialKind = "channel", onClose, onSaved, onDe
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(null);
     const [armed, arm] = useTwoStepConfirm();
+    const [members, setMembers] = useState(() => new Map());
     const fileRef = useRef(null);
+    const toggleMember = (u) => setMembers((prev) => {
+        const next = new Map(prev);
+        if (next.has(u.id)) next.delete(u.id); else next.set(u.id, u);
+        return next;
+    });
 
     const shownAvatar = avatar === undefined ? channelAvatar(channel || {title}) : avatar ? avatarSrc(avatar) : avatarSrc({name: title});
     const problem = username ? usernameProblem(username) : editing ? "A channel needs a username." : null;
@@ -206,7 +334,7 @@ function ChannelEditor({channel, initialKind = "channel", onClose, onSaved, onDe
                 res = await request("channel-update", payload, 30000);
             } else {
                 res = await request("channel-create", {
-                    kind, title: name, username: clean, description: description.trim(), avatar_base64: avatar || undefined,
+                    kind, title: name, member_ids: [...members.keys()], username: clean, description: description.trim(), avatar_base64: avatar || undefined,
                 }, 30000);
             }
             rememberAvatar(res.channel);
@@ -269,6 +397,12 @@ function ChannelEditor({channel, initialKind = "channel", onClose, onSaved, onDe
                             <textarea value={description} maxLength={DESCRIPTION_MAX} rows={3} onChange={(e) => setDescription(e.target.value)}
                                       placeholder={`What is this ${word} about?`}/>
                         </label>
+                        {!editing && (
+                            <div className="ch-field">
+                                <span>Add members{members.size ? ` (${members.size})` : ""}</span>
+                                <PeoplePicker selected={members} onToggle={toggleMember}/>
+                            </div>
+                        )}
                         {error && <InlineError message={error} onClose={() => setError(null)}/>}
                         {editing && (
                             <button type="button" className={`ch-danger${armed ? " is-armed" : ""}`} disabled={busy} onClick={remove}>
@@ -295,7 +429,10 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
     const [editingPost, setEditingPost] = useState(null);
     const [editor, setEditor] = useState(false);
     const [menuOpen, setMenuOpen] = useState(false);
+    const [addOpen, setAddOpen] = useState(false);
     const [leaveArmed, armLeave, resetLeave] = useTwoStepConfirm();
+    const knownRef = useRef(new Set()); // посты, что были при открытии: они не «выпрыгивают»
+    const tempRef = useRef(0);
     const listRef = useRef(null);
     const stickRef = useRef(true);
     const lastReadRef = useRef(0);
@@ -334,6 +471,7 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                 if (!alive) return;
                 rememberAvatar(info.channel);
                 setChannel(info.channel);
+                page.posts.forEach((p) => knownRef.current.add(p.post_id));
                 setPosts(page.posts);
                 setHasMore(Boolean(page.has_more));
                 lastReadRef.current = info.channel.last_read_post_id || 0;
@@ -357,7 +495,7 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
             const data = payload?.event_data;
             const type = data?.type;
             if (type === "channel_post" && data.post?.channel_id === channelId) {
-                setPosts((prev) => (prev.some((p) => p.post_id === data.post.post_id) ? prev : [...prev, data.post]));
+                setPosts((prev) => mergePost(prev, data.post));
                 if (data.channel) update(sharedFields(data.channel));
             } else if (type === "channel_post_edited" && data.post?.channel_id === channelId) {
                 setPosts((prev) => prev.map((p) => (p.post_id === data.post.post_id ? data.post : p)));
@@ -412,11 +550,25 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                 setPosts((prev) => prev.map((p) => (p.post_id === res.post.post_id ? res.post : p)));
                 setEditingPost(null);
             } else {
-                const res = await request("channel-post", {
-                    channel_id: channelId, text: value, client_post_id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-                });
+                // в списке сразу, серым; ответ сервера делает его настоящим
+                tempRef.current -= 1;
+                const temp = {post_id: tempRef.current, channel_id: channelId, author_id: me, author_name: "", text: value,
+                    entities: [], sent_at: Math.floor(Date.now() / 1000), pending: true};
                 stickRef.current = true;
-                setPosts((prev) => (prev.some((p) => p.post_id === res.post.post_id) ? prev : [...prev, res.post]));
+                setText("");
+                setPosts((prev) => [...prev, temp]);
+                try {
+                    const res = await request("channel-post", {
+                        channel_id: channelId, text: value, client_post_id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                    });
+                    setPosts((prev) => {
+                        const withoutTemp = prev.filter((p) => p.post_id !== temp.post_id);
+                        return mergePost(withoutTemp, res.post);
+                    });
+                } catch (e) {
+                    setPosts((prev) => prev.map((p) => (p.post_id === temp.post_id ? {...p, pending: false, failed: true} : p)));
+                    setError(e.message);
+                }
             }
             setText("");
         } catch (e) {
@@ -481,6 +633,7 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
         return out;
     }, [posts]);
 
+    if (addOpen) return <AddMembersDialog channel={channel} onClose={() => setAddOpen(false)}/>;
     if (editor) {
         return (
             <ChannelEditor
@@ -514,6 +667,12 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                                 <>
                                     <div className="ch-menu-shade" onClick={() => setMenuOpen(false)}/>
                                     <div className="ch-menu" role="menu">
+                                        {(group || staff) && (
+                                            <button type="button" role="menuitem" onClick={() => {
+                                                setMenuOpen(false);
+                                                setAddOpen(true);
+                                            }}><AddIcon/> Add members</button>
+                                        )}
                                         <button type="button" role="menuitem" onClick={toggleMute}>
                                             {channel.is_muted ? <NotificationsIcon/> : <NotificationsOffIcon/>}
                                             {channel.is_muted ? "Unmute" : "Mute"}
@@ -554,7 +713,10 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                         {rows.map((row) => row.kind === "day" ? (
                             <div key={row.key} className="ch-day"><span>{row.label}</span></div>
                         ) : (
-                            <article key={row.key} className="ch-post">
+                            <article
+                                key={row.key}
+                                className={`message ${group && row.post.author_id === me ? "MessageFromMe" : "MessageFromCompanion"} ch-msg${loading || knownRef.current.has(row.post.post_id) ? "" : " is-new"}${row.post.pending ? " is-pending" : ""}${row.post.failed ? " is-failed" : ""}`}
+                            >
                                 {group && row.post.author_id !== me && (
                                     <div className="ch-post-author">{row.post.author_name || "User"}</div>
                                 )}
@@ -562,8 +724,10 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                                 <div className="ch-post-meta">
                                     {row.post.edited_at ? <span>edited</span> : null}
                                     <span>{timeLabel(row.post.sent_at)}</span>
+                                    {group && row.post.author_id === me && !row.post.pending && !row.post.failed && <Ticks/>}
+                                    {row.post.failed && <span className="ch-failed">not sent</span>}
                                 </div>
-                                {(canChange(row.post) || canRemove(row.post)) && (
+                                {(canChange(row.post) || canRemove(row.post)) && !row.post.pending && (
                                     <div className="ch-post-tools">
                                         {canChange(row.post) && (
                                             <button type="button" aria-label="Edit post" onClick={() => {
