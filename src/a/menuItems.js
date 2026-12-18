@@ -2,18 +2,25 @@ import AccountCircleIcon from '@mui/icons-material/PersonOutlineRounded';
 import NotificationsIcon from '@mui/icons-material/NotificationsNoneRounded';
 import DevicesIcon from '@mui/icons-material/DevicesRounded';
 import PaletteIcon from '@mui/icons-material/PaletteOutlined';
+import CampaignIcon from '@mui/icons-material/CampaignOutlined';
 import LogoutIcon from '@mui/icons-material/LogoutRounded';
 import DevicesMenu from './DevicesMenu';
 import AccountMenu from './AccountMenu';
 import LogoutConfirm from './LogoutConfirm';
 import NotificationsMenu from './NotificationsMenu';
 import AppearanceMenu from './AppearanceMenu';
+import ChannelsMenu from './Channels';
 
 export const menuItems = [
     {
         title: "Account",
         icon: <AccountCircleIcon fontSize="large" />,
         component: (props) => <AccountMenu {...props}/>,
+    },
+    {
+        title: "Channels and groups",
+        icon: <CampaignIcon fontSize="large" />,
+        component: (props) => <ChannelsMenu {...props}/>,
     },
     {
         title: "Notifications",

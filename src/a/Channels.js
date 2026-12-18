@@ -1,0 +1,796 @@
+import {useCallback, useEffect, useMemo, useRef, useState} from "react";
+import {createPortal} from "react-dom";
+import ArrowBackIcon from "@mui/icons-material/ArrowBackRounded";
+import AddIcon from "@mui/icons-material/AddRounded";
+import SearchIcon from "@mui/icons-material/SearchRounded";
+import SendIcon from "@mui/icons-material/SendRounded";
+import CampaignIcon from "@mui/icons-material/CampaignRounded";
+import GroupsIcon from "@mui/icons-material/GroupsRounded";
+import PhotoCameraIcon from "@mui/icons-material/PhotoCameraRounded";
+import NotificationsOffIcon from "@mui/icons-material/NotificationsOffRounded";
+import NotificationsIcon from "@mui/icons-material/NotificationsNoneRounded";
+import EditIcon from "@mui/icons-material/EditRounded";
+import DeleteIcon from "@mui/icons-material/DeleteOutlineRounded";
+import LogoutIcon from "@mui/icons-material/LogoutRounded";
+import CloseIcon from "@mui/icons-material/CloseRounded";
+import {onWS} from "../utils/Websocket";
+import {avatarSrc} from "../utils/Avatars";
+import {request, InlineError, useTwoStepConfirm} from "./settingsCommon";
+import "./css/channels.css";
+
+// Каналы: читать может любой, писать — владелец и админы. Пост хранится на сервере
+// в одном экземпляре, поэтому у всех подписчиков он один и тот же.
+
+const TITLE_MAX = 64;
+const DESCRIPTION_MAX = 255;
+const POST_MAX = 4096;
+const USERNAME_RE = /^[A-Za-z](?:[A-Za-z0-9]|_(?!_))*[A-Za-z0-9]$/;
+const AVATAR_SIZE = 512;
+const AVATAR_MAX_FILE_BYTES = 15 * 1024 * 1024;
+
+// Картинки каналов: в списке сервер их не отдаёт (экономия), запоминаем то, что уже видели.
+const avatarCache = new Map();
+
+function channelAvatar(channel) {
+    const data = channel?.avatar_base64 ?? avatarCache.get(channel?.channel_id);
+    return avatarSrc({avatar_base64: data || null, name: channel?.title || ""});
+}
+
+function rememberAvatar(channel) {
+    if (channel && channel.channel_id != null && "avatar_base64" in channel) {
+        avatarCache.set(channel.channel_id, channel.avatar_base64 || null);
+    }
+}
+
+// Что у канала общее для всех (без роли и отметок самого читателя).
+function sharedFields(channel) {
+    const copy = {...channel};
+    ["role", "is_member", "last_read_post_id", "is_muted", "unread_count"].forEach((key) => delete copy[key]);
+    return copy;
+}
+
+function usernameProblem(value) {
+    const username = String(value || "").trim().replace(/^@+/, "");
+    if (!username) return "A channel needs a username: people find it by it.";
+    if (username.length < 5) return "At least 5 characters.";
+    if (username.length > 32) return "At most 32 characters.";
+    if (!USERNAME_RE.test(username)) {
+        return "Latin letters, digits and single underscores. Start with a letter, don't end with an underscore.";
+    }
+    return null;
+}
+
+async function imageToAvatarBase64(file) {
+    if (!file.type.startsWith("image/")) throw new Error("Choose an image file.");
+    if (file.size > AVATAR_MAX_FILE_BYTES) throw new Error("This image is too large. Choose one under 15 MB.");
+    const url = URL.createObjectURL(file);
+    try {
+        const img = await new Promise((resolve, reject) => {
+            const image = new Image();
+            image.onload = () => resolve(image);
+            image.onerror = () => reject(new Error("Couldn't read this image. Try another one."));
+            image.src = url;
+        });
+        const side = Math.min(img.naturalWidth, img.naturalHeight);
+        if (!side) throw new Error("Couldn't read this image. Try another one.");
+        const size = Math.min(AVATAR_SIZE, side);
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#0c2c25";
+        ctx.fillRect(0, 0, size, size);
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.88);
+        return dataUrl.slice(dataUrl.indexOf(",") + 1);
+    } finally {
+        URL.revokeObjectURL(url);
+    }
+}
+
+function timeLabel(seconds) {
+    if (!seconds) return "";
+    const d = new Date(seconds * 1000);
+    const now = new Date();
+    if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+    const days = (now - d) / 86400000;
+    if (days < 7) return d.toLocaleDateString([], {weekday: "short"});
+    return d.toLocaleDateString([], {day: "numeric", month: "short"});
+}
+
+function dayLabel(seconds) {
+    const d = new Date(seconds * 1000);
+    const now = new Date();
+    if (d.toDateString() === now.toDateString()) return "Today";
+    const y = new Date(now);
+    y.setDate(now.getDate() - 1);
+    if (d.toDateString() === y.toDateString()) return "Yesterday";
+    return d.toLocaleDateString([], {day: "numeric", month: "long", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric"});
+}
+
+function membersLabel(count, group = false) {
+    const word = group ? "member" : "subscriber";
+    return `${count} ${count === 1 ? word : word + "s"}`;
+}
+
+const isGroup = (channel) => channel?.kind === "group";
+const kindWord = (channel) => (isGroup(channel) ? "group" : "channel");
+
+function myId() {
+    try {
+        return Number(JSON.parse(localStorage.getItem("DC1-USR-ACC"))?.id) || 0;
+    } catch {
+        return 0;
+    }
+}
+
+// Текст поста с форматированием (позиции сервер считает в единицах UTF-16, как и JS).
+function PostText({text, entities}) {
+    const parts = useMemo(() => {
+        if (!entities?.length) return [text];
+        const marks = new Array(text.length + 1).fill(null).map(() => new Set());
+        entities.forEach((e) => {
+            for (let i = e.offset; i < Math.min(e.offset + e.length, text.length); i += 1) marks[i].add(e.type);
+        });
+        const out = [];
+        let start = 0;
+        const sig = (i) => [...marks[i]].sort().join(",");
+        for (let i = 1; i <= text.length; i += 1) {
+            if (i === text.length || sig(i) !== sig(start)) {
+                out.push({text: text.slice(start, i), kinds: [...marks[start]]});
+                start = i;
+            }
+        }
+        return out;
+    }, [text, entities]);
+    return (
+        <>
+            {parts.map((part, index) => {
+                if (typeof part === "string") return part;
+                if (!part.kinds.length) return part.text;
+                const cls = part.kinds.map((k) => `ch-fmt-${k}`).join(" ");
+                return <span key={index} className={cls}>{part.text}</span>;
+            })}
+        </>
+    );
+}
+
+function Portal({children}) {
+    return createPortal(children, document.body);
+}
+
+// ---------------- создание и правка ----------------
+
+function ChannelEditor({channel, initialKind = "channel", onClose, onSaved, onDeleted}) {
+    const editing = Boolean(channel);
+    const kind = editing ? (channel.kind || "channel") : initialKind;
+    const word = kind === "group" ? "group" : "channel";
+    const [title, setTitle] = useState(channel?.title || "");
+    const [username, setUsername] = useState(channel?.username || "");
+    const [description, setDescription] = useState(channel?.description || "");
+    const [avatar, setAvatar] = useState(undefined); // undefined — не трогали, null — убрать
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState(null);
+    const [armed, arm] = useTwoStepConfirm();
+    const fileRef = useRef(null);
+
+    const shownAvatar = avatar === undefined ? channelAvatar(channel || {title}) : avatar ? avatarSrc(avatar) : avatarSrc({name: title});
+    const problem = username ? usernameProblem(username) : editing ? "A channel needs a username." : null;
+
+    const pick = async (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file) return;
+        try {
+            setAvatar(await imageToAvatarBase64(file));
+            setError(null);
+        } catch (e) {
+            setError(e.message);
+        }
+    };
+
+    const save = async () => {
+        const name = title.trim();
+        if (!name) return setError("Enter a name for the channel.");
+        const bad = usernameProblem(username);
+        if (bad) return setError(bad);
+        setBusy(true);
+        setError(null);
+        try {
+            const clean = username.trim().replace(/^@+/, "");
+            let res;
+            if (editing) {
+                const payload = {channel_id: channel.channel_id, title: name, username: clean, description: description.trim()};
+                if (avatar !== undefined) payload.avatar_base64 = avatar;
+                res = await request("channel-update", payload, 30000);
+            } else {
+                res = await request("channel-create", {
+                    kind, title: name, username: clean, description: description.trim(), avatar_base64: avatar || undefined,
+                }, 30000);
+            }
+            rememberAvatar(res.channel);
+            onSaved(res.channel);
+        } catch (e) {
+            setError(e.message);
+            setBusy(false);
+        }
+    };
+
+    const remove = async () => {
+        if (!armed) return arm();
+        setBusy(true);
+        try {
+            await request("channel-delete", {channel_id: channel.channel_id});
+            onDeleted?.(channel.channel_id);
+        } catch (e) {
+            setError(e.message);
+            setBusy(false);
+        }
+    };
+
+    return (
+        <Portal>
+            <div className="ch-overlay" role="dialog" aria-label={editing ? `Edit ${word}` : `New ${word}`}>
+                <div className="ch-bar">
+                    <button type="button" className="ch-icon-btn" aria-label="Back" onClick={onClose}><ArrowBackIcon/></button>
+                    <div className="ch-bar-title">{editing ? `Edit ${word}` : `New ${word}`}</div>
+                    <button type="button" className="ch-text-btn" disabled={busy || !title.trim() || Boolean(problem && username)} onClick={save}>
+                        {editing ? "Save" : "Create"}
+                    </button>
+                </div>
+                <div className="ch-scroll">
+                    <div className="ch-form">
+                        <button type="button" className="ch-avatar-pick" onClick={() => fileRef.current?.click()} aria-label="Choose a picture">
+                            <img src={shownAvatar} alt=""/>
+                            <span className="ch-avatar-camera"><PhotoCameraIcon/></span>
+                        </button>
+                        <input ref={fileRef} type="file" accept="image/*" hidden onChange={pick}/>
+                        {editing && channel.has_avatar && avatar !== null && (
+                            <button type="button" className="ch-link-btn" onClick={() => setAvatar(null)}>Remove picture</button>
+                        )}
+                        <label className="ch-field">
+                            <span>Name</span>
+                            <input value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} placeholder={`${word === "group" ? "Group" : "Channel"} name`} autoFocus/>
+                        </label>
+                        <label className="ch-field">
+                            <span>Username</span>
+                            <div className="ch-username">
+                                <i>@</i>
+                                <input value={username} maxLength={33} onChange={(e) => setUsername(e.target.value.replace(/^@+/, ""))}
+                                       placeholder="channel_name" autoCapitalize="none" autoCorrect="off" spellCheck={false}/>
+                            </div>
+                            <small className={problem && username ? "is-bad" : undefined}>
+                                {problem && username ? problem : `People find the ${word} by this name`}
+                            </small>
+                        </label>
+                        <label className="ch-field">
+                            <span>Description</span>
+                            <textarea value={description} maxLength={DESCRIPTION_MAX} rows={3} onChange={(e) => setDescription(e.target.value)}
+                                      placeholder={`What is this ${word} about?`}/>
+                        </label>
+                        {error && <InlineError message={error} onClose={() => setError(null)}/>}
+                        {editing && (
+                            <button type="button" className={`ch-danger${armed ? " is-armed" : ""}`} disabled={busy} onClick={remove}>
+                                <DeleteIcon/> {armed ? "Tap again to delete for everyone" : `Delete ${word}`}
+                            </button>
+                        )}
+                    </div>
+                </div>
+            </div>
+        </Portal>
+    );
+}
+
+// ---------------- сам канал ----------------
+
+function ChannelView({channelId, initial, onClose, onChanged}) {
+    const [channel, setChannel] = useState(initial || null);
+    const [posts, setPosts] = useState([]);
+    const [hasMore, setHasMore] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+    const [text, setText] = useState("");
+    const [sending, setSending] = useState(false);
+    const [editingPost, setEditingPost] = useState(null);
+    const [editor, setEditor] = useState(false);
+    const [menuOpen, setMenuOpen] = useState(false);
+    const [leaveArmed, armLeave, resetLeave] = useTwoStepConfirm();
+    const listRef = useRef(null);
+    const stickRef = useRef(true);
+    const lastReadRef = useRef(0);
+
+    const isMember = Boolean(channel?.is_member);
+    const group = isGroup(channel);
+    const staff = channel?.role === "owner" || channel?.role === "admin";
+    const canWrite = group ? isMember : staff;
+    const me = myId();
+    const canChange = (post) => (group ? post.author_id === me : staff);
+    const canRemove = (post) => (group ? post.author_id === me || staff : staff);
+
+    const update = useCallback((next) => {
+        rememberAvatar(next);
+        setChannel((prev) => ({...(prev || {}), ...next}));
+        onChanged?.(next);
+    }, [onChanged]);
+
+    const markRead = useCallback((list, member) => {
+        if (!member || !list.length) return;
+        const newest = list[list.length - 1].post_id;
+        if (newest <= lastReadRef.current) return;
+        lastReadRef.current = newest;
+        request("channel-read", {channel_id: channelId, post_id: newest}).catch(() => {});
+    }, [channelId]);
+
+    // первая загрузка: сведения (с картинкой) и последние посты
+    useEffect(() => {
+        let alive = true;
+        (async () => {
+            try {
+                const [info, page] = await Promise.all([
+                    request("channel-info", {channel_id: channelId}),
+                    request("channel-posts", {channel_id: channelId}),
+                ]);
+                if (!alive) return;
+                rememberAvatar(info.channel);
+                setChannel(info.channel);
+                setPosts(page.posts);
+                setHasMore(Boolean(page.has_more));
+                lastReadRef.current = info.channel.last_read_post_id || 0;
+                markRead(page.posts, info.channel.is_member);
+                onChanged?.(info.channel);
+            } catch (e) {
+                if (alive) setError(e.message);
+            } finally {
+                if (alive) setLoading(false);
+            }
+        })();
+        return () => {
+            alive = false;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [channelId]);
+
+    // события: новый пост, правка, удаление, смена сведений
+    useEffect(() => {
+        return onWS("event", (payload) => {
+            const data = payload?.event_data;
+            const type = data?.type;
+            if (type === "channel_post" && data.post?.channel_id === channelId) {
+                setPosts((prev) => (prev.some((p) => p.post_id === data.post.post_id) ? prev : [...prev, data.post]));
+                if (data.channel) update(sharedFields(data.channel));
+            } else if (type === "channel_post_edited" && data.post?.channel_id === channelId) {
+                setPosts((prev) => prev.map((p) => (p.post_id === data.post.post_id ? data.post : p)));
+            } else if (type === "channel_post_deleted" && data.channel_id === channelId) {
+                setPosts((prev) => prev.filter((p) => p.post_id !== data.post_id));
+            } else if (type === "channel_updated" && data.channel?.channel_id === channelId) {
+                update(sharedFields(data.channel));
+            } else if (type === "channel_removed" && data.channel_id === channelId) {
+                onClose(true);
+            }
+        });
+    }, [channelId, onClose, update]);
+
+    // новые посты — к концу, если читаем последние; отмечаем прочитанным
+    useEffect(() => {
+        const list = listRef.current;
+        if (list && stickRef.current) list.scrollTop = list.scrollHeight;
+        markRead(posts, isMember);
+    }, [posts, isMember, markRead]);
+
+    const onScroll = () => {
+        const list = listRef.current;
+        if (!list) return;
+        stickRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+    };
+
+    const loadOlder = async () => {
+        if (!posts.length) return;
+        const list = listRef.current;
+        const before = list ? list.scrollHeight - list.scrollTop : 0;
+        try {
+            const page = await request("channel-posts", {channel_id: channelId, before_post_id: posts[0].post_id});
+            stickRef.current = false;
+            setPosts((prev) => [...page.posts, ...prev]);
+            setHasMore(Boolean(page.has_more));
+            requestAnimationFrame(() => {
+                if (list) list.scrollTop = list.scrollHeight - before;
+            });
+        } catch (e) {
+            setError(e.message);
+        }
+    };
+
+    const send = async () => {
+        const value = text.trim();
+        if (!value || sending) return;
+        setSending(true);
+        setError(null);
+        try {
+            if (editingPost) {
+                const res = await request("channel-edit-post", {channel_id: channelId, post_id: editingPost.post_id, text: value});
+                setPosts((prev) => prev.map((p) => (p.post_id === res.post.post_id ? res.post : p)));
+                setEditingPost(null);
+            } else {
+                const res = await request("channel-post", {
+                    channel_id: channelId, text: value, client_post_id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                });
+                stickRef.current = true;
+                setPosts((prev) => (prev.some((p) => p.post_id === res.post.post_id) ? prev : [...prev, res.post]));
+            }
+            setText("");
+        } catch (e) {
+            setError(e.message);
+        } finally {
+            setSending(false);
+        }
+    };
+
+    const removePost = async (post) => {
+        try {
+            await request("channel-delete-post", {channel_id: channelId, post_id: post.post_id});
+            setPosts((prev) => prev.filter((p) => p.post_id !== post.post_id));
+        } catch (e) {
+            setError(e.message);
+        }
+    };
+
+    const join = async () => {
+        try {
+            const res = await request("channel-join", {channel_id: channelId});
+            update(res.channel);
+        } catch (e) {
+            setError(e.message);
+        }
+    };
+
+    const leave = async () => {
+        if (!leaveArmed) return armLeave();
+        resetLeave();
+        try {
+            await request("channel-leave", {channel_id: channelId});
+            onClose(true);
+        } catch (e) {
+            setError(e.message);
+        }
+    };
+
+    const toggleMute = async () => {
+        const muted = !channel.is_muted;
+        try {
+            await request("channel-mute", {channel_id: channelId, muted});
+            update({is_muted: muted});
+        } catch (e) {
+            setError(e.message);
+        }
+        setMenuOpen(false);
+    };
+
+    // посты по дням
+    const rows = useMemo(() => {
+        const out = [];
+        let day = "";
+        posts.forEach((post) => {
+            const label = dayLabel(post.sent_at);
+            if (label !== day) {
+                day = label;
+                out.push({kind: "day", key: `d${post.post_id}`, label});
+            }
+            out.push({kind: "post", key: `p${post.post_id}`, post});
+        });
+        return out;
+    }, [posts]);
+
+    if (editor) {
+        return (
+            <ChannelEditor
+                channel={channel}
+                onClose={() => setEditor(false)}
+                onSaved={(saved) => {
+                    update(saved);
+                    setEditor(false);
+                }}
+                onDeleted={() => onClose(true)}
+            />
+        );
+    }
+
+    return (
+        <Portal>
+            <div className="ch-overlay" role="dialog" aria-label={channel?.title || "Channel"}>
+                <div className="ch-bar">
+                    <button type="button" className="ch-icon-btn" aria-label="Back" onClick={() => onClose(false)}><ArrowBackIcon/></button>
+                    <img className="ch-bar-avatar" src={channelAvatar(channel || {title: ""})} alt=""/>
+                    <div className="ch-bar-text">
+                        <div className="ch-bar-title">{channel?.title || "Channel"}</div>
+                        <div className="ch-bar-sub">{channel ? membersLabel(channel.members_count || 0, group) : ""}</div>
+                    </div>
+                    {isMember && (
+                        <div className="ch-menu-wrap">
+                            <button type="button" className="ch-icon-btn" aria-label="Channel menu" onClick={() => setMenuOpen((v) => !v)}>
+                                <span className="ch-dots"><i/><i/><i/></span>
+                            </button>
+                            {menuOpen && (
+                                <>
+                                    <div className="ch-menu-shade" onClick={() => setMenuOpen(false)}/>
+                                    <div className="ch-menu" role="menu">
+                                        <button type="button" role="menuitem" onClick={toggleMute}>
+                                            {channel.is_muted ? <NotificationsIcon/> : <NotificationsOffIcon/>}
+                                            {channel.is_muted ? "Unmute" : "Mute"}
+                                        </button>
+                                        {channel.role === "owner" && (
+                                            <button type="button" role="menuitem" onClick={() => {
+                                                setMenuOpen(false);
+                                                setEditor(true);
+                                            }}><EditIcon/> Edit {kindWord(channel)}</button>
+                                        )}
+                                        {channel.role !== "owner" && (
+                                            <button type="button" role="menuitem" className={`is-danger${leaveArmed ? " is-armed" : ""}`} onClick={leave}>
+                                                <LogoutIcon/> {leaveArmed ? "Tap again to leave" : `Leave ${kindWord(channel)}`}
+                                            </button>
+                                        )}
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                    )}
+                </div>
+
+                <div className="ch-posts" ref={listRef} onScroll={onScroll}>
+                    <div className="ch-posts-inner">
+                        {channel && (
+                            <div className="ch-about">
+                                <img src={channelAvatar(channel)} alt=""/>
+                                <div className="ch-about-title">{channel.title}</div>
+                                <div className="ch-about-user">@{channel.username}</div>
+                                {channel.description && <div className="ch-about-text">{channel.description}</div>}
+                            </div>
+                        )}
+                        {hasMore && <button type="button" className="ch-link-btn ch-more" onClick={loadOlder}>Show earlier posts</button>}
+                        {loading && <div className="ch-hint">Loading…</div>}
+                        {!loading && !posts.length && !error && (
+                            <div className="ch-hint">{canWrite ? "Nothing here yet. Write the first message." : "No posts yet."}</div>
+                        )}
+                        {rows.map((row) => row.kind === "day" ? (
+                            <div key={row.key} className="ch-day"><span>{row.label}</span></div>
+                        ) : (
+                            <article key={row.key} className="ch-post">
+                                {group && row.post.author_id !== me && (
+                                    <div className="ch-post-author">{row.post.author_name || "User"}</div>
+                                )}
+                                <div className="ch-post-text"><PostText text={row.post.text} entities={row.post.entities}/></div>
+                                <div className="ch-post-meta">
+                                    {row.post.edited_at ? <span>edited</span> : null}
+                                    <span>{timeLabel(row.post.sent_at)}</span>
+                                </div>
+                                {(canChange(row.post) || canRemove(row.post)) && (
+                                    <div className="ch-post-tools">
+                                        {canChange(row.post) && (
+                                            <button type="button" aria-label="Edit post" onClick={() => {
+                                                setEditingPost(row.post);
+                                                setText(row.post.text);
+                                            }}><EditIcon/></button>
+                                        )}
+                                        {canRemove(row.post) && (
+                                            <button type="button" aria-label="Delete post" onClick={() => removePost(row.post)}><DeleteIcon/></button>
+                                        )}
+                                    </div>
+                                )}
+                            </article>
+                        ))}
+                    </div>
+                </div>
+
+                {error && <div className="ch-error"><InlineError message={error} onClose={() => setError(null)}/></div>}
+
+                {canWrite ? (
+                    <div className="ch-composer">
+                        {editingPost && (
+                            <div className="ch-editing">
+                                <EditIcon/> <span>Editing post</span>
+                                <button type="button" aria-label="Cancel editing" onClick={() => {
+                                    setEditingPost(null);
+                                    setText("");
+                                }}><CloseIcon/></button>
+                            </div>
+                        )}
+                        <div className="ch-composer-row">
+                            <textarea
+                                value={text}
+                                rows={1}
+                                maxLength={POST_MAX}
+                                placeholder={group ? "Message" : "Write a post…"}
+                                onChange={(e) => setText(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === "Enter" && !e.shiftKey) {
+                                        e.preventDefault();
+                                        send();
+                                    }
+                                }}
+                            />
+                            <button type="button" className="ch-send" aria-label="Send" disabled={!text.trim() || sending} onClick={send}>
+                                <SendIcon/>
+                            </button>
+                        </div>
+                    </div>
+                ) : channel ? (
+                    <div className="ch-footer">
+                        {isMember ? (
+                            <button type="button" className="ch-footer-btn" onClick={toggleMute}>
+                                {channel.is_muted ? "Unmute" : "Mute"}
+                            </button>
+                        ) : (
+                            <button type="button" className="ch-footer-btn is-primary" onClick={join}>{group ? "Join" : "Subscribe"}</button>
+                        )}
+                    </div>
+                ) : null}
+            </div>
+        </Portal>
+    );
+}
+
+// ---------------- раздел «Channels» в настройках ----------------
+
+function ChannelRow({channel, onOpen}) {
+    const last = channel.last_post;
+    return (
+        <button type="button" className="ch-row" onClick={() => onOpen(channel)}>
+            <img src={channelAvatar(channel)} alt=""/>
+            <span className="ch-row-text">
+                <span className="ch-row-top">
+                    <span className="ch-row-title">{channel.title}</span>
+                    <span className="ch-row-time">{timeLabel(last?.sent_at || 0)}</span>
+                </span>
+                <span className="ch-row-bottom">
+                    <span className="ch-row-sub">
+                        {last ? last.text.replace(/\s+/g, " ") : channel.is_member ? "No posts yet" : membersLabel(channel.members_count || 0, isGroup(channel))}
+                    </span>
+                    {channel.unread_count > 0 && (
+                        <span className={`ch-badge${channel.is_muted ? " is-muted" : ""}`}>{channel.unread_count > 99 ? "99+" : channel.unread_count}</span>
+                    )}
+                </span>
+            </span>
+        </button>
+    );
+}
+
+export default function ChannelsMenu() {
+    const [mine, setMine] = useState(null);
+    const [query, setQuery] = useState("");
+    const [found, setFound] = useState(null);
+    const [searching, setSearching] = useState(false);
+    const [error, setError] = useState(null);
+    const [open, setOpen] = useState(null); // канал, открытый на весь экран
+    const [creating, setCreating] = useState(null); // "channel" | "group"
+    const searchSeq = useRef(0);
+
+    const reload = useCallback(async () => {
+        try {
+            const res = await request("channel-list");
+            res.channels.forEach(rememberAvatar);
+            setMine(res.channels);
+            setError(null);
+        } catch (e) {
+            setError(e.message);
+            setMine((prev) => prev || []);
+        }
+    }, []);
+
+    useEffect(() => {
+        reload();
+    }, [reload]);
+
+    // новые посты и смена списка каналов — подтягиваем список
+    useEffect(() => {
+        return onWS("event", (payload) => {
+            const type = payload?.event_data?.type;
+            if (type === "channel_post" || type === "channel_updated" || type === "channel_removed" || type === "channel_post_deleted") {
+                reload();
+            }
+        });
+    }, [reload]);
+
+    // поиск с небольшой задержкой, чтобы не слать запрос на каждую букву
+    useEffect(() => {
+        const text = query.trim().replace(/^@+/, "");
+        if (text.length < 2) {
+            setFound(null);
+            setSearching(false);
+            return undefined;
+        }
+        setSearching(true);
+        const seq = ++searchSeq.current;
+        const timer = setTimeout(async () => {
+            try {
+                const res = await request("channel-search", {query: text});
+                if (seq === searchSeq.current) setFound(res.channels);
+            } catch (e) {
+                if (seq === searchSeq.current) {
+                    setFound([]);
+                    setError(e.message);
+                }
+            } finally {
+                if (seq === searchSeq.current) setSearching(false);
+            }
+        }, 280);
+        return () => clearTimeout(timer);
+    }, [query]);
+
+    const closeView = useCallback(() => {
+        setOpen(null);
+        reload();
+    }, [reload]);
+
+    const searchMode = query.trim().replace(/^@+/, "").length >= 2;
+
+    return (
+        <div className="ch-menu-page">
+            <button type="button" className="ch-create" onClick={() => setCreating("channel")}>
+                <span className="ch-create-icon"><CampaignIcon/></span>
+                <span className="ch-create-text">
+                    <b>New channel</b>
+                    <small>Post to everyone who subscribes</small>
+                </span>
+                <AddIcon/>
+            </button>
+            <button type="button" className="ch-create" onClick={() => setCreating("group")}>
+                <span className="ch-create-icon"><GroupsIcon/></span>
+                <span className="ch-create-text">
+                    <b>New group</b>
+                    <small>Everyone who joins can write</small>
+                </span>
+                <AddIcon/>
+            </button>
+
+            <div className="ch-search">
+                <SearchIcon/>
+                <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a channel or group by name or @username"
+                       autoCapitalize="none" autoCorrect="off" spellCheck={false}/>
+                {query && <button type="button" aria-label="Clear" onClick={() => setQuery("")}><CloseIcon/></button>}
+            </div>
+
+            {error && <InlineError message={error} onClose={() => setError(null)}/>}
+
+            {searchMode ? (
+                <div className="ch-list">
+                    {searching && !found && <div className="ch-hint">Searching…</div>}
+                    {found && !found.length && !searching && <div className="ch-hint">Nothing found</div>}
+                    {found && found.map((c) => <ChannelRow key={c.channel_id} channel={c} onOpen={setOpen}/>)}
+                </div>
+            ) : (
+                <div className="ch-list">
+                    {mine === null && <div className="ch-hint">Loading…</div>}
+                    {mine && !mine.length && (
+                        <div className="ch-empty">
+                            <CampaignIcon/>
+                            <b>No channels or groups yet</b>
+                            <span>Create one, or find it above and join.</span>
+                        </div>
+                    )}
+                    {mine && mine.map((c) => <ChannelRow key={c.channel_id} channel={c} onOpen={setOpen}/>)}
+                </div>
+            )}
+
+            {creating && (
+                <ChannelEditor
+                    initialKind={creating}
+                    onClose={() => setCreating(null)}
+                    onSaved={(created) => {
+                        setCreating(null);
+                        reload();
+                        setOpen(created);
+                    }}
+                />
+            )}
+            {open && (
+                <ChannelView
+                    key={open.channel_id}
+                    channelId={open.channel_id}
+                    initial={open}
+                    onClose={closeView}
+                    onChanged={() => {}}
+                />
+            )}
+        </div>
+    );
+}
