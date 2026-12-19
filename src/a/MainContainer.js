@@ -73,7 +73,7 @@ import MenuBellIcon from "@mui/icons-material/NotificationsNoneOutlined";
 import MenuBellOffIcon from "@mui/icons-material/NotificationsOffOutlined";
 import MenuChatIcon from "@mui/icons-material/ChatBubbleOutlineOutlined";
 import {sendWS, subscribeWS, onWS, isSessionReady, probeConnection, isUploading} from "../utils/Websocket";
-import {useChannelList, mergeChannelRows, ChannelListRow, ChannelOverlay} from "./Channels";
+import {useChannelList, useChannelSearch, mergeChannelRows, ChannelListRow, ChannelOverlay} from "./Channels";
 import {setUploadProgress, hasUploadProgress, isRevealed, markInstantUpload} from "../utils/UploadProgress";
 import {FILE_MAX_BYTES, FILE_MAX_COUNT, fileSizeLabel, messageFile, messageVoice, newUploadId, fetchUploadQuota, uploadFileParts} from "../utils/Files";
 import FileAttachment from "./FileAttachment";
@@ -578,6 +578,7 @@ export default function MainContainer({setPage}) {
         return () => window.removeEventListener(ACCOUNT_UPDATED_EVENT, onAccountUpdated);
     }, []);
     const [search, setSearch] = useState("");
+    const channelsFound = useChannelSearch(search);
     const [searchData, setSearchData] = useState(null);
     const [searchIsLoading, setSearchIsLoading] = useState(false);
     const [selectedChat, setSelectedChat] = useState(null);
@@ -4592,9 +4593,15 @@ export default function MainContainer({setPage}) {
                             )}
                             {search ? (
                                 <>
+                                    {search.trim().length >= SEARCH_MIN_CHARS && channelsFound.map((channel) => (
+                                        <ChannelListRow key={`found-${channel.channel_id}`} row={{channel}} onOpen={(id) => {
+                                            setSearch("");
+                                            setOpenChannelId(id);
+                                        }}/>
+                                    ))}
                                     {search.trim().length < SEARCH_MIN_CHARS ? (
                                         <SearchHint typed={search.trim().length}/>
-                                    ) : searchIsLoading && searchItems.length === 0 ? (
+                                    ) : searchIsLoading && searchItems.length === 0 && channelsFound.length === 0 ? (
                                         <SearchLoading/>
                                     ) : searchItems.length > 0 ? (
                                         <SearchResults
@@ -4610,7 +4617,7 @@ export default function MainContainer({setPage}) {
                                             getLastMessage={getLastMessage}
                                             setSearch={setSearch}
                                         />
-                                    ) : (
+                                    ) : channelsFound.length > 0 ? null : (
                                         <SearchNotFound/>
                                     )}
                                 </>

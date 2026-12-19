@@ -6,6 +6,7 @@ import SearchIcon from "@mui/icons-material/SearchRounded";
 import SendIcon from "@mui/icons-material/SendRounded";
 import CampaignIcon from "@mui/icons-material/CampaignRounded";
 import GroupsIcon from "@mui/icons-material/GroupsRounded";
+import ReplyIcon from "@mui/icons-material/ReplyRounded";
 import PhotoCameraIcon from "@mui/icons-material/PhotoCameraRounded";
 import NotificationsOffIcon from "@mui/icons-material/NotificationsOffRounded";
 import NotificationsIcon from "@mui/icons-material/NotificationsNoneRounded";
@@ -185,6 +186,33 @@ export function useChannelList() {
     return {channels, reload};
 }
 
+// Поиск каналов и групп по названию и юзернейму (для общего поиска).
+export function useChannelSearch(query) {
+    const [found, setFound] = useState([]);
+    useEffect(() => {
+        const q = String(query || "").trim().replace(/^@/, "");
+        if (q.length < 2) {
+            setFound([]);
+            return undefined;
+        }
+        let cancelled = false;
+        const timer = setTimeout(async () => {
+            try {
+                const res = await request("channel-search", {query: q});
+                res.channels.forEach(rememberAvatar);
+                if (!cancelled) setFound(res.channels);
+            } catch {
+                if (!cancelled) setFound([]);
+            }
+        }, 250);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [query]);
+    return found;
+}
+
 // Каналы и группы встают в список чатов по времени последнего поста.
 export function mergeChannelRows(chats, channels, lastTimeOf) {
     if (!channels.length) return chats;
@@ -265,6 +293,22 @@ function ChannelProfile({channel, onClose, onChanged, onEdit, onAdd, onLeft}) {
             if (data?.type === "channel_updated" && data.channel?.channel_id === channel.channel_id) load();
         });
     }, [load, channel.channel_id]);
+    const staff = channel.role === "owner" || channel.role === "admin";
+    const manage = async (m, what) => {
+        try {
+            if (what === "remove") {
+                await request("channel-remove-member", {channel_id: channel.channel_id, user_id: m.user_id});
+                setMembers((prev) => (prev || []).filter((x) => x.user_id !== m.user_id));
+                onChanged({members_count: Math.max(0, (channel.members_count || 1) - 1)});
+            } else {
+                const role = m.role === "admin" ? "member" : "admin";
+                await request("channel-set-role", {channel_id: channel.channel_id, user_id: m.user_id, role});
+                setMembers((prev) => (prev || []).map((x) => (x.user_id === m.user_id ? {...x, role} : x)));
+            }
+        } catch (e) {
+            setError(e.message);
+        }
+    };
     const mute = async () => {
         try {
             await request("channel-mute", {channel_id: channel.channel_id, muted: !channel.is_muted});
@@ -330,6 +374,14 @@ function ChannelProfile({channel, onClose, onChanged, onEdit, onAdd, onLeft}) {
                                         {m.username && <small>@{m.username}</small>}
                                     </span>
                                     {(m.role === "owner" || m.role === "admin") && <span className="ch-role">{m.role === "owner" ? "Owner" : "Admin"}</span>}
+                                    {m.user_id !== me && m.role !== "owner" && (channel.role === "owner" || (staff && m.role !== "admin")) && (
+                                        <span className="ch-member-tools">
+                                            {channel.role === "owner" && (
+                                                <button type="button" onClick={() => manage(m, "role")}>{m.role === "admin" ? "Remove admin" : "Make admin"}</button>
+                                            )}
+                                            <button type="button" className="is-danger" onClick={() => manage(m, "remove")}>Remove</button>
+                                        </span>
+                                    )}
                                 </div>
                             ))}
                         </div>
@@ -615,6 +667,7 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
     const [menuOpen, setMenuOpen] = useState(false);
     const [addOpen, setAddOpen] = useState(false);
     const [profileOpen, setProfileOpen] = useState(false);
+    const [replyPost, setReplyPost] = useState(null);
     const [leaveArmed, armLeave, resetLeave] = useTwoStepConfirm();
     const knownRef = useRef(new Set()); // посты, что были при открытии: они не «выпрыгивают»
     const tempRef = useRef(0);
@@ -727,6 +780,8 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
     const send = async () => {
         const value = text.trim();
         if (!value || sending) return;
+        const answering = replyPost;
+        setReplyPost(null);
         setSending(true);
         setError(null);
         try {
@@ -738,13 +793,15 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                 // в списке сразу, серым; ответ сервера делает его настоящим
                 tempRef.current -= 1;
                 const temp = {post_id: tempRef.current, channel_id: channelId, author_id: me, author_name: "", text: value,
-                    entities: [], sent_at: Math.floor(Date.now() / 1000), pending: true};
+                    entities: [], sent_at: Math.floor(Date.now() / 1000), pending: true,
+                    reply_to: answering ? {post_id: answering.post_id, author_name: answering.author_name || "", text: String(answering.text || "").slice(0, 200)} : null};
                 stickRef.current = true;
                 setText("");
                 setPosts((prev) => [...prev, temp]);
                 try {
                     const res = await request("channel-post", {
                         channel_id: channelId, text: value, client_post_id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                        ...(answering && answering.post_id > 0 ? {reply_to: answering.post_id} : {}),
                     });
                     setPosts((prev) => {
                         const withoutTemp = prev.filter((p) => p.post_id !== temp.post_id);
@@ -926,6 +983,12 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                                 {group && row.post.author_id !== me && (
                                     <div className="ch-post-author">{row.post.author_name || "User"}</div>
                                 )}
+                                {row.post.reply_to && (
+                                    <div className="ch-reply-quote">
+                                        <b>{row.post.reply_to.author_name || "Post"}</b>
+                                        <span>{row.post.reply_to.text}</span>
+                                    </div>
+                                )}
                                 <div className="ch-post-text"><PostText text={row.post.text} entities={row.post.entities}/></div>
                                 <div className="ch-post-meta">
                                     {row.post.edited_at ? <span>edited</span> : null}
@@ -933,8 +996,11 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                                     {group && row.post.author_id === me && !row.post.pending && !row.post.failed && <Ticks/>}
                                     {row.post.failed && <span className="ch-failed">not sent</span>}
                                 </div>
-                                {(canChange(row.post) || canRemove(row.post)) && !row.post.pending && (
+                                {(canWrite || canChange(row.post) || canRemove(row.post)) && !row.post.pending && !row.post.failed && (
                                     <div className="ch-post-tools">
+                                        {canWrite && (
+                                            <button type="button" aria-label="Reply" onClick={() => setReplyPost(row.post)}><ReplyIcon/></button>
+                                        )}
                                         {canChange(row.post) && (
                                             <button type="button" aria-label="Edit post" onClick={() => {
                                                 setEditingPost(row.post);
@@ -955,6 +1021,13 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
 
                 {canWrite ? (
                     <div className="ch-composer">
+                        {replyPost && !editingPost && (
+                            <div className="ch-editing ch-replying">
+                                <ReplyIcon/>
+                                <span><b>{replyPost.author_name || "Post"}</b> {String(replyPost.text || "").replace(/\s+/g, " ").slice(0, 80)}</span>
+                                <button type="button" aria-label="Cancel reply" onClick={() => setReplyPost(null)}><CloseIcon/></button>
+                            </div>
+                        )}
                         {editingPost && (
                             <div className="ch-editing">
                                 <EditIcon/> <span>Editing post</span>

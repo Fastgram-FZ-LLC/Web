@@ -254,3 +254,15 @@
 .ch-member-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ch-member-text small { opacity: 0.6; }
 .ch-role { color: var(--fg-accent2); font-size: 0.78rem; font-weight: 700; }
+
+/* ---- ответы и управление участниками ---- */
+.ch-reply-quote { display: flex; flex-direction: column; border-left: 3px solid var(--fg-accent2); background: rgba(0, 0, 0, 0.16); border-radius: 8px; padding: 3px 8px; margin-bottom: 4px; font-size: 0.82rem; max-width: 100%; }
+.ch-reply-quote b { color: var(--fg-accent2); }
+.ch-reply-quote span { opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-replying span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-replying b { color: var(--fg-accent2); }
+.ch-member-tools { display: flex; gap: 6px; opacity: 0; transition: opacity 0.15s ease; }
+.ch-member:hover .ch-member-tools, .ch-member:focus-within .ch-member-tools { opacity: 1; }
+@media (hover: none) { .ch-member-tools { opacity: 1; } }
+.ch-member-tools button { border: 0; border-radius: 10px; padding: 5px 9px; font: inherit; font-size: 0.78rem; cursor: pointer; background: rgba(var(--fg-ink-rgb), 0.12); color: var(--fg-ink); }
+.ch-member-tools button.is-danger { color: #ff7b7b; }
