@@ -6,6 +6,7 @@ import SearchIcon from "@mui/icons-material/SearchRounded";
 import SendIcon from "@mui/icons-material/SendRounded";
 import CampaignIcon from "@mui/icons-material/CampaignRounded";
 import GroupsIcon from "@mui/icons-material/GroupsRounded";
+import VerifiedBadge from "./components/VerifiedBadge";
 import ReplyIcon from "@mui/icons-material/ReplyRounded";
 import PhotoCameraIcon from "@mui/icons-material/PhotoCameraRounded";
 import NotificationsOffIcon from "@mui/icons-material/NotificationsOffRounded";
@@ -264,7 +265,7 @@ export function ChannelListRow({row, onOpen}) {
                     <div className="chat-item-text" style={{width: "100%", minWidth: 0}}>
                         <h2 style={{margin: 0, fontSize: "1.2rem", color: "var(--fg-ink)"}}>
                             {group ? <GroupsIcon className="ch-kind-icon"/> : <CampaignIcon className="ch-kind-icon"/>}
-                            {channel.title}
+                            {channel.title} {channel.is_verified && <VerifiedBadge/>}
                             {channel.is_muted && <span className="chat-item-muted" aria-label="Notifications off"><NotificationsOffIcon/></span>}
                         </h2>
                         <p style={{color: "rgba(var(--fg-ink-rgb), 0.6)", width: "100%"}}>
@@ -290,7 +291,10 @@ function ChannelProfile({channel, onClose, onChanged, onEdit, onAdd, onLeft}) {
     const [leaveArmed, armLeave, resetLeave] = useTwoStepConfirm();
     const group = isGroup(channel);
     const me = myId();
+    // в канале подписчиков видят только владелец и админы
+    const seesMembers = group || channel.role === "owner" || channel.role === "admin";
     const load = useCallback(async () => {
+        if (!seesMembers) return;
         try {
             const res = await request("channel-members", {channel_id: channel.channel_id});
             setMembers(res.members);
@@ -298,7 +302,7 @@ function ChannelProfile({channel, onClose, onChanged, onEdit, onAdd, onLeft}) {
             setMembers((prev) => prev || []);
             setError(e.message);
         }
-    }, [channel.channel_id]);
+    }, [channel.channel_id, seesMembers]);
     useEffect(() => {
         load();
         return onWS("event", (payload) => {
@@ -351,7 +355,7 @@ function ChannelProfile({channel, onClose, onChanged, onEdit, onAdd, onLeft}) {
                     <div className="ch-profile-body">
                         <div className="ch-profile-head">
                             <img className="ch-profile-avatar" src={channelAvatar(channel)} alt=""/>
-                            <div className="ch-about-title">{channel.title}</div>
+                            <div className="ch-about-title">{channel.title} {channel.is_verified && <VerifiedBadge/>}</div>
                             <div className="ch-about-user">{membersLabel(channel.members_count || 0, group)}</div>
                         </div>
                         <div className="ch-profile-actions">
@@ -376,8 +380,8 @@ function ChannelProfile({channel, onClose, onChanged, onEdit, onAdd, onLeft}) {
                             {channel.description && (<div><small>Description</small><p>{channel.description}</p></div>)}
                             <div><small>Username</small><p>@{channel.username}</p></div>
                         </div>
-                        <div className="ch-members-title">{membersLabel(channel.members_count || 0, group)}</div>
-                        <div className="ch-members">
+                        {seesMembers && <div className="ch-members-title">{membersLabel(channel.members_count || 0, group)}</div>}
+                        {seesMembers && <div className="ch-members">
                             {members === null && <div className="ch-hint">Loading…</div>}
                             {members && members.map((m) => (
                                 <div className="ch-member" key={m.user_id}>
@@ -397,7 +401,7 @@ function ChannelProfile({channel, onClose, onChanged, onEdit, onAdd, onLeft}) {
                                     )}
                                 </div>
                             ))}
-                        </div>
+                        </div>}
                     </div>
                 </div>
             </div>
@@ -937,7 +941,7 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                     <img className="ch-bar-avatar" src={channelAvatar(channel || {title: ""})} alt=""/>
                     <div className="ch-bar-text is-clickable" role="button" tabIndex={0} onClick={() => channel && setProfileOpen(true)}
                          onKeyDown={(e) => e.key === "Enter" && channel && setProfileOpen(true)}>
-                        <div className="ch-bar-title">{channel?.title || "Channel"}</div>
+                        <div className="ch-bar-title">{channel?.title || "Channel"} {channel?.is_verified && <VerifiedBadge/>}</div>
                         <div className="ch-bar-sub">{channel ? membersLabel(channel.members_count || 0, group) : ""}</div>
                     </div>
                     {isMember && (
@@ -982,7 +986,7 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                         {channel && (
                             <div className="ch-about">
                                 <img src={channelAvatar(channel)} alt=""/>
-                                <div className="ch-about-title">{channel.title}</div>
+                                <div className="ch-about-title">{channel.title} {channel.is_verified && <VerifiedBadge/>}</div>
                                 <div className="ch-about-user">@{channel.username}</div>
                                 {channel.description && <div className="ch-about-text">{channel.description}</div>}
                             </div>
@@ -1070,8 +1074,8 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                                     }
                                 }}
                             />
-                            <button type="button" className="ch-send" aria-label="Send" disabled={!text.trim() || sending} onClick={send}>
-                                <SendIcon/>
+                            <button type="button" className="ch-send composer-action is-send" aria-label="Send" disabled={!text.trim() || sending} onClick={send}>
+                                <SendIcon className="composer-icon composer-icon-send"/>
                             </button>
                         </div>
                     </div>
@@ -1100,7 +1104,7 @@ function ChannelRow({channel, onOpen}) {
             <img src={channelAvatar(channel)} alt=""/>
             <span className="ch-row-text">
                 <span className="ch-row-top">
-                    <span className="ch-row-title">{channel.title}</span>
+                    <span className="ch-row-title">{channel.title}{channel.is_verified && <VerifiedBadge/>}</span>
                     <span className="ch-row-time">{timeLabel(last?.sent_at || 0)}</span>
                 </span>
                 <span className="ch-row-bottom">

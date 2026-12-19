@@ -266,3 +266,13 @@
 @media (hover: none) { .ch-member-tools { opacity: 1; } }
 .ch-member-tools button { border: 0; border-radius: 10px; padding: 5px 9px; font: inherit; font-size: 0.78rem; cursor: pointer; background: rgba(var(--fg-ink-rgb), 0.12); color: var(--fg-ink); }
 .ch-member-tools button.is-danger { color: #ff7b7b; }
+
+/* ---- как в личных чатах: стекло ---- */
+.ch-bar { padding: 8px 12px; gap: 12px; }
+.ch-icon-btn { background: var(--fg-glass-bg); border: var(--fg-glass-border); box-shadow: var(--fg-glass-shadow); -webkit-backdrop-filter: var(--fg-glass-blur); backdrop-filter: var(--fg-glass-blur); width: 42px; height: 42px; }
+.ch-bar-avatar { width: 44px; height: 44px; }
+.ch-bar-title svg, .ch-about-title svg { vertical-align: -2px; }
+.ch-composer { border-top: 0; padding: 8px 14px 14px; }
+.ch-composer textarea { background: var(--fg-glass-bg); border: var(--fg-glass-border); box-shadow: var(--fg-glass-shadow); -webkit-backdrop-filter: var(--fg-glass-blur); backdrop-filter: var(--fg-glass-blur); border-radius: 26px; padding: 13px 18px; }
+.ch-send.composer-action { width: 52px; height: 52px; opacity: 1; }
+.ch-send.composer-action:disabled { opacity: 0.45; }
