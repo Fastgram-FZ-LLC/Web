@@ -73,6 +73,7 @@ import MenuBellIcon from "@mui/icons-material/NotificationsNoneOutlined";
 import MenuBellOffIcon from "@mui/icons-material/NotificationsOffOutlined";
 import MenuChatIcon from "@mui/icons-material/ChatBubbleOutlineOutlined";
 import {sendWS, subscribeWS, onWS, isSessionReady, probeConnection, isUploading} from "../utils/Websocket";
+import {useChannelList, mergeChannelRows, ChannelListRow, ChannelOverlay} from "./Channels";
 import {setUploadProgress, hasUploadProgress, isRevealed, markInstantUpload} from "../utils/UploadProgress";
 import {FILE_MAX_BYTES, FILE_MAX_COUNT, fileSizeLabel, messageFile, messageVoice, newUploadId, fetchUploadQuota, uploadFileParts} from "../utils/Files";
 import FileAttachment from "./FileAttachment";
@@ -566,6 +567,8 @@ function readStoredAccount() {
 }
 
 export default function MainContainer({setPage}) {
+    const {channels: channelList, reload: reloadChannels} = useChannelList();
+    const [openChannelId, setOpenChannelId] = useState(null);
     const [openUserMenu, setOpenUserMenu] = useState(false);
     const [myAccount, setMyAccount] = useState(readStoredAccount);
     // Профиль поменяли в настройках (Account) — обновляем аватарку и имя везде.
@@ -4612,8 +4615,10 @@ export default function MainContainer({setPage}) {
                                     )}
                                 </>
                             ) : (
-                                sortedChats.length > 0 ? (
-                                        sortedChats.map((chat) => (
+                                sortedChats.length > 0 || channelList.length > 0 ? (
+                                        mergeChannelRows(sortedChats, channelList, (c) => getLastMessage(c.chat_id)?.info?.sent_at).map((chat) => chat.is_channel ? (
+                                            <ChannelListRow key={chat.key} row={chat} onOpen={setOpenChannelId}/>
+                                        ) : (
                                             <div id="parent-chatlist-item-container" key={chat.user_id}>
                                                 <div className={`search-result-item${selectedChat === chat.user_id ? " is-selected" : ""}${chatListMenu?.open && chatListMenu.userId === chat.user_id ? " is-menu-open" : ""}`} style={{cursor: "pointer", width: "100%"}}
                                                      onClick={() => openFromList(chat)}
@@ -4676,6 +4681,12 @@ export default function MainContainer({setPage}) {
                             )}
                         </div>
                     </div>
+                    {openChannelId != null && (
+                        <ChannelOverlay channelId={openChannelId} onClose={() => {
+                            setOpenChannelId(null);
+                            reloadChannels();
+                        }}/>
+                    )}
                     <ProfileMenu
                         greeting={`Good ${getTimeOfDay()}`}
                         account={myAccount}

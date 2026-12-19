@@ -156,6 +156,190 @@ function PostText({text, entities}) {
     );
 }
 
+// Список каналов и групп человека для общего списка чатов. Новые посты и изменения подтягиваются по событиям.
+export function useChannelList() {
+    const [channels, setChannels] = useState([]);
+    const reload = useCallback(async () => {
+        try {
+            const res = await request("channel-list");
+            res.channels.forEach(rememberAvatar);
+            setChannels(res.channels);
+        } catch {
+            // нет связи или сеанса: попробуем при следующем событии
+        }
+    }, []);
+    useEffect(() => {
+        reload();
+        const onReady = () => reload();
+        window.addEventListener("fg:session-ready", onReady);
+        const timer = setInterval(reload, 60000);
+        const off = onWS("event", (payload) => {
+            if (String(payload?.event_data?.type || "").startsWith("channel_")) reload();
+        });
+        return () => {
+            window.removeEventListener("fg:session-ready", onReady);
+            clearInterval(timer);
+            off();
+        };
+    }, [reload]);
+    return {channels, reload};
+}
+
+// Каналы и группы встают в список чатов по времени последнего поста.
+export function mergeChannelRows(chats, channels, lastTimeOf) {
+    if (!channels.length) return chats;
+    const rows = channels.map((channel) => ({
+        is_channel: true, channel, key: `ch-${channel.channel_id}`,
+        at: channel.last_post?.sent_at || channel.created_at || 0,
+    }));
+    rows.sort((a, b) => b.at - a.at);
+    const out = [];
+    let i = 0;
+    chats.forEach((chat) => {
+        const at = lastTimeOf(chat) || 0;
+        while (i < rows.length && rows[i].at > at) out.push(rows[i++]);
+        out.push(chat);
+    });
+    while (i < rows.length) out.push(rows[i++]);
+    return out;
+}
+
+// Строка канала или группы в общем списке: то же оформление, что и у людей.
+export function ChannelListRow({row, onOpen}) {
+    const channel = row.channel;
+    const last = channel.last_post;
+    const group = isGroup(channel);
+    const preview = last ? `${group && last.author_name ? `${last.author_name}: ` : ""}${last.text.replace(/\s+/g, " ")}` : (group ? "No messages yet" : "No posts yet");
+    return (
+        <div id="parent-chatlist-item-container">
+            <div className="search-result-item" style={{cursor: "pointer", width: "100%"}} onClick={() => onOpen(channel.channel_id)}>
+                {last && <span className="chat-item-time">{timeLabel(last.sent_at)}</span>}
+                <div className="chat-item-row" title={channel.title}
+                     style={{display: "flex", alignItems: "center", gap: "15px", width: "100%", flexDirection: "row"}}>
+                    <div className="chat-item-avatar">
+                        <img src={channelAvatar(channel)} alt="" className="user-avatar"/>
+                        {channel.unread_count > 0 && <span className="chat-item-unread-dot"/>}
+                    </div>
+                    <div className="chat-item-text" style={{width: "100%", minWidth: 0}}>
+                        <h2 style={{margin: 0, fontSize: "1.2rem", color: "var(--fg-ink)"}}>
+                            {group ? <GroupsIcon className="ch-kind-icon"/> : <CampaignIcon className="ch-kind-icon"/>}
+                            {channel.title}
+                            {channel.is_muted && <span className="chat-item-muted" aria-label="Notifications off"><NotificationsOffIcon/></span>}
+                        </h2>
+                        <p style={{color: "rgba(var(--fg-ink-rgb), 0.6)", width: "100%"}}>
+                            <span className="chat-item-preview"><span>{preview}</span></span>
+                            {channel.unread_count > 0 && <span className={`unread-badge${channel.is_muted ? " is-muted" : ""}`}></span>}
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// Канал или группа поверх страницы, открытые из общего списка.
+export function ChannelOverlay({channelId, onClose}) {
+    return <ChannelView channelId={channelId} initial={null} onClose={onClose} onChanged={() => {}}/>;
+}
+
+// Профиль канала или группы: картинка, описание, действия и участники.
+function ChannelProfile({channel, onClose, onChanged, onEdit, onAdd, onLeft}) {
+    const [members, setMembers] = useState(null);
+    const [error, setError] = useState(null);
+    const [leaveArmed, armLeave, resetLeave] = useTwoStepConfirm();
+    const group = isGroup(channel);
+    const me = myId();
+    const load = useCallback(async () => {
+        try {
+            const res = await request("channel-members", {channel_id: channel.channel_id});
+            setMembers(res.members);
+        } catch (e) {
+            setMembers((prev) => prev || []);
+            setError(e.message);
+        }
+    }, [channel.channel_id]);
+    useEffect(() => {
+        load();
+        return onWS("event", (payload) => {
+            const data = payload?.event_data;
+            if (data?.type === "channel_updated" && data.channel?.channel_id === channel.channel_id) load();
+        });
+    }, [load, channel.channel_id]);
+    const mute = async () => {
+        try {
+            await request("channel-mute", {channel_id: channel.channel_id, muted: !channel.is_muted});
+            onChanged({is_muted: !channel.is_muted});
+        } catch (e) {
+            setError(e.message);
+        }
+    };
+    const leave = async () => {
+        if (!leaveArmed) return armLeave();
+        resetLeave();
+        try {
+            await request("channel-leave", {channel_id: channel.channel_id});
+            onLeft();
+        } catch (e) {
+            setError(e.message);
+        }
+    };
+    return (
+        <Portal>
+            <div className="ch-overlay ch-profile" role="dialog" aria-label={`${kindWord(channel)} info`}>
+                <div className="ch-bar">
+                    <button type="button" className="ch-icon-btn" aria-label="Back" onClick={onClose}><ArrowBackIcon/></button>
+                    <div className="ch-bar-title">{group ? "Group info" : "Channel info"}</div>
+                </div>
+                <div className="ch-scroll">
+                    <div className="ch-profile-body">
+                        <div className="ch-profile-head">
+                            <img className="ch-profile-avatar" src={channelAvatar(channel)} alt=""/>
+                            <div className="ch-about-title">{channel.title}</div>
+                            <div className="ch-about-user">{membersLabel(channel.members_count || 0, group)}</div>
+                        </div>
+                        <div className="ch-profile-actions">
+                            {channel.is_member ? (
+                                <button type="button" onClick={mute}>
+                                    {channel.is_muted ? <NotificationsIcon/> : <NotificationsOffIcon/>}
+                                    {channel.is_muted ? "Unmute" : "Mute"}
+                                </button>
+                            ) : null}
+                            {channel.is_member && (group || channel.role === "owner" || channel.role === "admin") && (
+                                <button type="button" onClick={onAdd}><AddIcon/> Add members</button>
+                            )}
+                            {channel.role === "owner" && <button type="button" onClick={onEdit}><EditIcon/> Edit</button>}
+                            {channel.is_member && channel.role !== "owner" && (
+                                <button type="button" className={`is-danger${leaveArmed ? " is-armed" : ""}`} onClick={leave}>
+                                    <LogoutIcon/> {leaveArmed ? "Tap again" : "Leave"}
+                                </button>
+                            )}
+                        </div>
+                        {error && <InlineError message={error} onClose={() => setError(null)}/>}
+                        <div className="ch-profile-card">
+                            {channel.description && (<div><small>Description</small><p>{channel.description}</p></div>)}
+                            <div><small>Username</small><p>@{channel.username}</p></div>
+                        </div>
+                        <div className="ch-members-title">{membersLabel(channel.members_count || 0, group)}</div>
+                        <div className="ch-members">
+                            {members === null && <div className="ch-hint">Loading…</div>}
+                            {members && members.map((m) => (
+                                <div className="ch-member" key={m.user_id}>
+                                    <img src={avatarSrc({name: m.name})} alt=""/>
+                                    <span className="ch-member-text">
+                                        <b>{m.user_id === me ? `${m.name} (you)` : m.name}</b>
+                                        {m.username && <small>@{m.username}</small>}
+                                    </span>
+                                    {(m.role === "owner" || m.role === "admin") && <span className="ch-role">{m.role === "owner" ? "Owner" : "Admin"}</span>}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </Portal>
+    );
+}
+
 // Пост пришёл: заменяем серую «отправляется» копию, иначе добавляем в конец.
 function mergePost(list, post) {
     if (list.some((p) => p.post_id === post.post_id)) return list.map((p) => (p.post_id === post.post_id ? post : p));
@@ -430,6 +614,7 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
     const [editor, setEditor] = useState(false);
     const [menuOpen, setMenuOpen] = useState(false);
     const [addOpen, setAddOpen] = useState(false);
+    const [profileOpen, setProfileOpen] = useState(false);
     const [leaveArmed, armLeave, resetLeave] = useTwoStepConfirm();
     const knownRef = useRef(new Set()); // посты, что были при открытии: они не «выпрыгивают»
     const tempRef = useRef(0);
@@ -633,6 +818,26 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
         return out;
     }, [posts]);
 
+    if (profileOpen && channel) {
+        return (
+            <>
+                <ChannelProfile
+                    channel={channel}
+                    onClose={() => setProfileOpen(false)}
+                    onChanged={update}
+                    onEdit={() => {
+                        setProfileOpen(false);
+                        setEditor(true);
+                    }}
+                    onAdd={() => {
+                        setProfileOpen(false);
+                        setAddOpen(true);
+                    }}
+                    onLeft={() => onClose(true)}
+                />
+            </>
+        );
+    }
     if (addOpen) return <AddMembersDialog channel={channel} onClose={() => setAddOpen(false)}/>;
     if (editor) {
         return (
@@ -654,7 +859,8 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                 <div className="ch-bar">
                     <button type="button" className="ch-icon-btn" aria-label="Back" onClick={() => onClose(false)}><ArrowBackIcon/></button>
                     <img className="ch-bar-avatar" src={channelAvatar(channel || {title: ""})} alt=""/>
-                    <div className="ch-bar-text">
+                    <div className="ch-bar-text is-clickable" role="button" tabIndex={0} onClick={() => channel && setProfileOpen(true)}
+                         onKeyDown={(e) => e.key === "Enter" && channel && setProfileOpen(true)}>
                         <div className="ch-bar-title">{channel?.title || "Channel"}</div>
                         <div className="ch-bar-sub">{channel ? membersLabel(channel.members_count || 0, group) : ""}</div>
                     </div>
