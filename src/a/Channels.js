@@ -37,9 +37,14 @@ function channelAvatar(channel) {
     return avatarSrc({avatar_base64: data || null, name: channel?.title || ""});
 }
 
+// Что уже видели: посты открываются сразу, а новое подтягивается поверх.
+const postCache = new Map();
+const avatarStamp = new Map();
+
 function rememberAvatar(channel) {
     if (channel && channel.channel_id != null && "avatar_base64" in channel) {
         avatarCache.set(channel.channel_id, channel.avatar_base64 || null);
+        avatarStamp.set(channel.channel_id, channel.avatar_updated_at || 0);
     }
 }
 
@@ -163,8 +168,16 @@ export function useChannelList() {
     const reload = useCallback(async () => {
         try {
             const res = await request("channel-list");
-            res.channels.forEach(rememberAvatar);
             setChannels(res.channels);
+            // картинки — отдельно и только новые: список приходит сразу
+            const need = res.channels
+                .filter((c) => c.has_avatar && (!avatarCache.get(c.channel_id) || avatarStamp.get(c.channel_id) !== (c.avatar_updated_at || 0)))
+                .map((c) => c.channel_id);
+            if (need.length) {
+                const full = await request("channel-list", {avatar_ids: need});
+                full.channels.forEach(rememberAvatar);
+                setChannels(full.channels);
+            }
         } catch {
             // нет связи или сеанса: попробуем при следующем событии
         }
@@ -655,10 +668,11 @@ function ChannelEditor({channel, initialKind = "channel", onClose, onSaved, onDe
 // ---------------- сам канал ----------------
 
 function ChannelView({channelId, initial, onClose, onChanged}) {
-    const [channel, setChannel] = useState(initial || null);
-    const [posts, setPosts] = useState([]);
-    const [hasMore, setHasMore] = useState(false);
-    const [loading, setLoading] = useState(true);
+    const seen = postCache.get(channelId);
+    const [channel, setChannel] = useState(initial || seen?.channel || null);
+    const [posts, setPosts] = useState(seen?.posts || []);
+    const [hasMore, setHasMore] = useState(seen?.hasMore || false);
+    const [loading, setLoading] = useState(!seen);
     const [error, setError] = useState(null);
     const [text, setText] = useState("");
     const [sending, setSending] = useState(false);
@@ -669,7 +683,7 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
     const [profileOpen, setProfileOpen] = useState(false);
     const [replyPost, setReplyPost] = useState(null);
     const [leaveArmed, armLeave, resetLeave] = useTwoStepConfirm();
-    const knownRef = useRef(new Set()); // посты, что были при открытии: они не «выпрыгивают»
+    const knownRef = useRef(new Set((seen?.posts || []).map((p) => p.post_id))); // посты, что были при открытии: они не «выпрыгивают»
     const tempRef = useRef(0);
     const listRef = useRef(null);
     const stickRef = useRef(true);
@@ -702,13 +716,18 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
         let alive = true;
         (async () => {
             try {
-                const [info, page] = await Promise.all([
-                    request("channel-info", {channel_id: channelId}),
-                    request("channel-posts", {channel_id: channelId}),
-                ]);
+                // посты и сведения приходят одним ответом; картинка — уже в памяти или отдельно
+                const page = await request("channel-posts", {channel_id: channelId});
                 if (!alive) return;
-                rememberAvatar(info.channel);
-                setChannel(info.channel);
+                const info = {channel: {...page.channel}};
+                if (info.channel.has_avatar && !avatarCache.get(channelId)) {
+                    request("channel-info", {channel_id: channelId}).then((full) => {
+                        rememberAvatar(full.channel);
+                        if (alive) setChannel((prev) => ({...(prev || {}), ...full.channel}));
+                    }).catch(() => {});
+                }
+                setChannel((prev) => ({...(prev || {}), ...info.channel}));
+                postCache.set(channelId, {channel: info.channel, posts: page.posts, hasMore: Boolean(page.has_more)});
                 page.posts.forEach((p) => knownRef.current.add(p.post_id));
                 setPosts(page.posts);
                 setHasMore(Boolean(page.has_more));
