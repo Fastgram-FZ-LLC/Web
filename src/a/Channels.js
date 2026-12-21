@@ -26,6 +26,9 @@ import InfoIcon from "@mui/icons-material/InfoOutlined";
 import ShieldIcon from "@mui/icons-material/ShieldOutlined";
 import LockIcon from "@mui/icons-material/LockOutlined";
 import LinkIcon from "@mui/icons-material/LinkRounded";
+import ChatIcon from "@mui/icons-material/ChatBubbleOutlineRounded";
+import CheckIcon from "@mui/icons-material/CheckRounded";
+import ShareIcon from "@mui/icons-material/ShareOutlined";
 import HistoryIcon from "@mui/icons-material/HistoryRounded";
 import {SharedMedia} from "./ProfileCard";
 import "./css/profile-card.css";
@@ -477,6 +480,13 @@ function ChannelProfile({channel, posts, onClose, onChanged, onEdit, onAdd, onLe
             setError(e.message);
         }
     };
+    const [shared, setShared] = useState(false);
+    const share = () => navigator.clipboard?.writeText(`${channel.title}\n@${channel.username}`)
+        .then(() => {
+            setShared(true);
+            setTimeout(() => setShared(false), 1500);
+        })
+        .catch(() => {});
     // фото и ссылки из постов — те же вкладки, что в профиле человека
     const media = useMemo(() => {
         const photos = [];
@@ -547,9 +557,12 @@ function ChannelProfile({channel, posts, onClose, onChanged, onEdit, onAdd, onLe
                                 </div>
                                 <div className="profile-card-sep"/>
                                 <div className="profile-card-group">
+                                    {/* тот же порядок, что в карточке человека: написать, изменить, поделиться */}
+                                    {channel.is_member && group && action(<ChatIcon/>, "Send Message", onClose)}
+                                    {(can.change_info ?? channel.role === "owner") && action(<EditIcon/>, `Edit ${group ? "Group" : "Channel"}`, onEdit)}
+                                    {action(shared ? <CheckIcon/> : <ShareIcon/>, shared ? "Copied" : `Share ${group ? "Group" : "Channel"}`, share)}
                                     {channel.is_member && action(channel.is_muted ? <NotificationsIcon/> : <NotificationsOffIcon/>, channel.is_muted ? "Unmute" : "Mute", mute)}
                                     {channel.is_member && (can.add_members ?? (group || staff)) && action(<AddIcon/>, "Add Members", onAdd)}
-                                    {(can.change_info ?? channel.role === "owner") && action(<EditIcon/>, `Edit ${group ? "Group" : "Channel"}`, onEdit)}
                                     {pages.map((key) => (
                                         <Fragment key={key}>{action(pageIcons[key], SETTINGS_TITLES[key], () => setPage(key))}</Fragment>
                                     ))}
