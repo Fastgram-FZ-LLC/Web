@@ -32,7 +32,7 @@ export const SETTINGS_TITLES = {
     permissions: "Permissions", admins: "Administrators", links: "Invite links", log: "Recent actions",
 };
 
-const inviteUrl = (code) => `https://fast.pp.ua/?join=${code}`;
+const inviteUrl = (code) => `https://fast.pp.ua/join/${code}`;
 
 function Switch({label, checked, disabled, onChange}) {
     return (

@@ -15,8 +15,13 @@ export function clearInvite() {
     sessionStorage.removeItem(INVITE_KEY);
 }
 
-// /?join=<код> — пригласительная ссылка в группу или канал.
+// /join/<код> (и прежняя /?join=<код>) — пригласительная ссылка в группу или канал.
 function captureInvite() {
+    const path = window.location.pathname.match(/^\/join\/([A-Za-z0-9_-]{8,64})\/?$/);
+    if (path) {
+        sessionStorage.setItem(INVITE_KEY, path[1]);
+        window.history.replaceState(window.history.state, "", "/" + window.location.search + window.location.hash);
+    }
     const params = new URLSearchParams(window.location.search);
     if (!params.has("join")) return;
     const code = params.get("join") || "";
