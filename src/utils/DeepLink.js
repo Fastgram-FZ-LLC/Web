@@ -5,7 +5,30 @@
 const KEY = "fg_open_username";
 const USERNAME_RE = /^[A-Za-z][A-Za-z0-9_]{1,31}$/;
 
+const INVITE_KEY = "fg_join";
+
+export function pendingInvite() {
+    return sessionStorage.getItem(INVITE_KEY);
+}
+
+export function clearInvite() {
+    sessionStorage.removeItem(INVITE_KEY);
+}
+
+// /?join=<код> — пригласительная ссылка в группу или канал.
+function captureInvite() {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("join")) return;
+    const code = params.get("join") || "";
+    if (/^[A-Za-z0-9_-]{8,64}$/.test(code)) sessionStorage.setItem(INVITE_KEY, code);
+    params.delete("join");
+    const query = params.toString();
+    window.history.replaceState(window.history.state, "",
+        window.location.pathname + (query ? `?${query}` : "") + window.location.hash);
+}
+
 export function captureDeepLink() {
+    captureInvite();
     const params = new URLSearchParams(window.location.search);
     const to = (params.get("to") || "").replace(/^@/, "");
     if (!params.has("to")) return;

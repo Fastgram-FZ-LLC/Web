@@ -304,3 +304,16 @@
 .ch-composer-host #ChatComposer { position: static; width: min(720px, calc(100% - 24px)); }
 .ch-busy { max-width: 720px; margin: 0 auto 6px; padding: 0 14px; font-size: 0.85rem; opacity: 0.75; }
 .chat-item-me { font-weight: 600; color: var(--fg-accent2); }
+
+/* ---- служебные строки, настройки группы ---- */
+.ch-service { display: flex; justify-content: center; margin: 4px 0; }
+.ch-service span { max-width: 85%; padding: 3px 12px; border-radius: 999px; background: rgba(0, 0, 0, 0.32); color: var(--fg-ink); font-size: 0.82rem; text-align: center; }
+.ch-post-author img { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; margin-right: 6px; vertical-align: -5px; }
+.gs-pages { display: flex; flex-direction: column; border-radius: 20px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.gs-pages button { padding: 14px 16px; border: 0; background: none; color: var(--fg-ink); font: inherit; text-align: left; cursor: pointer; }
+.gs-pages button:hover { background: rgba(255, 255, 255, 0.07); }
+.gs-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; cursor: pointer; }
+.gs-switch input { width: 20px; height: 20px; accent-color: rgb(var(--fg-accent2-rgb)); }
+.gs-input { box-sizing: border-box; width: 100%; padding: 10px 12px; border: 0; border-radius: 12px; background: rgba(0, 0, 0, 0.25); color: var(--fg-ink); font: inherit; }
+.gs-url { word-break: break-all; }
+.gs-face { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; }

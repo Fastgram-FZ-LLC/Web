@@ -19,6 +19,7 @@ import LogoutIcon from "@mui/icons-material/LogoutRounded";
 import CloseIcon from "@mui/icons-material/CloseRounded";
 import {onWS} from "../utils/Websocket";
 import ChannelComposer from "./ChannelComposer";
+import GroupSettings, {SETTINGS_TITLES} from "./GroupSettings";
 import MessagePhotos from "./MessagePhotos";
 import FileAttachment from "./FileAttachment";
 import {avatarSrc} from "../utils/Avatars";
@@ -256,9 +257,9 @@ export function ChannelListRow({row, onOpen}) {
     const channel = row.channel;
     const last = channel.last_post;
     const group = isGroup(channel);
-    const mine = Boolean(last) && last.author_id === myId();
+    const mine = Boolean(last) && last.content_type !== "service" && last.author_id === myId();
     const preview = last
-        ? `${!mine && group && last.author_name ? `${last.author_name}: ` : ""}${postSummary(last)}`
+        ? `${!mine && group && last.content_type !== "service" && last.author_name ? `${last.author_name}: ` : ""}${postSummary(last)}`
         : (group ? "No messages yet" : "No posts yet");
     return (
         <div id="parent-chatlist-item-container">
@@ -429,6 +430,14 @@ function ChannelProfile({channel, onClose, onChanged, onEdit, onAdd, onLeft}) {
         });
     }, [load, channel.channel_id]);
     const staff = channel.role === "owner" || channel.role === "admin";
+    const can = channel.can || {};
+    const [page, setPage] = useState(null);
+    const pages = [
+        group && can.ban_users && "permissions",
+        staff && "admins",
+        can.manage_links && "links",
+        staff && channel.can && "log",
+    ].filter(Boolean);
     const manage = async (m, what) => {
         try {
             if (what === "remove") {
@@ -466,11 +475,12 @@ function ChannelProfile({channel, onClose, onChanged, onEdit, onAdd, onLeft}) {
         <Portal>
             <div className="ch-overlay ch-profile" ref={setScreen} style={paneStyle} role="dialog" aria-label={`${kindWord(channel)} info`}>
                 <div className="ch-bar">
-                    <button type="button" className="ch-icon-btn" aria-label="Back" onClick={onClose}><ArrowBackIcon/></button>
-                    <div className="ch-bar-title">{group ? "Group info" : "Channel info"}</div>
+                    <button type="button" className="ch-icon-btn" aria-label="Back" onClick={() => (page ? setPage(null) : onClose())}><ArrowBackIcon/></button>
+                    <div className="ch-bar-title">{page ? SETTINGS_TITLES[page] : group ? "Group info" : "Channel info"}</div>
                 </div>
                 <div className="ch-scroll">
-                    <div className="ch-profile-body">
+                    {page && <div className="ch-profile-body"><GroupSettings channel={channel} page={page} me={me}/></div>}
+                    <div className="ch-profile-body" style={page ? {display: "none"} : undefined}>
                         <div className="ch-profile-head">
                             <img className="ch-profile-avatar" src={channelAvatar(channel)} alt=""/>
                             <div className="ch-about-title">{channel.title} {channel.is_verified && <VerifiedBadge/>}</div>
@@ -483,10 +493,10 @@ function ChannelProfile({channel, onClose, onChanged, onEdit, onAdd, onLeft}) {
                                     {channel.is_muted ? "Unmute" : "Mute"}
                                 </button>
                             ) : null}
-                            {channel.is_member && (group || channel.role === "owner" || channel.role === "admin") && (
+                            {channel.is_member && (can.add_members ?? (group || staff)) && (
                                 <button type="button" onClick={onAdd}><AddIcon/> Add members</button>
                             )}
-                            {channel.role === "owner" && <button type="button" onClick={onEdit}><EditIcon/> Edit</button>}
+                            {(can.change_info ?? channel.role === "owner") && <button type="button" onClick={onEdit}><EditIcon/> Edit</button>}
                             {channel.is_member && channel.role !== "owner" && (
                                 <button type="button" className={`is-danger${leaveArmed ? " is-armed" : ""}`} onClick={leave}>
                                     <LogoutIcon/> {leaveArmed ? "Tap again" : "Leave"}
@@ -498,18 +508,25 @@ function ChannelProfile({channel, onClose, onChanged, onEdit, onAdd, onLeft}) {
                             {channel.description && (<div><small>Description</small><p>{channel.description}</p></div>)}
                             <div><small>Username</small><p>@{channel.username}</p></div>
                         </div>
+                        {pages.length > 0 && (
+                            <div className="gs-pages">
+                                {pages.map((key) => (
+                                    <button type="button" key={key} onClick={() => setPage(key)}>{SETTINGS_TITLES[key]}</button>
+                                ))}
+                            </div>
+                        )}
                         {seesMembers && <div className="ch-members-title">{membersLabel(channel.members_count || 0, group)}</div>}
                         {seesMembers && <div className="ch-members">
                             {members === null && <div className="ch-hint">Loading…</div>}
                             {members && members.map((m) => (
                                 <div className="ch-member" key={m.user_id}>
-                                    <img src={avatarSrc({name: m.name})} alt=""/>
+                                    <img src={avatarSrc({avatar_base64: m.avatar_base64 || null, name: m.name})} alt=""/>
                                     <span className="ch-member-text">
                                         <b>{m.user_id === me ? `${m.name} (you)` : m.name}</b>
                                         {m.username && <small>@{m.username}</small>}
                                     </span>
                                     {(m.role === "owner" || m.role === "admin") && <span className="ch-role">{m.role === "owner" ? "Owner" : "Admin"}</span>}
-                                    {m.user_id !== me && m.role !== "owner" && (channel.role === "owner" || (staff && m.role !== "admin")) && (
+                                    {m.user_id !== me && m.role !== "owner" && (channel.role === "owner" || ((can.ban_users ?? staff) && m.role !== "admin")) && (
                                         <span className="ch-member-tools">
                                             {channel.role === "owner" && (
                                                 <button type="button" onClick={() => manage(m, "role")}>{m.role === "admin" ? "Remove admin" : "Make admin"}</button>
@@ -527,11 +544,19 @@ function ChannelProfile({channel, onClose, onChanged, onEdit, onAdd, onLeft}) {
     );
 }
 
+// Ответ сервера встаёт на место отправленного: тот же ключ и уже показанные фото.
+function settle(old, post) {
+    const photos = post.media?.photos && old.media?.photos
+        ? post.media.photos.map((p, i) => (old.media.photos[i]?.data ? {...p, data: old.media.photos[i].data} : p))
+        : null;
+    return {...post, ckey: old.ckey, ...(photos ? {media: {...post.media, photos}} : {})};
+}
+
 // Пост пришёл: заменяем серую «отправляется» копию, иначе добавляем в конец.
 function mergePost(list, post) {
-    if (list.some((p) => p.post_id === post.post_id)) return list.map((p) => (p.post_id === post.post_id ? post : p));
+    if (list.some((p) => p.post_id === post.post_id)) return list.map((p) => (p.post_id === post.post_id ? settle(p, post) : p));
     const temp = list.findIndex((p) => p.pending && p.text === post.text && p.author_id === post.author_id);
-    if (temp >= 0) return list.map((p, i) => (i === temp ? post : p));
+    if (temp >= 0) return list.map((p, i) => (i === temp ? settle(p, post) : p));
     return [...list, post];
 }
 
@@ -775,7 +800,7 @@ function ChannelEditor({channel, initialKind = "channel", onClose, onSaved, onDe
                             </div>
                         )}
                         {error && <InlineError message={error} onClose={() => setError(null)}/>}
-                        {editing && (
+                        {editing && channel.role === "owner" && (
                             <button type="button" className={`ch-danger${armed ? " is-armed" : ""}`} disabled={busy} onClick={remove}>
                                 <DeleteIcon/> {armed ? "Tap again to delete for everyone" : `Delete ${word}`}
                             </button>
@@ -826,10 +851,31 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
     const isMember = Boolean(channel?.is_member);
     const group = isGroup(channel);
     const staff = channel?.role === "owner" || channel?.role === "admin";
-    const canWrite = group ? isMember : staff;
+    const canWrite = group ? isMember && channel?.can?.write !== false : staff;
     const me = myId();
     const canChange = (post) => (group ? post.author_id === me : staff);
-    const canRemove = (post) => (group ? post.author_id === me || staff : staff);
+    const deletesAny = channel?.can?.delete_messages ?? staff;
+    const canRemove = (post) => (group ? post.author_id === me || deletesAny : staff && (deletesAny || post.author_id === me));
+
+    // лица пишущих в группе: сами посты их не несут
+    const [faces, setFaces] = useState({});
+    const strangers = group && isMember && posts.some((p) => p.author_id !== me && !(p.author_id in faces));
+    useEffect(() => {
+        if (!strangers) return;
+        request("channel-members", {channel_id: channelId}).then((res) => {
+            setFaces((prev) => {
+                const next = {...prev};
+                posts.forEach((p) => {
+                    if (!(p.author_id in next)) next[p.author_id] = null; // вышел из группы: лица не будет
+                });
+                res.members.forEach((m) => {
+                    next[m.user_id] = m.avatar_base64 || null;
+                });
+                return next;
+            });
+        }).catch(() => {});
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [strangers, channelId]);
 
     const update = useCallback((next) => {
         rememberAvatar(next);
@@ -889,11 +935,13 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                 setPosts((prev) => mergePost(prev, data.post));
                 if (data.channel) update(sharedFields(data.channel));
             } else if (type === "channel_post_edited" && data.post?.channel_id === channelId) {
-                setPosts((prev) => prev.map((p) => (p.post_id === data.post.post_id ? data.post : p)));
+                setPosts((prev) => prev.map((p) => (p.post_id === data.post.post_id ? settle(p, data.post) : p)));
             } else if (type === "channel_post_deleted" && data.channel_id === channelId) {
                 setPosts((prev) => prev.filter((p) => p.post_id !== data.post_id));
             } else if (type === "channel_updated" && data.channel?.channel_id === channelId) {
                 update(sharedFields(data.channel));
+                // что человеку можно, могло измениться вместе с этим
+                request("channel-info", {channel_id: channelId}).then((res) => update(res.channel)).catch(() => {});
             } else if (type === "channel_removed" && data.channel_id === channelId) {
                 onClose(true);
             }
@@ -1016,7 +1064,7 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
         setReplyPost(null);
         // в списке сразу, серым; ответ сервера делает его настоящим
         tempRef.current -= 1;
-        const temp = {post_id: tempRef.current, channel_id: channelId, author_id: me, author_name: "", text: words,
+        const temp = {post_id: tempRef.current, ckey: `t${tempRef.current}`, channel_id: channelId, author_id: me, author_name: "", text: words,
             entities: [], sent_at: Math.floor(Date.now() / 1000), pending: true, content_type: type, media: media || null,
             reply_to: answering ? {post_id: answering.post_id, author_name: answering.author_name || "", text: postSummary(answering).slice(0, 200)} : null};
         stickRef.current = true;
@@ -1029,7 +1077,9 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                 ...(answering && answering.post_id > 0 ? {reply_to: answering.post_id} : {}),
             });
             knownRef.current.add(res.post.post_id);
-            setPosts((prev) => mergePost(prev.filter((p) => p.post_id !== temp.post_id), res.post));
+            setPosts((prev) => (prev.some((p) => p.post_id === res.post.post_id)
+                ? prev.filter((p) => p.post_id !== temp.post_id)
+                : prev.map((p) => (p.post_id === temp.post_id ? settle(p, res.post) : p))));
         } catch (e) {
             setPosts((prev) => prev.map((p) => (p.post_id === temp.post_id ? {...p, pending: false, failed: true} : p)));
             setError(e.message);
@@ -1084,7 +1134,7 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
             const label = dayLabel(post.sent_at);
             const last = out[out.length - 1];
             if (last && last.label === label) last.posts.push(post);
-            else out.push({key: `d${post.post_id}`, label, posts: [post]});
+            else out.push({key: label, label, posts: [post]});
         });
         return out;
     }, [posts]);
@@ -1144,7 +1194,7 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                                 <>
                                     <div className="ch-menu-shade" onClick={() => setMenuOpen(false)}/>
                                     <div className="ch-menu" role="menu">
-                                        {(group || staff) && (
+                                        {(channel.can?.add_members ?? (group || staff)) && (
                                             <button type="button" role="menuitem" onClick={() => {
                                                 setMenuOpen(false);
                                                 setAddOpen(true);
@@ -1154,7 +1204,7 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                                             {channel.is_muted ? <NotificationsIcon/> : <NotificationsOffIcon/>}
                                             {channel.is_muted ? "Unmute" : "Mute"}
                                         </button>
-                                        {channel.role === "owner" && (
+                                        {(channel.can?.change_info ?? channel.role === "owner") && (
                                             <button type="button" role="menuitem" onClick={() => {
                                                 setMenuOpen(false);
                                                 setEditor(true);
@@ -1190,15 +1240,20 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                         {rows.map((day) => (
                             <div key={day.key} className="ch-day-group">
                                 <div className="ch-day"><span>{day.label}</span></div>
-                                {day.posts.map((post) => (
+                                {day.posts.map((post) => (post.content_type === "service" ? (
+                                    <div key={post.post_id} data-post-id={post.post_id} className="ch-service"><span>{post.text}</span></div>
+                                ) : (
                                     <article
-                                        key={post.post_id}
+                                        key={post.ckey || post.post_id}
                                         data-post-id={post.post_id}
                                         {...postHandlers(post)}
                                         className={`message ${post.author_id === me ? "MessageFromMe" : "MessageFromCompanion"} ch-msg${loading || knownRef.current.has(post.post_id) ? "" : " is-new"}${post.pending ? " is-pending" : ""}${post.failed ? " is-failed" : ""}${highlighted === post.post_id ? " is-highlighted" : ""}`}
                                     >
                                     {group && post.author_id !== me && (
-                                        <div className="ch-post-author">{post.author_name || "User"}</div>
+                                        <div className="ch-post-author">
+                                            <img src={avatarSrc({avatar_base64: faces[post.author_id] || null, name: post.author_name || "User"})} alt=""/>
+                                            {post.author_name || "User"}
+                                        </div>
                                     )}
                                     {post.reply_to && (
                                         <div className="ch-reply-quote" role="button" tabIndex={0} onClick={() => jumpTo(post.reply_to.post_id)}>
@@ -1222,7 +1277,7 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                                         {post.failed && <span className="ch-failed">not sent</span>}
                                     </div>
                                     </article>
-                                ))}
+                                )))}
                             </div>
                         ))}
                     </div>

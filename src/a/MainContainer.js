@@ -82,7 +82,8 @@ import {takeChatCache, writeChatCache} from "../utils/ChatCache";
 import {dropHistoryChat, loadHistory, saveHistoryChat, setHistorySyncedAt} from "../utils/HistoryCache";
 import {avatarSrc} from "../utils/Avatars";
 import {ensureWebPushSubscription, notificationPermission, requestWebPush} from "../utils/WebPush";
-import {clearDeepLink, pendingDeepLink} from "../utils/DeepLink";
+import {clearDeepLink, pendingDeepLink, clearInvite, pendingInvite} from "../utils/DeepLink";
+import {request as askServer} from "./settingsCommon";
 import VerifiedBadge from "./components/VerifiedBadge";
 import {EmojiText, splitEmoji, normalizeEmojiText, emojiOnlyCount} from "./emoji/Emoji";
 import MessageText, {PreviewText} from "./MessageText";
@@ -569,6 +570,23 @@ function readStoredAccount() {
 export default function MainContainer({setPage}) {
     const {channels: channelList, reload: reloadChannels} = useChannelList();
     const [openChannelId, setOpenChannelId] = useState(null);
+    // пришли по пригласительной ссылке: вступаем, когда есть сеанс
+    useEffect(() => {
+        const join = async () => {
+            const code = pendingInvite();
+            if (!code) return;
+            try {
+                const res = await askServer("channel-join-link", {code});
+                clearInvite();
+                setOpenChannelId(res.channel.channel_id);
+            } catch {
+                // нет сеанса ещё: повторим, когда он появится
+            }
+        };
+        join();
+        window.addEventListener("fg:session-ready", join);
+        return () => window.removeEventListener("fg:session-ready", join);
+    }, []);
     const [openUserMenu, setOpenUserMenu] = useState(false);
     const [myAccount, setMyAccount] = useState(readStoredAccount);
     // Профиль поменяли в настройках (Account) — обновляем аватарку и имя везде.
