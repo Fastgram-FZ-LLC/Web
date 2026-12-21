@@ -1,5 +1,8 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {createPortal} from "react-dom";
+import Popover from "@mui/material/Popover";
+import ScrollDownIcon from "@mui/icons-material/KeyboardArrowDownRounded";
+import CopyIcon from "@mui/icons-material/ContentCopyRounded";
 import ArrowBackIcon from "@mui/icons-material/ArrowBackRounded";
 import AddIcon from "@mui/icons-material/AddRounded";
 import SearchIcon from "@mui/icons-material/SearchRounded";
@@ -18,6 +21,7 @@ import CloseIcon from "@mui/icons-material/CloseRounded";
 import {onWS} from "../utils/Websocket";
 import {avatarSrc} from "../utils/Avatars";
 import {request, InlineError, useTwoStepConfirm} from "./settingsCommon";
+import "./css/message-context-menu.css";
 import "./css/channels.css";
 
 // Каналы: читать может любой, писать — владелец и админы. Пост хранится на сервере
@@ -279,9 +283,107 @@ export function ChannelListRow({row, onOpen}) {
     );
 }
 
+// Набранное и не отправленное — по чатам, до перезагрузки страницы.
+const drafts = new Map();
+const PHONE_QUERY = "(max-width: 768px)";
+
+// На широком экране канал и группа стоят там же, где личный чат, а список слева
+// остаётся рабочим: выбрали в нём другой чат — этот закрывается.
+function useChatPane(onClose) {
+    const [style, setStyle] = useState(undefined);
+    const closeRef = useRef(onClose);
+    closeRef.current = onClose;
+    useEffect(() => {
+        const pane = document.getElementById("ChatContainer");
+        if (!pane) return undefined;
+        const place = () => {
+            if (window.matchMedia(PHONE_QUERY).matches) return setStyle(undefined);
+            const r = pane.getBoundingClientRect();
+            setStyle({left: r.left, top: r.top, width: r.width, height: r.height, right: "auto", bottom: "auto", zIndex: 1200});
+        };
+        place();
+        const watcher = new ResizeObserver(place);
+        watcher.observe(pane);
+        window.addEventListener("resize", place);
+        const list = document.getElementById("ChatList");
+        const pick = (event) => {
+            if (event.target.closest?.(".search-result-item")) closeRef.current?.();
+        };
+        list?.addEventListener("click", pick, true);
+        return () => {
+            watcher.disconnect();
+            window.removeEventListener("resize", place);
+            list?.removeEventListener("click", pick, true);
+        };
+    }, []);
+    return style;
+}
+
+// Свайп вправо на телефоне — назад, как в личном чате: экран едет за пальцем.
+function useSwipeAway(node, onBack) {
+    const backRef = useRef(onBack);
+    backRef.current = onBack;
+    useEffect(() => {
+        if (!node) return undefined;
+        let start = null;
+        let mode = null;
+        let lastX = 0;
+        let lastT = 0;
+        let speed = 0;
+        const onStart = (e) => {
+            start = null;
+            mode = null;
+            if (!window.matchMedia(PHONE_QUERY).matches || e.touches.length !== 1) return;
+            if (e.target.closest?.("input, textarea, button, .ch-composer")) return;
+            start = {x: e.touches[0].clientX, y: e.touches[0].clientY};
+            lastX = start.x;
+            lastT = e.timeStamp;
+            speed = 0;
+        };
+        const onMove = (e) => {
+            if (!start) return;
+            const t = e.touches[0];
+            const dx = t.clientX - start.x;
+            const dy = t.clientY - start.y;
+            if (!mode) {
+                if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+                mode = dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.2 ? "swipe" : "scroll";
+                if (mode === "swipe") node.style.transition = "none";
+            }
+            if (mode !== "swipe") return;
+            e.preventDefault();
+            const dt = e.timeStamp - lastT;
+            if (dt > 0) speed = (t.clientX - lastX) / dt;
+            lastX = t.clientX;
+            lastT = e.timeStamp;
+            node.style.transform = `translateX(${Math.max(0, dx)}px)`;
+        };
+        const onEnd = () => {
+            if (mode === "swipe") {
+                const done = lastX - start.x > node.offsetWidth * 0.35 || speed > 0.5;
+                node.style.transition = "transform 0.22s ease-out";
+                node.style.transform = done ? "translateX(100%)" : "";
+                if (done) setTimeout(() => backRef.current(), 220);
+            }
+            start = null;
+            mode = null;
+        };
+        node.addEventListener("touchstart", onStart, {passive: true});
+        node.addEventListener("touchmove", onMove, {passive: false});
+        node.addEventListener("touchend", onEnd);
+        node.addEventListener("touchcancel", onEnd);
+        return () => {
+            node.removeEventListener("touchstart", onStart);
+            node.removeEventListener("touchmove", onMove);
+            node.removeEventListener("touchend", onEnd);
+            node.removeEventListener("touchcancel", onEnd);
+        };
+    }, [node]);
+}
+
 // Канал или группа поверх страницы, открытые из общего списка.
 export function ChannelOverlay({channelId, onClose}) {
-    return <ChannelView channelId={channelId} initial={null} onClose={onClose} onChanged={() => {}}/>;
+    return <ChannelView key={channelId} channelId={channelId} initial={null} onClose={onClose} onChanged={() => {}}/>;
 }
 
 // Профиль канала или группы: картинка, описание, действия и участники.
@@ -291,6 +393,9 @@ function ChannelProfile({channel, onClose, onChanged, onEdit, onAdd, onLeft}) {
     const [leaveArmed, armLeave, resetLeave] = useTwoStepConfirm();
     const group = isGroup(channel);
     const me = myId();
+    const paneStyle = useChatPane(onClose);
+    const [screen, setScreen] = useState(null);
+    useSwipeAway(screen, onClose);
     // в канале подписчиков видят только владелец и админы
     const seesMembers = group || channel.role === "owner" || channel.role === "admin";
     const load = useCallback(async () => {
@@ -346,7 +451,7 @@ function ChannelProfile({channel, onClose, onChanged, onEdit, onAdd, onLeft}) {
     };
     return (
         <Portal>
-            <div className="ch-overlay ch-profile" role="dialog" aria-label={`${kindWord(channel)} info`}>
+            <div className="ch-overlay ch-profile" ref={setScreen} style={paneStyle} role="dialog" aria-label={`${kindWord(channel)} info`}>
                 <div className="ch-bar">
                     <button type="button" className="ch-icon-btn" aria-label="Back" onClick={onClose}><ArrowBackIcon/></button>
                     <div className="ch-bar-title">{group ? "Group info" : "Channel info"}</div>
@@ -678,8 +783,21 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
     const [hasMore, setHasMore] = useState(seen?.hasMore || false);
     const [loading, setLoading] = useState(!seen);
     const [error, setError] = useState(null);
-    const [text, setText] = useState("");
+    const [text, setText] = useState(() => drafts.get(channelId) || "");
     const [sending, setSending] = useState(false);
+    const [postMenu, setPostMenu] = useState(null); // {post, x, y}
+    const [deleting, setDeleting] = useState(null);
+    const [highlighted, setHighlighted] = useState(null);
+    const [newBelow, setNewBelow] = useState(0);
+    const [away, setAway] = useState(false);
+    const [screen, setScreen] = useState(null);
+    const olderRef = useRef(false);
+    const pressRef = useRef({});
+    const paneStyle = useChatPane(() => onClose(false));
+    useSwipeAway(screen, () => onClose(false));
+    useEffect(() => {
+        drafts.set(channelId, text);
+    }, [channelId, text]);
     const [editingPost, setEditingPost] = useState(null);
     const [editor, setEditor] = useState(false);
     const [menuOpen, setMenuOpen] = useState(false);
@@ -781,10 +899,15 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
         const list = listRef.current;
         if (!list) return;
         stickRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+        setAway(!stickRef.current);
+        if (stickRef.current) setNewBelow(0);
+        // более ранние посты приходят сами, когда долистали до верха
+        if (list.scrollTop < 60 && hasMore && !loading) loadOlder();
     };
 
     const loadOlder = async () => {
-        if (!posts.length) return;
+        if (!posts.length || olderRef.current) return;
+        olderRef.current = true;
         const list = listRef.current;
         const before = list ? list.scrollHeight - list.scrollTop : 0;
         try {
@@ -794,11 +917,74 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
             setHasMore(Boolean(page.has_more));
             requestAnimationFrame(() => {
                 if (list) list.scrollTop = list.scrollHeight - before;
+                olderRef.current = false;
             });
         } catch (e) {
+            olderRef.current = false;
             setError(e.message);
         }
     };
+
+    const scrollToEnd = () => {
+        const list = listRef.current;
+        list?.scrollTo({top: list.scrollHeight, behavior: "smooth"});
+    };
+
+    const replyTo = (post) => {
+        if (!canWrite || post.pending || post.failed) return;
+        setEditingPost(null);
+        setReplyPost(post);
+        setTimeout(() => screen?.querySelector(".ch-composer textarea")?.focus(), 0);
+    };
+
+    const jumpTo = (postId) => {
+        const el = listRef.current?.querySelector(`[data-post-id="${postId}"]`);
+        if (!el) return setError("The message is not available");
+        el.scrollIntoView({block: "center", behavior: "smooth"});
+        setHighlighted(postId);
+        setTimeout(() => setHighlighted((id) => (id === postId ? null : id)), 1200);
+    };
+
+    const openPostMenu = (post, x, y) => {
+        if (post.pending) return;
+        setPostMenu({post, x, y});
+    };
+    const cancelPress = () => clearTimeout(pressRef.current.timer);
+    // правый клик и долгое нажатие открывают меню, двойное нажатие отвечает
+    const postHandlers = (post) => ({
+        onContextMenu: (event) => {
+            event.preventDefault();
+            cancelPress();
+            openPostMenu(post, event.clientX + 2, event.clientY - 6);
+        },
+        onDoubleClick: (event) => {
+            if (event.target.closest("a, button")) return;
+            window.getSelection?.()?.removeAllRanges();
+            replyTo(post);
+        },
+        onTouchStart: (event) => {
+            cancelPress();
+            const {clientX: x, clientY: y} = event.touches[0];
+            pressRef.current = {x, y, timer: setTimeout(() => openPostMenu(post, x, y), 500)};
+        },
+        onTouchMove: (event) => {
+            const {clientX, clientY} = event.touches[0];
+            if (Math.hypot(clientX - pressRef.current.x, clientY - pressRef.current.y) > 10) cancelPress();
+        },
+        onTouchEnd: cancelPress,
+        onTouchCancel: cancelPress,
+    });
+
+    // сколько пришло, пока читали выше
+    const newestRef = useRef(0);
+    useEffect(() => {
+        const newest = posts.reduce((top, p) => Math.max(top, p.post_id), 0);
+        if (newestRef.current && !stickRef.current) {
+            const added = posts.filter((p) => p.post_id > newestRef.current && p.author_id !== me).length;
+            if (added) setNewBelow((n) => n + added);
+        }
+        newestRef.current = newest;
+    }, [posts, me]);
 
     const send = async () => {
         const value = text.trim();
@@ -885,15 +1071,13 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
 
     // посты по дням
     const rows = useMemo(() => {
+        // по дням: дата закреплена вверху своей группы, как в личном чате
         const out = [];
-        let day = "";
         posts.forEach((post) => {
             const label = dayLabel(post.sent_at);
-            if (label !== day) {
-                day = label;
-                out.push({kind: "day", key: `d${post.post_id}`, label});
-            }
-            out.push({kind: "post", key: `p${post.post_id}`, post});
+            const last = out[out.length - 1];
+            if (last && last.label === label) last.posts.push(post);
+            else out.push({key: `d${post.post_id}`, label, posts: [post]});
         });
         return out;
     }, [posts]);
@@ -935,7 +1119,7 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
 
     return (
         <Portal>
-            <div className="ch-overlay" role="dialog" aria-label={channel?.title || "Channel"}>
+            <div className="ch-overlay" ref={setScreen} style={paneStyle} role="dialog" aria-label={channel?.title || "Channel"}>
                 <div className="ch-bar">
                     <button type="button" className="ch-icon-btn" aria-label="Back" onClick={() => onClose(false)}><ArrowBackIcon/></button>
                     <img className="ch-bar-avatar" src={channelAvatar(channel || {title: ""})} alt=""/>
@@ -991,54 +1175,113 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                                 {channel.description && <div className="ch-about-text">{channel.description}</div>}
                             </div>
                         )}
-                        {hasMore && <button type="button" className="ch-link-btn ch-more" onClick={loadOlder}>Show earlier posts</button>}
+                        {hasMore && <div className="ch-hint">Scroll up for earlier messages</div>}
                         {loading && <div className="ch-hint">Loading…</div>}
                         {!loading && !posts.length && !error && (
                             <div className="ch-hint">{canWrite ? "Nothing here yet. Write the first message." : "No posts yet."}</div>
                         )}
-                        {rows.map((row) => row.kind === "day" ? (
-                            <div key={row.key} className="ch-day"><span>{row.label}</span></div>
-                        ) : (
-                            <article
-                                key={row.key}
-                                className={`message ${group && row.post.author_id === me ? "MessageFromMe" : "MessageFromCompanion"} ch-msg${loading || knownRef.current.has(row.post.post_id) ? "" : " is-new"}${row.post.pending ? " is-pending" : ""}${row.post.failed ? " is-failed" : ""}`}
-                            >
-                                {group && row.post.author_id !== me && (
-                                    <div className="ch-post-author">{row.post.author_name || "User"}</div>
-                                )}
-                                {row.post.reply_to && (
-                                    <div className="ch-reply-quote">
-                                        <b>{row.post.reply_to.author_name || "Post"}</b>
-                                        <span>{row.post.reply_to.text}</span>
+                        {rows.map((day) => (
+                            <div key={day.key} className="ch-day-group">
+                                <div className="ch-day"><span>{day.label}</span></div>
+                                {day.posts.map((post) => (
+                                    <article
+                                        key={post.post_id}
+                                        data-post-id={post.post_id}
+                                        {...postHandlers(post)}
+                                        className={`message ${group && post.author_id === me ? "MessageFromMe" : "MessageFromCompanion"} ch-msg${loading || knownRef.current.has(post.post_id) ? "" : " is-new"}${post.pending ? " is-pending" : ""}${post.failed ? " is-failed" : ""}${highlighted === post.post_id ? " is-highlighted" : ""}`}
+                                    >
+                                    {group && post.author_id !== me && (
+                                        <div className="ch-post-author">{post.author_name || "User"}</div>
+                                    )}
+                                    {post.reply_to && (
+                                        <div className="ch-reply-quote" role="button" tabIndex={0} onClick={() => jumpTo(post.reply_to.post_id)}>
+                                            <b>{post.reply_to.author_name || "Post"}</b>
+                                            <span>{post.reply_to.text}</span>
+                                        </div>
+                                    )}
+                                    <div className="ch-post-text"><PostText text={post.text} entities={post.entities}/></div>
+                                    <div className="ch-post-meta">
+                                        {post.edited_at ? <span>edited</span> : null}
+                                        <span>{timeLabel(post.sent_at)}</span>
+                                        {group && post.author_id === me && !post.pending && !post.failed && <Ticks/>}
+                                        {post.failed && <span className="ch-failed">not sent</span>}
                                     </div>
-                                )}
-                                <div className="ch-post-text"><PostText text={row.post.text} entities={row.post.entities}/></div>
-                                <div className="ch-post-meta">
-                                    {row.post.edited_at ? <span>edited</span> : null}
-                                    <span>{timeLabel(row.post.sent_at)}</span>
-                                    {group && row.post.author_id === me && !row.post.pending && !row.post.failed && <Ticks/>}
-                                    {row.post.failed && <span className="ch-failed">not sent</span>}
-                                </div>
-                                {(canWrite || canChange(row.post) || canRemove(row.post)) && !row.post.pending && !row.post.failed && (
-                                    <div className="ch-post-tools">
-                                        {canWrite && (
-                                            <button type="button" aria-label="Reply" onClick={() => setReplyPost(row.post)}><ReplyIcon/></button>
-                                        )}
-                                        {canChange(row.post) && (
-                                            <button type="button" aria-label="Edit post" onClick={() => {
-                                                setEditingPost(row.post);
-                                                setText(row.post.text);
-                                            }}><EditIcon/></button>
-                                        )}
-                                        {canRemove(row.post) && (
-                                            <button type="button" aria-label="Delete post" onClick={() => removePost(row.post)}><DeleteIcon/></button>
-                                        )}
-                                    </div>
-                                )}
-                            </article>
+                                    </article>
+                                ))}
+                            </div>
                         ))}
                     </div>
                 </div>
+
+                <div className="ch-down-wrap">
+                    <button type="button" className={`ch-down${away ? " is-visible" : ""}`} aria-label="Scroll to the end"
+                            tabIndex={away ? 0 : -1} onClick={scrollToEnd}>
+                        <ScrollDownIcon/>
+                        {newBelow > 0 && <span className="ch-down-badge">{newBelow}</span>}
+                    </button>
+                </div>
+
+                <Popover
+                    open={Boolean(postMenu)}
+                    onClose={() => setPostMenu(null)}
+                    anchorReference="anchorPosition"
+                    anchorPosition={postMenu ? {top: postMenu.y, left: postMenu.x} : undefined}
+                    className="message-menu-popper ch-menu-popper"
+                    slotProps={{paper: {className: "message-menu-paper"}}}
+                    transitionDuration={140}
+                >
+                    {postMenu && (
+                        <div className="message-menu" role="menu" aria-label="Message actions">
+                            {canWrite && !postMenu.post.failed && (
+                                <button type="button" role="menuitem" className="message-menu-item" onClick={() => {
+                                    setPostMenu(null);
+                                    replyTo(postMenu.post);
+                                }}>
+                                    <span className="message-menu-icon"><ReplyIcon/></span>
+                                    <span className="message-menu-label">Reply</span>
+                                </button>
+                            )}
+                            {canChange(postMenu.post) && !postMenu.post.failed && (
+                                <button type="button" role="menuitem" className="message-menu-item" onClick={() => {
+                                    setPostMenu(null);
+                                    setReplyPost(null);
+                                    setEditingPost(postMenu.post);
+                                    setText(postMenu.post.text);
+                                }}>
+                                    <span className="message-menu-icon"><EditIcon/></span>
+                                    <span className="message-menu-label">Edit</span>
+                                </button>
+                            )}
+                            <button type="button" role="menuitem" className="message-menu-item" onClick={() => {
+                                navigator.clipboard?.writeText(postMenu.post.text).catch(() => {});
+                                setPostMenu(null);
+                            }}>
+                                <span className="message-menu-icon"><CopyIcon/></span>
+                                <span className="message-menu-label">Copy text</span>
+                            </button>
+                            {canRemove(postMenu.post) && !postMenu.post.failed && (
+                                <button type="button" role="menuitem" className="message-menu-item is-danger is-strong" onClick={() => {
+                                    setDeleting(postMenu.post);
+                                    setPostMenu(null);
+                                }}>
+                                    <span className="message-menu-icon"><DeleteIcon/></span>
+                                    <span className="message-menu-label">Delete for everyone</span>
+                                </button>
+                            )}
+                        </div>
+                    )}
+                </Popover>
+
+                {deleting && (
+                    <div className="ch-confirm" role="alertdialog" aria-label="Delete the message">
+                        <span>Delete for everyone?</span>
+                        <button type="button" onClick={() => setDeleting(null)}>Cancel</button>
+                        <button type="button" className="is-danger" onClick={() => {
+                            removePost(deleting);
+                            setDeleting(null);
+                        }}>Delete</button>
+                    </div>
+                )}
 
                 {error && <div className="ch-error"><InlineError message={error} onClose={() => setError(null)}/></div>}
 
