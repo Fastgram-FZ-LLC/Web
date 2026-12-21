@@ -45,9 +45,9 @@ function Switch({label, checked, disabled, onChange}) {
 
 function Person({member, note, onClick}) {
     return (
-        <button type="button" className="ch-row" onClick={onClick} disabled={!onClick}>
+        <button type="button" className="profile-card-row" onClick={onClick} disabled={!onClick}>
             <img className="gs-face" src={avatarSrc({avatar_base64: member.avatar_base64 || null, name: member.name})} alt=""/>
-            <span className="ch-member-text"><b>{member.name}</b><small>{note}</small></span>
+            <span className="profile-card-row-text"><span className="profile-card-row-value">{member.name}</span><span className="profile-card-row-label">{note}</span></span>
         </button>
     );
 }
@@ -114,16 +114,16 @@ export default function GroupSettings({channel, page, me}) {
         body = (
             <>
                 <Person member={editing} note="Administrator rights"/>
-                <div className="ch-profile-card">
+                <div className="profile-card-group gs-group">
                     {RIGHTS.map(([key, label]) => (
                         <Switch key={key} label={label} checked={Boolean(rights[key])} disabled={can[key] === false}
                                 onChange={(value) => setRights((prev) => ({...prev, [key]: value}))}/>
                     ))}
                 </div>
-                <div className="ch-profile-actions">
-                    <button type="button" onClick={() => setRole("admin")}>Save</button>
-                    {editing.role === "admin" && <button type="button" className="is-danger" onClick={() => setRole("member")}>Remove admin</button>}
-                    <button type="button" onClick={() => setEditing(null)}>Cancel</button>
+                <div className="profile-card-buttons">
+                    <button type="button" className="profile-card-btn is-primary" onClick={() => setRole("admin")}>Save</button>
+                    {editing.role === "admin" && <button type="button" className="profile-card-btn is-danger" onClick={() => setRole("member")}>Remove admin</button>}
+                    <button type="button" className="profile-card-btn" onClick={() => setEditing(null)}>Cancel</button>
                 </div>
             </>
         );
@@ -131,7 +131,7 @@ export default function GroupSettings({channel, page, me}) {
         body = (
             <>
                 <div className="ch-hint">What can members of this group do?</div>
-                <div className="ch-profile-card">
+                <div className="profile-card-group gs-group">
                     {PERMISSIONS.map(([key, label]) => (
                         <Switch key={key} label={label} checked={Boolean(permissions[key])} onChange={(value) => toggle(key, value)}/>
                     ))}
@@ -143,8 +143,8 @@ export default function GroupSettings({channel, page, me}) {
         body = (
             <>
                 {can.add_admins && (
-                    <div className="ch-profile-actions">
-                        <button type="button" onClick={() => setPicking((v) => !v)}>{picking ? "Back to administrators" : "Add administrator"}</button>
+                    <div className="profile-card-buttons">
+                        <button type="button" className="profile-card-btn is-primary" onClick={() => setPicking((v) => !v)}>{picking ? "Back to administrators" : "Add administrator"}</button>
                     </div>
                 )}
                 {!list && <div className="ch-hint">Loading…</div>}
@@ -165,16 +165,16 @@ export default function GroupSettings({channel, page, me}) {
         };
         body = (
             <>
-                <div className="ch-profile-card">
+                <div className="profile-card-group gs-group">
                     <input className="gs-input" value={name} maxLength={32} placeholder="Link name (optional)" onChange={(e) => setName(e.target.value)}/>
-                    <div className="ch-profile-actions"><button type="button" onClick={create}>Create link</button></div>
+                    <div className="profile-card-buttons"><button type="button" className="profile-card-btn is-primary" onClick={create}>Create link</button></div>
                 </div>
                 {(links || []).map((link) => (
-                    <div className="ch-profile-card" key={link.code}>
+                    <div className="profile-card-group gs-group" key={link.code}>
                         <div><small>{link.name || "Invite link"} · joined: {link.uses}</small><p className="gs-url">{inviteUrl(link.code)}</p></div>
-                        <div className="ch-profile-actions">
-                            <button type="button" onClick={() => navigator.clipboard?.writeText(inviteUrl(link.code)).catch(() => {})}>Copy</button>
-                            <button type="button" className="is-danger" onClick={async () => {
+                        <div className="profile-card-buttons">
+                            <button type="button" className="profile-card-btn" onClick={() => navigator.clipboard?.writeText(inviteUrl(link.code)).catch(() => {})}>Copy</button>
+                            <button type="button" className="profile-card-btn is-danger" onClick={async () => {
                                 const res = await ask("channel-link-revoke", {code: link.code});
                                 if (res) setLinks(res.links);
                             }}>Revoke</button>
@@ -189,7 +189,7 @@ export default function GroupSettings({channel, page, me}) {
                 {!log && <div className="ch-hint">Loading…</div>}
                 {log && !log.length && <div className="ch-hint">Nothing here yet</div>}
                 {(log || []).map((entry, index) => (
-                    <div className="ch-profile-card" key={index}>
+                    <div className="profile-card-group gs-group" key={index}>
                         <div>
                             <p><b>{entry.actor_name}</b> {ACTIONS[entry.action] || entry.action}</p>
                             {(entry.target || entry.detail) && <small className="gs-url">{[entry.target, entry.detail].filter(Boolean).join(": ")}</small>}

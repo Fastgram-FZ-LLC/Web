@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from "react";
+import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {createPortal} from "react-dom";
 import Popover from "@mui/material/Popover";
 import ScrollDownIcon from "@mui/icons-material/KeyboardArrowDownRounded";
@@ -20,6 +20,15 @@ import CloseIcon from "@mui/icons-material/CloseRounded";
 import {onWS} from "../utils/Websocket";
 import ChannelComposer from "./ChannelComposer";
 import GroupSettings, {SETTINGS_TITLES} from "./GroupSettings";
+import Modal from "@mui/material/Modal";
+import AlternateEmailIcon from "@mui/icons-material/AlternateEmailRounded";
+import InfoIcon from "@mui/icons-material/InfoOutlined";
+import ShieldIcon from "@mui/icons-material/ShieldOutlined";
+import LockIcon from "@mui/icons-material/LockOutlined";
+import LinkIcon from "@mui/icons-material/LinkRounded";
+import HistoryIcon from "@mui/icons-material/HistoryRounded";
+import {SharedMedia} from "./ProfileCard";
+import "./css/profile-card.css";
 import MessagePhotos from "./MessagePhotos";
 import FileAttachment from "./FileAttachment";
 import {avatarSrc} from "../utils/Avatars";
@@ -401,15 +410,12 @@ export function ChannelOverlay({channelId, onClose}) {
 }
 
 // Профиль канала или группы: картинка, описание, действия и участники.
-function ChannelProfile({channel, onClose, onChanged, onEdit, onAdd, onLeft}) {
+function ChannelProfile({channel, posts, onClose, onChanged, onEdit, onAdd, onLeft, onShowPost}) {
     const [members, setMembers] = useState(null);
     const [error, setError] = useState(null);
     const [leaveArmed, armLeave, resetLeave] = useTwoStepConfirm();
     const group = isGroup(channel);
     const me = myId();
-    const paneStyle = useChatPane(onClose);
-    const [screen, setScreen] = useState(null);
-    useSwipeAway(screen, onClose);
     // в канале подписчиков видят только владелец и админы
     const seesMembers = group || channel.role === "owner" || channel.role === "admin";
     const load = useCallback(async () => {
@@ -471,76 +477,126 @@ function ChannelProfile({channel, onClose, onChanged, onEdit, onAdd, onLeft}) {
             setError(e.message);
         }
     };
+    // фото и ссылки из постов — те же вкладки, что в профиле человека
+    const media = useMemo(() => {
+        const photos = [];
+        const links = [];
+        [...(posts || [])].reverse().forEach((post) => {
+            (post.media?.photos || []).forEach((photo, index) => photos.push({photo, chatId: -channel.channel_id, messageId: post.post_id, index}));
+            (String(post.text || "").match(/https?:\/\/[^\s<>"]+/g) || []).forEach((href) => {
+                let host = href;
+                try {
+                    host = new URL(href).host;
+                } catch {
+                    // не разобрали — показываем как есть
+                }
+                links.push({href, host, text: href, messageId: post.post_id, chatId: -channel.channel_id});
+            });
+        });
+        return {photos, links};
+    }, [posts, channel.channel_id]);
+    const pageIcons = {permissions: <LockIcon/>, admins: <ShieldIcon/>, links: <LinkIcon/>, log: <HistoryIcon/>};
+    const action = (icon, label, onClick, danger) => (
+        <button type="button" className={`profile-card-action${danger ? " is-danger" : ""}`} onClick={onClick}>
+            <span className="profile-card-row-icon">{icon}</span>
+            <span>{label}</span>
+        </button>
+    );
+    const info = (icon, label, value) => (
+        <button type="button" className="profile-card-row" onClick={() => navigator.clipboard?.writeText(value).catch(() => {})}>
+            <span className="profile-card-row-icon">{icon}</span>
+            <span className="profile-card-row-text">
+                <span className="profile-card-row-value">{value}</span>
+                <span className="profile-card-row-label">{label}</span>
+            </span>
+        </button>
+    );
     return (
-        <Portal>
-            <div className="ch-overlay ch-profile" ref={setScreen} style={paneStyle} role="dialog" aria-label={`${kindWord(channel)} info`}>
-                <div className="ch-bar">
-                    <button type="button" className="ch-icon-btn" aria-label="Back" onClick={() => (page ? setPage(null) : onClose())}><ArrowBackIcon/></button>
-                    <div className="ch-bar-title">{page ? SETTINGS_TITLES[page] : group ? "Group info" : "Channel info"}</div>
-                </div>
-                <div className="ch-scroll">
-                    {page && <div className="ch-profile-body"><GroupSettings channel={channel} page={page} me={me}/></div>}
-                    <div className="ch-profile-body" style={page ? {display: "none"} : undefined}>
-                        <div className="ch-profile-head">
-                            <img className="ch-profile-avatar" src={channelAvatar(channel)} alt=""/>
-                            <div className="ch-about-title">{channel.title} {channel.is_verified && <VerifiedBadge/>}</div>
-                            <div className="ch-about-user">{membersLabel(channel.members_count || 0, group)}</div>
+        <Modal open onClose={onClose} hideBackdrop className="profile-modal-root">
+            <div className="profile-modal is-in">
+                <div className="profile-modal-backdrop" onClick={onClose} aria-hidden="true"/>
+                <div className="profile-card-drop">
+                    <div className="profile-card" role="dialog" aria-modal="true" aria-label={`${kindWord(channel)} info`}>
+                        <div className="profile-card-bar">
+                            <span className="profile-card-title">{page ? SETTINGS_TITLES[page] : group ? "Group Info" : "Channel Info"}</span>
+                            <div className="profile-card-bar-buttons">
+                                {page && (
+                                    <button type="button" className="profile-card-close" onClick={() => setPage(null)} aria-label="Back"><ArrowBackIcon/></button>
+                                )}
+                                <button type="button" className="profile-card-close" onClick={onClose} aria-label="Close"><CloseIcon/></button>
+                            </div>
                         </div>
-                        <div className="ch-profile-actions">
-                            {channel.is_member ? (
-                                <button type="button" onClick={mute}>
-                                    {channel.is_muted ? <NotificationsIcon/> : <NotificationsOffIcon/>}
-                                    {channel.is_muted ? "Unmute" : "Mute"}
-                                </button>
-                            ) : null}
-                            {channel.is_member && (can.add_members ?? (group || staff)) && (
-                                <button type="button" onClick={onAdd}><AddIcon/> Add members</button>
-                            )}
-                            {(can.change_info ?? channel.role === "owner") && <button type="button" onClick={onEdit}><EditIcon/> Edit</button>}
-                            {channel.is_member && channel.role !== "owner" && (
-                                <button type="button" className={`is-danger${leaveArmed ? " is-armed" : ""}`} onClick={leave}>
-                                    <LogoutIcon/> {leaveArmed ? "Tap again" : "Leave"}
-                                </button>
-                            )}
+                        <div className="profile-card-head">
+                            <img className="profile-card-avatar" src={channelAvatar(channel)} alt=""/>
+                            <div className="profile-card-head-text">
+                                <div className="profile-card-name">{channel.title} {channel.is_verified && <VerifiedBadge/>}</div>
+                                <div className="profile-card-status">{membersLabel(channel.members_count || 0, group)}</div>
+                            </div>
                         </div>
-                        {error && <InlineError message={error} onClose={() => setError(null)}/>}
-                        <div className="ch-profile-card">
-                            {channel.description && (<div><small>Description</small><p>{channel.description}</p></div>)}
-                            <div><small>Username</small><p>@{channel.username}</p></div>
-                        </div>
-                        {pages.length > 0 && (
-                            <div className="gs-pages">
-                                {pages.map((key) => (
-                                    <button type="button" key={key} onClick={() => setPage(key)}>{SETTINGS_TITLES[key]}</button>
-                                ))}
+                        {page ? (
+                            <div className="profile-card-view">
+                                <div className="profile-card-sep"/>
+                                <GroupSettings channel={channel} page={page} me={me}/>
+                            </div>
+                        ) : (
+                            <div className="profile-card-view">
+                                <div className="profile-card-sep"/>
+                                <div className="profile-card-group">
+                                    {channel.description && info(<InfoIcon/>, "Description", channel.description)}
+                                    {info(<AlternateEmailIcon/>, "Username", `@${channel.username}`)}
+                                </div>
+                                <div className="profile-card-sep"/>
+                                <div className="profile-card-group">
+                                    {channel.is_member && action(channel.is_muted ? <NotificationsIcon/> : <NotificationsOffIcon/>, channel.is_muted ? "Unmute" : "Mute", mute)}
+                                    {channel.is_member && (can.add_members ?? (group || staff)) && action(<AddIcon/>, "Add Members", onAdd)}
+                                    {(can.change_info ?? channel.role === "owner") && action(<EditIcon/>, `Edit ${group ? "Group" : "Channel"}`, onEdit)}
+                                    {pages.map((key) => (
+                                        <Fragment key={key}>{action(pageIcons[key], SETTINGS_TITLES[key], () => setPage(key))}</Fragment>
+                                    ))}
+                                </div>
+                                {error && <p className="profile-card-error" role="alert">{error}</p>}
+                                <div className="profile-card-sep"/>
+                                <SharedMedia media={media} loading={false} onShowMessage={(chatId, messageId) => onShowPost(messageId)}/>
+                                {seesMembers && (
+                                    <>
+                                        <div className="profile-card-sep"/>
+                                        <div className="profile-card-group">
+                                            {members === null && <div className="ch-hint">Loading…</div>}
+                                            {members && members.map((m) => (
+                                                <div className="ch-member" key={m.user_id}>
+                                                    <img src={avatarSrc({avatar_base64: m.avatar_base64 || null, name: m.name})} alt=""/>
+                                                    <span className="ch-member-text">
+                                                        <b>{m.user_id === me ? `${m.name} (you)` : m.name}</b>
+                                                        {m.username && <small>@{m.username}</small>}
+                                                    </span>
+                                                    {(m.role === "owner" || m.role === "admin") && <span className="ch-role">{m.role === "owner" ? "Owner" : "Admin"}</span>}
+                                                    {m.user_id !== me && m.role !== "owner" && (channel.role === "owner" || ((can.ban_users ?? staff) && m.role !== "admin")) && (
+                                                        <span className="ch-member-tools">
+                                                            {channel.role === "owner" && (
+                                                                <button type="button" onClick={() => manage(m, "role")}>{m.role === "admin" ? "Remove admin" : "Make admin"}</button>
+                                                            )}
+                                                            <button type="button" className="is-danger" onClick={() => manage(m, "remove")}>Remove</button>
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </>
+                                )}
+                                {channel.is_member && channel.role !== "owner" && (
+                                    <>
+                                        <div className="profile-card-sep"/>
+                                        <div className="profile-card-group">
+                                            {action(<LogoutIcon/>, leaveArmed ? "Tap again to leave" : `Leave ${group ? "Group" : "Channel"}`, leave, true)}
+                                        </div>
+                                    </>
+                                )}
                             </div>
                         )}
-                        {seesMembers && <div className="ch-members-title">{membersLabel(channel.members_count || 0, group)}</div>}
-                        {seesMembers && <div className="ch-members">
-                            {members === null && <div className="ch-hint">Loading…</div>}
-                            {members && members.map((m) => (
-                                <div className="ch-member" key={m.user_id}>
-                                    <img src={avatarSrc({avatar_base64: m.avatar_base64 || null, name: m.name})} alt=""/>
-                                    <span className="ch-member-text">
-                                        <b>{m.user_id === me ? `${m.name} (you)` : m.name}</b>
-                                        {m.username && <small>@{m.username}</small>}
-                                    </span>
-                                    {(m.role === "owner" || m.role === "admin") && <span className="ch-role">{m.role === "owner" ? "Owner" : "Admin"}</span>}
-                                    {m.user_id !== me && m.role !== "owner" && (channel.role === "owner" || ((can.ban_users ?? staff) && m.role !== "admin")) && (
-                                        <span className="ch-member-tools">
-                                            {channel.role === "owner" && (
-                                                <button type="button" onClick={() => manage(m, "role")}>{m.role === "admin" ? "Remove admin" : "Make admin"}</button>
-                                            )}
-                                            <button type="button" className="is-danger" onClick={() => manage(m, "remove")}>Remove</button>
-                                        </span>
-                                    )}
-                                </div>
-                            ))}
-                        </div>}
                     </div>
                 </div>
             </div>
-        </Portal>
+        </Modal>
     );
 }
 
@@ -1139,26 +1195,6 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
         return out;
     }, [posts]);
 
-    if (profileOpen && channel) {
-        return (
-            <>
-                <ChannelProfile
-                    channel={channel}
-                    onClose={() => setProfileOpen(false)}
-                    onChanged={update}
-                    onEdit={() => {
-                        setProfileOpen(false);
-                        setEditor(true);
-                    }}
-                    onAdd={() => {
-                        setProfileOpen(false);
-                        setAddOpen(true);
-                    }}
-                    onLeft={() => onClose(true)}
-                />
-            </>
-        );
-    }
     if (addOpen) return <AddMembersDialog channel={channel} onClose={() => setAddOpen(false)}/>;
     if (editor) {
         return (
@@ -1176,6 +1212,27 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
 
     return (
         <Portal>
+            {profileOpen && channel && (
+                <ChannelProfile
+                    channel={channel}
+                    posts={posts}
+                    onClose={() => setProfileOpen(false)}
+                    onChanged={update}
+                    onEdit={() => {
+                        setProfileOpen(false);
+                        setEditor(true);
+                    }}
+                    onAdd={() => {
+                        setProfileOpen(false);
+                        setAddOpen(true);
+                    }}
+                    onLeft={() => onClose(true)}
+                    onShowPost={(postId) => {
+                        setProfileOpen(false);
+                        jumpTo(postId);
+                    }}
+                />
+            )}
             <div className="ch-overlay" ref={setScreen} style={paneStyle} role="dialog" aria-label={channel?.title || "Channel"}>
                 <div className="ch-bar">
                     <button type="button" className="ch-icon-btn" aria-label="Back" onClick={() => onClose(false)}><ArrowBackIcon/></button>
@@ -1193,25 +1250,25 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                             {menuOpen && (
                                 <>
                                     <div className="ch-menu-shade" onClick={() => setMenuOpen(false)}/>
-                                    <div className="ch-menu" role="menu">
+                                    <div className="ch-menu message-menu" role="menu">
                                         {(channel.can?.add_members ?? (group || staff)) && (
-                                            <button type="button" role="menuitem" onClick={() => {
+                                            <button type="button" role="menuitem" className="message-menu-item" onClick={() => {
                                                 setMenuOpen(false);
                                                 setAddOpen(true);
                                             }}><AddIcon/> Add members</button>
                                         )}
-                                        <button type="button" role="menuitem" onClick={toggleMute}>
+                                        <button type="button" role="menuitem" className="message-menu-item" onClick={toggleMute}>
                                             {channel.is_muted ? <NotificationsIcon/> : <NotificationsOffIcon/>}
                                             {channel.is_muted ? "Unmute" : "Mute"}
                                         </button>
                                         {(channel.can?.change_info ?? channel.role === "owner") && (
-                                            <button type="button" role="menuitem" onClick={() => {
+                                            <button type="button" role="menuitem" className="message-menu-item" onClick={() => {
                                                 setMenuOpen(false);
                                                 setEditor(true);
                                             }}><EditIcon/> Edit {kindWord(channel)}</button>
                                         )}
                                         {channel.role !== "owner" && (
-                                            <button type="button" role="menuitem" className={`is-danger${leaveArmed ? " is-armed" : ""}`} onClick={leave}>
+                                            <button type="button" role="menuitem" className="message-menu-item is-danger" onClick={leave}>
                                                 <LogoutIcon/> {leaveArmed ? "Tap again to leave" : `Leave ${kindWord(channel)}`}
                                             </button>
                                         )}

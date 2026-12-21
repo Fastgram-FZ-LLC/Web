@@ -317,3 +317,11 @@
 .gs-input { box-sizing: border-box; width: 100%; padding: 10px 12px; border: 0; border-radius: 12px; background: rgba(0, 0, 0, 0.25); color: var(--fg-ink); font: inherit; }
 .gs-url { word-break: break-all; }
 .gs-face { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; }
+
+/* ---- группа в карточке профиля ---- */
+.gs-group .gs-switch { padding: 10px 20px; }
+.gs-group > div, .gs-group .gs-input { margin: 0 20px 8px; }
+.gs-group .gs-input { width: calc(100% - 40px); }
+.profile-card .ch-member { padding-left: 16px; padding-right: 16px; }
+.profile-card button.profile-card-row:disabled { cursor: default; opacity: 1; }
+.ch-menu.message-menu .message-menu-item { display: flex; align-items: center; gap: 12px; }

@@ -95,7 +95,7 @@ function initialContactName(profile) {
 
 // Вкладки «Photos» и «Links»: плитка фото и ссылок из переписки с собеседником.
 // Берём то, что уже загружено; более старое догружается кнопкой.
-function SharedMedia({media, loading, onShowMessage}) {
+export function SharedMedia({media, loading, onShowMessage}) {
     const photos = media?.photos ?? [];
     const links = media?.links ?? [];
     const [tab, setTab] = useState("photos");
