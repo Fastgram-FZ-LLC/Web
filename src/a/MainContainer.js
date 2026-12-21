@@ -3704,13 +3704,13 @@ export default function MainContainer({setPage}) {
         if (!message) return "No messages";
 
         let entities = null;
-        let sender = "You";
+        let sender = "Me";
         let msg = "Message";
 
         if (message.user_data?.from_user) {
             const fromId = message.user_data.from_user.id;
             if (parseInt(fromId) === parseInt(JSON.parse(localStorage.getItem("DC1-USR-ACC"))?.id) || 0) {
-                sender = "You";
+                sender = "Me";
             } else if (other_name) {
                 sender = "";
             } else {
@@ -3718,7 +3718,7 @@ export default function MainContainer({setPage}) {
             }
 
             const call = callRecord(message);
-            if (call) return callTitle(call, sender === "You");
+            if (call) return callTitle(call, sender === "Me");
 
             // Определяем текст
             const photoCount = messagePhotos(message).length;
@@ -4366,7 +4366,6 @@ export default function MainContainer({setPage}) {
                     next.set(chatId, list.filter((m) => `${m?.chat?.id}:${m?.id}` !== goneKey));
                     return next;
                 });
-                showTopHint(forEveryone ? "Message deleted for everyone" : "Message deleted");
             } catch (e) {
                 showTopHint("Could not delete the message", 3500);
             }

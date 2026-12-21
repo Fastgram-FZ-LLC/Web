@@ -298,3 +298,9 @@
 .ch-confirm button.is-danger { background: rgba(255, 90, 90, 0.25); color: #ff9a9a; }
 /* на телефоне чат лежит выше всего — меню сообщения ещё выше */
 .message-menu-popper.ch-menu-popper { z-index: 20001 !important; }
+
+/* ---- поле ввода — то же, что в личном чате, только стоит в потоке ---- */
+.ch-composer-host { --fg-composer-h: 52px; --fg-composer-gap: 0px; --fg-chat-col: 720px; flex: none; padding: 6px 0 14px; }
+.ch-composer-host #ChatComposer { position: static; width: min(720px, calc(100% - 24px)); }
+.ch-busy { max-width: 720px; margin: 0 auto 6px; padding: 0 14px; font-size: 0.85rem; opacity: 0.75; }
+.chat-item-me { font-weight: 600; color: var(--fg-accent2); }

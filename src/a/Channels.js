@@ -6,7 +6,6 @@ import CopyIcon from "@mui/icons-material/ContentCopyRounded";
 import ArrowBackIcon from "@mui/icons-material/ArrowBackRounded";
 import AddIcon from "@mui/icons-material/AddRounded";
 import SearchIcon from "@mui/icons-material/SearchRounded";
-import SendIcon from "@mui/icons-material/SendRounded";
 import CampaignIcon from "@mui/icons-material/CampaignRounded";
 import GroupsIcon from "@mui/icons-material/GroupsRounded";
 import VerifiedBadge from "./components/VerifiedBadge";
@@ -19,6 +18,9 @@ import DeleteIcon from "@mui/icons-material/DeleteOutlineRounded";
 import LogoutIcon from "@mui/icons-material/LogoutRounded";
 import CloseIcon from "@mui/icons-material/CloseRounded";
 import {onWS} from "../utils/Websocket";
+import ChannelComposer from "./ChannelComposer";
+import MessagePhotos from "./MessagePhotos";
+import FileAttachment from "./FileAttachment";
 import {avatarSrc} from "../utils/Avatars";
 import {request, InlineError, useTwoStepConfirm} from "./settingsCommon";
 import "./css/message-context-menu.css";
@@ -29,7 +31,6 @@ import "./css/channels.css";
 
 const TITLE_MAX = 64;
 const DESCRIPTION_MAX = 255;
-const POST_MAX = 4096;
 const USERNAME_RE = /^[A-Za-z](?:[A-Za-z0-9]|_(?!_))*[A-Za-z0-9]$/;
 const AVATAR_SIZE = 512;
 const AVATAR_MAX_FILE_BYTES = 15 * 1024 * 1024;
@@ -255,7 +256,10 @@ export function ChannelListRow({row, onOpen}) {
     const channel = row.channel;
     const last = channel.last_post;
     const group = isGroup(channel);
-    const preview = last ? `${group && last.author_name ? `${last.author_name}: ` : ""}${last.text.replace(/\s+/g, " ")}` : (group ? "No messages yet" : "No posts yet");
+    const mine = Boolean(last) && last.author_id === myId();
+    const preview = last
+        ? `${!mine && group && last.author_name ? `${last.author_name}: ` : ""}${postSummary(last)}`
+        : (group ? "No messages yet" : "No posts yet");
     return (
         <div id="parent-chatlist-item-container">
             <div className="search-result-item" style={{cursor: "pointer", width: "100%"}} onClick={() => onOpen(channel.channel_id)}>
@@ -273,7 +277,7 @@ export function ChannelListRow({row, onOpen}) {
                             {channel.is_muted && <span className="chat-item-muted" aria-label="Notifications off"><NotificationsOffIcon/></span>}
                         </h2>
                         <p style={{color: "rgba(var(--fg-ink-rgb), 0.6)", width: "100%"}}>
-                            <span className="chat-item-preview"><span>{preview}</span></span>
+                            <span className="chat-item-preview">{mine && <b className="chat-item-me">Me: </b>}<span>{preview}</span></span>
                             {channel.unread_count > 0 && <span className={`unread-badge${channel.is_muted ? " is-muted" : ""}`}></span>}
                         </p>
                     </div>
@@ -281,6 +285,15 @@ export function ChannelListRow({row, onOpen}) {
             </div>
         </div>
     );
+}
+
+// Пост одной строкой: слова, а без них — что приложено.
+function postSummary(post) {
+    if (post?.text) return post.text.replace(/\s+/g, " ");
+    if (post?.content_type === "photo") return "Photo";
+    if (post?.content_type === "voice") return "Voice message";
+    if (post?.content_type === "file") return `File: ${post.media?.file?.name || "file"}`;
+    return "";
 }
 
 // Набранное и не отправленное — по чатам, до перезагрузки страницы.
@@ -334,7 +347,7 @@ function useSwipeAway(node, onBack) {
             start = null;
             mode = null;
             if (!window.matchMedia(PHONE_QUERY).matches || e.touches.length !== 1) return;
-            if (e.target.closest?.("input, textarea, button, .ch-composer")) return;
+            if (e.target.closest?.("input, textarea, button, .ch-composer-host")) return;
             start = {x: e.touches[0].clientX, y: e.touches[0].clientY};
             lastX = start.x;
             lastT = e.timeStamp;
@@ -784,7 +797,6 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
     const [loading, setLoading] = useState(!seen);
     const [error, setError] = useState(null);
     const [text, setText] = useState(() => drafts.get(channelId) || "");
-    const [sending, setSending] = useState(false);
     const [postMenu, setPostMenu] = useState(null); // {post, x, y}
     const [deleting, setDeleting] = useState(null);
     const [highlighted, setHighlighted] = useState(null);
@@ -934,7 +946,7 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
         if (!canWrite || post.pending || post.failed) return;
         setEditingPost(null);
         setReplyPost(post);
-        setTimeout(() => screen?.querySelector(".ch-composer textarea")?.focus(), 0);
+        setTimeout(() => screen?.querySelector(".ch-composer-host textarea")?.focus(), 0);
     };
 
     const jumpTo = (postId) => {
@@ -986,46 +998,41 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
         newestRef.current = newest;
     }, [posts, me]);
 
-    const send = async () => {
-        const value = text.trim();
-        if (!value || sending) return;
+    const send = async ({text: words, media, content_type: type = "text"}) => {
+        setError(null);
+        if (editingPost && !media) {
+            const target = editingPost;
+            setEditingPost(null);
+            setText("");
+            try {
+                const res = await request("channel-edit-post", {channel_id: channelId, post_id: target.post_id, text: words});
+                setPosts((prev) => prev.map((p) => (p.post_id === res.post.post_id ? res.post : p)));
+            } catch (e) {
+                setError(e.message);
+            }
+            return;
+        }
         const answering = replyPost;
         setReplyPost(null);
-        setSending(true);
-        setError(null);
+        // в списке сразу, серым; ответ сервера делает его настоящим
+        tempRef.current -= 1;
+        const temp = {post_id: tempRef.current, channel_id: channelId, author_id: me, author_name: "", text: words,
+            entities: [], sent_at: Math.floor(Date.now() / 1000), pending: true, content_type: type, media: media || null,
+            reply_to: answering ? {post_id: answering.post_id, author_name: answering.author_name || "", text: postSummary(answering).slice(0, 200)} : null};
+        stickRef.current = true;
+        setText("");
+        setPosts((prev) => [...prev, temp]);
         try {
-            if (editingPost) {
-                const res = await request("channel-edit-post", {channel_id: channelId, post_id: editingPost.post_id, text: value});
-                setPosts((prev) => prev.map((p) => (p.post_id === res.post.post_id ? res.post : p)));
-                setEditingPost(null);
-            } else {
-                // в списке сразу, серым; ответ сервера делает его настоящим
-                tempRef.current -= 1;
-                const temp = {post_id: tempRef.current, channel_id: channelId, author_id: me, author_name: "", text: value,
-                    entities: [], sent_at: Math.floor(Date.now() / 1000), pending: true,
-                    reply_to: answering ? {post_id: answering.post_id, author_name: answering.author_name || "", text: String(answering.text || "").slice(0, 200)} : null};
-                stickRef.current = true;
-                setText("");
-                setPosts((prev) => [...prev, temp]);
-                try {
-                    const res = await request("channel-post", {
-                        channel_id: channelId, text: value, client_post_id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-                        ...(answering && answering.post_id > 0 ? {reply_to: answering.post_id} : {}),
-                    });
-                    setPosts((prev) => {
-                        const withoutTemp = prev.filter((p) => p.post_id !== temp.post_id);
-                        return mergePost(withoutTemp, res.post);
-                    });
-                } catch (e) {
-                    setPosts((prev) => prev.map((p) => (p.post_id === temp.post_id ? {...p, pending: false, failed: true} : p)));
-                    setError(e.message);
-                }
-            }
-            setText("");
+            const res = await request("channel-post", {
+                channel_id: channelId, text: words, client_post_id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                ...(media ? {media} : {}),
+                ...(answering && answering.post_id > 0 ? {reply_to: answering.post_id} : {}),
+            });
+            knownRef.current.add(res.post.post_id);
+            setPosts((prev) => mergePost(prev.filter((p) => p.post_id !== temp.post_id), res.post));
         } catch (e) {
+            setPosts((prev) => prev.map((p) => (p.post_id === temp.post_id ? {...p, pending: false, failed: true} : p)));
             setError(e.message);
-        } finally {
-            setSending(false);
         }
     };
 
@@ -1188,7 +1195,7 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                                         key={post.post_id}
                                         data-post-id={post.post_id}
                                         {...postHandlers(post)}
-                                        className={`message ${group && post.author_id === me ? "MessageFromMe" : "MessageFromCompanion"} ch-msg${loading || knownRef.current.has(post.post_id) ? "" : " is-new"}${post.pending ? " is-pending" : ""}${post.failed ? " is-failed" : ""}${highlighted === post.post_id ? " is-highlighted" : ""}`}
+                                        className={`message ${post.author_id === me ? "MessageFromMe" : "MessageFromCompanion"} ch-msg${loading || knownRef.current.has(post.post_id) ? "" : " is-new"}${post.pending ? " is-pending" : ""}${post.failed ? " is-failed" : ""}${highlighted === post.post_id ? " is-highlighted" : ""}`}
                                     >
                                     {group && post.author_id !== me && (
                                         <div className="ch-post-author">{post.author_name || "User"}</div>
@@ -1199,11 +1206,19 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                                             <span>{post.reply_to.text}</span>
                                         </div>
                                     )}
-                                    <div className="ch-post-text"><PostText text={post.text} entities={post.entities}/></div>
+                                    {post.media?.photos && (
+                                            <MessagePhotos photos={post.media.photos} chatId={-channelId} messageId={post.post_id}/>
+                                        )}
+                                        {(post.media?.file || post.media?.voice) && !post.pending && (
+                                            <FileAttachment file={post.media.file || post.media.voice.file} voice={post.media.voice || null}
+                                                            chatId={-channelId} messageId={post.post_id} onError={setError}/>
+                                        )}
+                                        {(post.media?.file || post.media?.voice) && post.pending && <div className="ch-post-text">{postSummary(post)}</div>}
+                                        {post.text && <div className="ch-post-text"><PostText text={post.text} entities={post.entities}/></div>}
                                     <div className="ch-post-meta">
                                         {post.edited_at ? <span>edited</span> : null}
                                         <span>{timeLabel(post.sent_at)}</span>
-                                        {group && post.author_id === me && !post.pending && !post.failed && <Ticks/>}
+                                        {post.author_id === me && !post.pending && !post.failed && <Ticks/>}
                                         {post.failed && <span className="ch-failed">not sent</span>}
                                     </div>
                                     </article>
@@ -1253,7 +1268,7 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                                 </button>
                             )}
                             <button type="button" role="menuitem" className="message-menu-item" onClick={() => {
-                                navigator.clipboard?.writeText(postMenu.post.text).catch(() => {});
+                                navigator.clipboard?.writeText(postSummary(postMenu.post)).catch(() => {});
                                 setPostMenu(null);
                             }}>
                                 <span className="message-menu-icon"><CopyIcon/></span>
@@ -1286,42 +1301,25 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                 {error && <div className="ch-error"><InlineError message={error} onClose={() => setError(null)}/></div>}
 
                 {canWrite ? (
-                    <div className="ch-composer">
-                        {replyPost && !editingPost && (
-                            <div className="ch-editing ch-replying">
-                                <ReplyIcon/>
-                                <span><b>{replyPost.author_name || "Post"}</b> {String(replyPost.text || "").replace(/\s+/g, " ").slice(0, 80)}</span>
-                                <button type="button" aria-label="Cancel reply" onClick={() => setReplyPost(null)}><CloseIcon/></button>
-                            </div>
-                        )}
-                        {editingPost && (
-                            <div className="ch-editing">
-                                <EditIcon/> <span>Editing post</span>
-                                <button type="button" aria-label="Cancel editing" onClick={() => {
-                                    setEditingPost(null);
-                                    setText("");
-                                }}><CloseIcon/></button>
-                            </div>
-                        )}
-                        <div className="ch-composer-row">
-                            <textarea
-                                value={text}
-                                rows={1}
-                                maxLength={POST_MAX}
-                                placeholder={group ? "Message" : "Write a post…"}
-                                onChange={(e) => setText(e.target.value)}
-                                onKeyDown={(e) => {
-                                    if (e.key === "Enter" && !e.shiftKey) {
-                                        e.preventDefault();
-                                        send();
-                                    }
-                                }}
-                            />
-                            <button type="button" className="ch-send composer-action is-send" aria-label="Send" disabled={!text.trim() || sending} onClick={send}>
-                                <SendIcon className="composer-icon composer-icon-send"/>
-                            </button>
-                        </div>
-                    </div>
+                    <ChannelComposer
+                        text={text}
+                        setText={setText}
+                        onSend={send}
+                        onError={setError}
+                        strip={editingPost
+                            ? {icon: <EditIcon/>, title: "", text: "Editing post"}
+                            : replyPost
+                                ? {icon: <ReplyIcon/>, title: replyPost.author_name || "Post", text: postSummary(replyPost).slice(0, 80)}
+                                : null}
+                        onCancel={() => {
+                            if (editingPost) {
+                                setEditingPost(null);
+                                setText("");
+                            } else {
+                                setReplyPost(null);
+                            }
+                        }}
+                    />
                 ) : channel ? (
                     <div className="ch-footer">
                         {isMember ? (
