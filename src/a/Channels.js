@@ -30,6 +30,7 @@ import ChatIcon from "@mui/icons-material/ChatBubbleOutlineRounded";
 import CheckIcon from "@mui/icons-material/CheckRounded";
 import ShareIcon from "@mui/icons-material/ShareOutlined";
 import HistoryIcon from "@mui/icons-material/HistoryRounded";
+import ChevronRightIcon from "@mui/icons-material/ChevronRightRounded";
 import {SharedMedia} from "./ProfileCard";
 import "./css/profile-card.css";
 import MessagePhotos from "./MessagePhotos";
@@ -506,6 +507,15 @@ function ChannelProfile({channel, posts, onClose, onChanged, onEdit, onAdd, onLe
         return {photos, links};
     }, [posts, channel.channel_id]);
     const pageIcons = {permissions: <LockIcon/>, admins: <ShieldIcon/>, links: <LinkIcon/>, log: <HistoryIcon/>};
+    const pageTints = {permissions: "182, 156, 255", admins: "255, 198, 107", links: "124, 196, 255", log: "var(--fg-accent2-rgb)"};
+    const permissionValues = Object.values(channel.permissions || {});
+    const staffCount = members ? members.filter((m) => m.role === "admin" || m.role === "owner").length : null;
+    const pageNotes = {
+        permissions: permissionValues.length ? `${permissionValues.filter(Boolean).length} of ${permissionValues.length} allowed` : "What members can do",
+        admins: staffCount != null ? `Administrators: ${staffCount}` : "Who can manage",
+        links: "Join by link, limits and expiry",
+        log: "Who changed what",
+    };
     const action = (icon, label, onClick, danger) => (
         <button type="button" className={`profile-card-action${danger ? " is-danger" : ""}`} onClick={onClick}>
             <span className="profile-card-row-icon">{icon}</span>
@@ -544,7 +554,7 @@ function ChannelProfile({channel, posts, onClose, onChanged, onEdit, onAdd, onLe
                             </div>
                         </div>
                         {page ? (
-                            <div className="profile-card-view">
+                            <div className="profile-card-view" key={page}>
                                 <div className="profile-card-sep"/>
                                 <GroupSettings channel={channel} page={page} me={me}/>
                             </div>
@@ -563,10 +573,24 @@ function ChannelProfile({channel, posts, onClose, onChanged, onEdit, onAdd, onLe
                                     {action(shared ? <CheckIcon/> : <ShareIcon/>, shared ? "Copied" : `Share ${group ? "Group" : "Channel"}`, share)}
                                     {channel.is_member && action(channel.is_muted ? <NotificationsIcon/> : <NotificationsOffIcon/>, channel.is_muted ? "Unmute" : "Mute", mute)}
                                     {channel.is_member && (can.add_members ?? (group || staff)) && action(<AddIcon/>, "Add Members", onAdd)}
-                                    {pages.map((key) => (
-                                        <Fragment key={key}>{action(pageIcons[key], SETTINGS_TITLES[key], () => setPage(key))}</Fragment>
-                                    ))}
                                 </div>
+                                {pages.length > 0 && (
+                                    <>
+                                        <div className="gs-caption gs-caption-hub">Management</div>
+                                        <div className="gs-hub">
+                                            {pages.map((key, index) => (
+                                                <button type="button" className="gs-hub-row" key={key} style={{"--i": index, "--tint": pageTints[key]}} onClick={() => setPage(key)}>
+                                                    <span className="gs-tile" style={{"--tint": pageTints[key]}}>{pageIcons[key]}</span>
+                                                    <span className="gs-hub-text">
+                                                        <b>{SETTINGS_TITLES[key]}</b>
+                                                        <small>{pageNotes[key]}</small>
+                                                    </span>
+                                                    <ChevronRightIcon className="gs-hub-arrow"/>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </>
+                                )}
                                 {error && <p className="profile-card-error" role="alert">{error}</p>}
                                 <div className="profile-card-sep"/>
                                 <SharedMedia media={media} loading={false} onShowMessage={(chatId, messageId) => onShowPost(messageId)}/>
