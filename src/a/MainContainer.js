@@ -3271,7 +3271,13 @@ export default function MainContainer({setPage}) {
             const found = Object.values(res.items || {})
                 .find((item) => String(item.username || "").toLowerCase() === wanted);
             if (!found) {
-                showTopHint(`@${username} was not found`, 4000);
+                // не человек: так может называться открытая группа или канал
+                try {
+                    const info = await askServer("channel-info", {username});
+                    setOpenChannelId(info.channel.channel_id);
+                } catch {
+                    showTopHint(`@${username} was not found`, 4000);
+                }
                 return;
             }
             openChat(found.id, found.chat_id);

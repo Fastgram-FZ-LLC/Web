@@ -32,8 +32,17 @@ function captureInvite() {
         window.location.pathname + (query ? `?${query}` : "") + window.location.hash);
 }
 
+// fast.pp.ua/<username> — открытый адрес человека, группы или канала.
+function capturePath() {
+    const match = window.location.pathname.match(/^\/@?([A-Za-z][A-Za-z0-9_]{1,31})\/?$/);
+    if (!match || match[1].toLowerCase() === "a") return;
+    sessionStorage.setItem(KEY, match[1]);
+    window.history.replaceState(window.history.state, "", "/" + window.location.search + window.location.hash);
+}
+
 export function captureDeepLink() {
     captureInvite();
+    capturePath();
     const params = new URLSearchParams(window.location.search);
     const to = (params.get("to") || "").replace(/^@/, "");
     if (!params.has("to")) return;
