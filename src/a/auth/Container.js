@@ -58,6 +58,8 @@ export default function AuthContainer(props) {
     // общий, +7) или "Select Country", пока страна не выбрана.
     const [countryCode, setCountryCode] = useState("Select Country");
     const [phoneNumber, setPhoneNumber] = useState("");
+    // Адрес для входа и регистрации: телефон больше не нужен.
+    const [loginEmail, setLoginEmail] = useState("");
     const [countryData, setCountryData] = useState(undefined);
     const [EnterVerifyCode, setEnterVerifyCode] = useState(null);
     const [VerificationCode, setVerificationCode] = useState("");
@@ -111,7 +113,7 @@ export default function AuthContainer(props) {
         if (isSelectedBlocked) return;
         setLoginSubmitValueRaw((prev) => (isSubmitError(prev) ? "SUBMIT" : prev));
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [phoneNumber, countryCode, VerificationCode, firstName, lastName, email, RegEmailCode, password]);
+    }, [loginEmail, phoneNumber, countryCode, VerificationCode, firstName, lastName, email, RegEmailCode, password]);
 
     // Ð¿Ñ€Ð¸ Ð¿ÐµÑ€ÐµÑ…Ð¾Ð´Ðµ Ð½Ð° ÑÐ»ÐµÐ´ÑƒÑŽÑ‰Ð¸Ð¹ ÑˆÐ°Ð³ ÑÐ±Ñ€Ð°ÑÑ‹Ð²Ð°ÐµÐ¼ Ñ‚ÐµÐºÑÑ‚ ÐºÐ½Ð¾Ð¿ÐºÐ¸,
     // Ñ‡Ñ‚Ð¾Ð±Ñ‹ ÑÑ‚Ð°Ñ€Ð¾Ðµ ÑÐ¾Ð¾Ð±Ñ‰ÐµÐ½Ð¸Ðµ Ð¾Ð± Ð¾ÑˆÐ¸Ð±ÐºÐµ Ð½Ðµ Ð¾ÑÑ‚Ð°Ð²Ð°Ð»Ð¾ÑÑŒ Ð½Ð° ÑÐºÑ€Ð°Ð½Ðµ
@@ -207,20 +209,12 @@ export default function AuthContainer(props) {
                         !EnterProfileData ? (
                             <AuthForm
                                 EnterVerifyCode={EnterVerifyCode}
-                                countryCode={countryCode}
-                                setCountryCode={setCountryCode}
-                                phoneNumber={phoneNumber}
-                                setPhoneNumber={setPhoneNumber}
-                                formatPhoneNumber={formatPhoneNumber}
-                                setCountryData={setCountryData}
-                                countryCodes={countryCodes}
-                                countryData={countryData}
-                                blockedCountries={blockedCountries}
+                                loginEmail={loginEmail}
+                                setLoginEmail={setLoginEmail}
                                 VerificationCode={VerificationCode}
                                 verificationEmailAddr={verificationEmailAddr}
                                 VerificationCodeMaxLen={VerificationCodeMaxLen}
                                 setVerificationCode={setVerificationCode}
-                                phoneInputRef={phoneInputRef}
                                 setLoginSubmitValue={setLoginSubmitValue}
                                 setEnterVerifyCode={setEnterVerifyCode}
                                 setVerificationEmailAddr={setVerificationEmailAddr}
@@ -232,15 +226,10 @@ export default function AuthContainer(props) {
                                 setFirstName={setFirstName}
                                 lastName={lastName}
                                 setLastName={setLastName}
-                                email={email}
-                                setEmail={setEmail}
-                                emailErr={emailErr}
-                                setEmailErr={setEmailErr}
                                 firstnameErr={firstnameErr}
                                 setFirstnameErr={setFirstnameErr}
                                 lastnameErr={lastnameErr}
                                 setLastnameErr={setLastnameErr}
-                                isEmailRequiredByCfg={isEmailRequiredByCfg}
                             />
                         )
                     ) : (
@@ -261,9 +250,7 @@ export default function AuthContainer(props) {
                     blockedCountries={blockedCountries}
                     EnterVerifyCode={EnterVerifyCode}
                     loginSubmitValue={loginSubmitValue}
-                    countryData={countryData}
-                    phoneNumber={phoneNumber}
-                    checkNumberValidity={checkNumberValidity}
+                    loginEmail={loginEmail}
                     encrypt={encrypt}
                     loadKey={loadKey}
                     decrypt={decrypt}
@@ -330,24 +317,12 @@ export function AuthHat({hint = "Please authorize to continue"}) {
 export function AuthForm(
     {
         EnterVerifyCode,
-        countryCode,
-        setCountryCode,
         VerificationCodeMaxLen,
         verificationEmailAddr,
         VerificationCode,
-        phoneNumber,
-        setPhoneNumber,
-        countryData,
-        setCountryData,
-        countryCodes,
-        formatPhoneNumber,
-        setVerificationCode,
-        phoneInputRef,
-        setLoginSubmitValue,
-        setEnterVerifyCode,
-        setVerificationEmailAddr,
-        setVerificationCodeMaxLen,
-        blockedCountries
+        loginEmail,
+        setLoginEmail,
+        setVerificationCode
     }
 ) {
     return (
@@ -358,14 +333,7 @@ export function AuthForm(
                 elevation={0}
                 // Не даём браузеру отправить форму и перезагрузить страницу по Enter.
                 onSubmit={(e) => e.preventDefault()}
-                sx={!EnterVerifyCode ? {
-                    p: '2px 4px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    width: "150% !important",
-                    background: "none",
-                    maxWidth: "95vw"
-                } : {
+                sx={{
                     p: '2px 4px',
                     display: 'flex',
                     alignItems: 'center',
@@ -374,33 +342,28 @@ export function AuthForm(
                     maxWidth: "95vw"
                 }}
             >
-                {!EnterVerifyCode ? <>
-                        <CountryList
-                            countryCode={countryCode}
-                            setCountryCode={setCountryCode}
-                            setCountryData={setCountryData}
-                            setPhoneNumber={setPhoneNumber}
-                            phoneInputRef={phoneInputRef}
-                            blockedCountries={blockedCountries}
-                        />
-                        <PhoneInput
-                            phoneNumber={phoneNumber}
-                            countryCode={countryCode}
-                            setPhoneNumber={setPhoneNumber}
-                            setCountryCode={setCountryCode}
-                            countryData={countryData}
-                            setCountryData={setCountryData}
-                            countryCodes={countryCodes}
-                            formatPhoneNumber={formatPhoneNumber}
-                            phoneInputRef={phoneInputRef}
-                            VerificationCode={VerificationCode}
-                            VerificationCodeMaxLen={VerificationCodeMaxLen}
-                            setLoginSubmitValue={setLoginSubmitValue}
-                            setEnterVerifyCode={setEnterVerifyCode}
-                            setVerificationEmailAddr={setVerificationEmailAddr}
-                            setVerificationCodeMaxLen={setVerificationCodeMaxLen}
-                        />
-                    </> :
+                {!EnterVerifyCode ?
+                    <TextField
+                        className="auth-plain-field"
+                        id="login-email"
+                        autoFocus
+                        label="Email"
+                        variant="outlined"
+                        autoComplete="email"
+                        value={loginEmail}
+                        onChange={(event) => setLoginEmail(event.target.value.replace(/\s+/g, "").slice(0, 254))}
+                        InputLabelProps={{style: {color: '#B0CFFF'}}}
+                        inputProps={{inputMode: 'email', type: 'email', autoCapitalize: 'none', spellCheck: false}}
+                        InputProps={{style: {color: '#FFFFFF', borderRadius: 15}}}
+                        sx={{
+                            '& .MuiOutlinedInput-root': {
+                                '& fieldset': {borderColor: '#3399FF'},
+                                '&:hover fieldset': {borderColor: '#66B2FF'},
+                                '&.Mui-focused fieldset': {borderColor: '#00BFFF'},
+                            },
+                        }}
+                        style={{width: "100%", background: "transparent", borderRadius: 15}}
+                    /> :
                     <VerificationCodeInput
                         EnterVerifyCode={EnterVerifyCode}
                         VerificationCodeMaxLen={VerificationCodeMaxLen}
@@ -424,9 +387,7 @@ export function SubmitBtn(
         blockedCountries,
         EnterVerifyCode,
         loginSubmitValue,
-        countryData,
-        phoneNumber,
-        checkNumberValidity,
+        loginEmail,
         encrypt,
         loadKey,
         decrypt,
@@ -502,16 +463,10 @@ export function SubmitBtn(
                             loadKey,
                             decrypt,
                             setLoginSubmitValue,
-                            countryData,
-                            phoneNumber,
-                            checkNumberValidity,
+                            loginEmail,
                             setEnterVerifyCode,
                             setVerificationEmailAddr,
-                            setVerificationCodeMaxLen,
-                            countryCode,
-                            setCountryData,
-                            countryCodes,
-                            blockedCountries
+                            setVerificationCodeMaxLen
                         })
                     }
                     : (event) => {
@@ -532,14 +487,7 @@ export function SubmitBtn(
                         event,
                         firstName,
                         lastName,
-                        email,
-                        setLoginSubmitValue,
-                        isEmailRequiredByCfg,
-                        setRegVerifyEmailCodeLength,
-                        setIsRegVerifyEmail,
-                        encrypt,
-                        loadKey,
-                        decrypt,
+                        setLoginSubmitValue
                     })
                 } : (event) => {
                     handleSubmitVerifyEmailCode(
@@ -1014,15 +962,10 @@ export function FinishReg({
                               setFirstName,
                               lastName,
                               setLastName,
-                              email,
-                              setEmail,
-                              emailErr,
-                              setEmailErr,
                               firstnameErr,
                               setFirstnameErr,
                               lastnameErr,
-                              setLastnameErr,
-                              isEmailRequiredByCfg
+                              setLastnameErr
                           }) {
     return (
         <>
@@ -1188,89 +1131,6 @@ export function FinishReg({
                     },
                 }}
                 sx={{
-                    '& .MuiOutlinedInput-root': {
-                        '& fieldset': {
-                            borderColor: '#3399FF',
-
-                        },
-                        '&:hover fieldset': {
-                            borderColor: '#66B2FF',
-
-                        },
-                        '&.Mui-focused fieldset': {
-                            borderColor: '#00BFFF',
-
-                        },
-                    },
-                }}
-                style={{
-                    width: "100%",
-                    background: "transparent",
-                    borderRadius: 15,
-                    marginLeft: "2%",
-                    marginRight: "0"
-                }}
-            ></TextField>
-
-
-            <br/>
-            <TextField
-                className="auth-plain-field"
-                id="email"
-                error={Boolean(emailErr)}
-                label={!emailErr ? isEmailRequiredByCfg ? 'Valid email (required)' : 'Valid email' : emailErr}
-                variant="outlined"
-                autoComplete="off"
-                value={email}
-                onChange={(event) => {
-                    setEmail(event.target.value);
-                }}
-                onBlur={(event) => {
-                    if (event.target.value === '' && isEmailRequiredByCfg) {
-                        setEmailErr("Email field is mandatory");
-                    }
-                    if (!validateEmail(event.target.value) && event.target.value !== '') {
-                        setEmailErr("Email is invalid");
-                    }
-                    if (validateEmail(event.target.value)) {
-                        setEmailErr(undefined);
-                    }
-                }}
-
-
-                InputLabelProps={emailErr ? {
-                    style: {color: 'yellow', fontWeight: "bold"}, // Ð¦Ð²ÐµÑ‚ Ð»ÐµÐ¹Ð±Ð»Ð°
-                } : {
-                    style: {color: '#B0CFFF'}, // Ð¦Ð²ÐµÑ‚ Ð»ÐµÐ¹Ð±Ð»Ð°
-                }}
-                inputProps={{
-                    inputMode: 'email',
-                    type: 'email', autoCapitalize: 'none', spellCheck: false,
-                }}
-                InputProps={{
-                    style: {
-                        color: '#FFFFFF',         // Ð¦Ð²ÐµÑ‚ Ñ‚ÐµÐºÑÑ‚Ð°
-                        borderColor: '#66B2FF',   // Ð­Ñ‚Ð¾ Ð´Ð»Ñ ÐºÐ°ÑÑ‚Ð¾Ð¼Ð½Ñ‹Ñ… Ð±Ð¾Ñ€Ð´ÐµÑ€Ð¾Ð², ÑÐ¼. Ð½Ð¸Ð¶Ðµ
-                        borderRadius: 15
-
-                    },
-                }}
-                sx={emailErr ? {
-                    '& .MuiOutlinedInput-root': {
-                        '& fieldset': {
-                            borderColor: 'red',
-
-                        },
-                        '&:hover fieldset': {
-                            borderColor: 'red',
-
-                        },
-                        '&.Mui-focused fieldset': {
-                            borderColor: 'red',
-
-                        },
-                    },
-                } : {
                     '& .MuiOutlinedInput-root': {
                         '& fieldset': {
                             borderColor: '#3399FF',

@@ -220,50 +220,18 @@ export function handleVerificationCodeChange(event, VerificationCodeMaxLen, setV
 
 export async function handleSubmitLogin({
                                             event,
-                                            countryData,
+                                            loginEmail,
                                             setLoginSubmitValue,
-                                            phoneNumber,
-                                            checkNumberValidity,
                                             setEnterVerifyCode,
                                             setVerificationEmailAddr,
-                                            setVerificationCodeMaxLen,
-                                            countryCode,
-                                            setCountryData,
-                                            countryCodes,
-                                            blockedCountries
+                                            setVerificationCodeMaxLen
                                         }) {
     if (event && event.preventDefault) event.preventDefault();
 
-    let C_DATA = undefined;
-    if (!countryData) {
-        if (countryCode !== "Select Country") {
-            let foundCountry = countryCodes.find(({iso}) => iso === countryCode);
-            setCountryData(foundCountry);
-            C_DATA = foundCountry;
-        } else {
-            setLoginSubmitValue("UNKNOWN_COUNTRY");
-            return;
-        }
-    }
-
-    if (phoneNumber.length < 5) {
-        setLoginSubmitValue("PHONE_NUM_TOO_SHORT");
-        return;
-    }
-
-    const targetCountry = C_DATA || countryData;
-    if (!targetCountry) {
-        setLoginSubmitValue("UNKNOWN_COUNTRY");
-        return;
-    }
-    // Страна заблокирована на сервере — не отправляем запрос вовсе.
-    // (Сервер всё равно проверяет сам и ответит COUNTRY_BLOCKED.)
-    if (blockedCountries && blockedCountries.has(String(targetCountry['iso']).toUpperCase())) {
-        setLoginSubmitValue("COUNTRY_BANNED");
-        return;
-    }
-    if (targetCountry['iso'] !== 'FV' && !checkNumberValidity(targetCountry['code'] + phoneNumber, targetCountry['country'])) {
-        setLoginSubmitValue("INVALID_PHONE");
+    // Адрес — единственное, что спрашиваем и для входа, и для регистрации.
+    const address = String(loginEmail || "").trim().toLowerCase();
+    if (address === "" || !validateEmail(address)) {
+        setLoginSubmitValue("INVALID_EMAIL");
         return;
     }
 
@@ -277,8 +245,7 @@ export async function handleSubmitLogin({
     try {
         await sendWS({
             type: "server_auth",
-            // Убираем все пробелы, а не только первый.
-            phone_number: targetCountry['code'] + phoneNumber.replace(/\s+/g, ""),
+            email: address,
             device_platform: "web",
             device_desc: localStorage.getItem("DEVICE_DESC"),
             device_model: localStorage.getItem("DEVICE_VERSION")
@@ -457,18 +424,9 @@ export async function handleSubmitProfileData({
                                                   event,
                                                   firstName,
                                                   lastName,
-                                                  email,
-                                                  setLoginSubmitValue,
-                                                  isEmailRequiredByCfg,
-                                                  setRegVerifyEmailCodeLength,
-                                                  setIsRegVerifyEmail
+                                                  setLoginSubmitValue
                                               }) {
     if (event && event.preventDefault) event.preventDefault();
-
-    if (isEmailRequiredByCfg && email === "") {
-        setLoginSubmitValue("EMAIL_REQUIRED");
-        return;
-    }
 
     if (firstName === "") {
         setLoginSubmitValue("FIRST_NAME_REQUIRED");
@@ -477,54 +435,23 @@ export async function handleSubmitProfileData({
 
     if (!tryBeginRequest("reg_complete")) return;
 
-    const token = localStorage.getItem("DC1-DEVICE-TOKEN");
-
     try {
-        // Шаг 1: имя/фамилия. Сервер сохраняет профиль и отвечает action: request_email.
+        // Адрес уже подтверждён кодом; имя — последнее, что нужно для аккаунта.
         setLoginSubmitValue("PLEASE WAIT...");
-        const profileResponse = await requestWS("reg_complete", {
+        const response = await requestWS("reg_complete", {
             type: "reg_complete",
             first_name: firstName,
             last_name: lastName,
-            token
+            token: localStorage.getItem("DC1-DEVICE-TOKEN")
         });
 
-        if (!profileResponse['is_ok']) {
-            console.error(profileResponse);
-            setLoginSubmitValue(serverErrorCode(profileResponse, "UNKNOWN_ERROR"));
+        if (!response['is_ok']) {
+            console.error(response);
+            setLoginSubmitValue(serverErrorCode(response, "UNKNOWN_ERROR"));
             return;
         }
 
-        if (profileResponse['action'] !== "request_email") {
-            // Сервер не просит email — регистрация уже завершена.
-            finishAuthentication(profileResponse['user']);
-            return;
-        }
-
-        // Шаг 2: email. Сервер отправляет письмо с кодом и отвечает action: verify_email.
-        setLoginSubmitValue("SENDING_EMAIL...");
-        const emailResponse = await requestWS("reg_complete", {
-            type: "reg_complete",
-            first_name: firstName,
-            last_name: lastName,
-            email,
-            token
-        });
-
-        if (!emailResponse['is_ok']) {
-            console.error(emailResponse);
-            setLoginSubmitValue(serverErrorCode(emailResponse, "UNKNOWN_ERROR"));
-            return;
-        }
-
-        if (emailResponse['action'] === "verify_email") {
-            setRegVerifyEmailCodeLength(emailResponse['digits_length']);
-            setIsRegVerifyEmail(true);
-            setLoginSubmitValue("SUBMIT");
-            return;
-        }
-
-        setLoginSubmitValue("UNKNOWN_ERROR");
+        finishAuthentication(response['user']);
     } catch (e) {
         console.error(e);
         setLoginSubmitValue("CONNECTION_ERROR");
