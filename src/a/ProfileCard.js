@@ -1,3 +1,4 @@
+import {openLinkCheck} from "./LinkCheckDialog";
 import React, {useEffect, useRef, useState} from "react";
 import Modal from "@mui/material/Modal";
 import AlternateEmailIcon from "@mui/icons-material/AlternateEmailRounded";
@@ -195,7 +196,7 @@ export function SharedMedia({media, loading, onShowMessage}) {
                             </>
                         ) : (
                             <>
-                                {menuItem(<OpenIcon/>, "Open link", () => { window.open(ctx.item.href, "_blank", "noopener,noreferrer"); closeMenu(); })}
+                                {menuItem(<OpenIcon/>, "Open link", () => { openLinkCheck(ctx.item.href); closeMenu(); })}
                                 {menuItem(copied ? <CheckIcon/> : <CopyIcon/>, copied ? "Copied" : "Copy link", () => { copy(ctx.item.href); setTimeout(closeMenu, 450); })}
                             </>
                         )}

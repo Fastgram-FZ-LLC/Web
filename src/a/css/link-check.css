@@ -1,0 +1,140 @@
+/* Окно проверки ссылки перед переходом */
+.lc-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 21000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(2, 9, 8, 0.7);
+    backdrop-filter: blur(4px);
+    animation: fg-lite-fade 0.15s ease-out;
+}
+.lc-card {
+    --lc-tone: 143, 233, 207;
+    width: min(420px, 100%);
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+    padding: 20px;
+    border-radius: 22px;
+    background: rgba(14, 24, 22, 0.97);
+    border: 1px solid rgba(var(--lc-tone), 0.28);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.03);
+    color: #fff;
+    animation: lc-pop 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.lc-card.is-safe { --lc-tone: 62, 214, 140; }
+.lc-card.is-unknown, .lc-card.is-checking { --lc-tone: 150, 168, 164; }
+.lc-card.is-warning { --lc-tone: 255, 190, 80; }
+.lc-card.is-danger { --lc-tone: 255, 102, 102; }
+@keyframes lc-pop { from { opacity: 0; transform: translateY(12px) scale(0.96); } to { opacity: 1; transform: none; } }
+
+.lc-head { display: flex; align-items: center; gap: 14px; }
+.lc-shield {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    height: 52px;
+    border-radius: 16px;
+    background: rgba(var(--lc-tone), 0.16);
+    color: rgb(var(--lc-tone));
+}
+.lc-shield svg { font-size: 32px; }
+.lc-card.is-safe .lc-shield svg { animation: lc-shield-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes lc-shield-in { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
+.lc-spin {
+    width: 26px;
+    height: 26px;
+    border: 3px solid rgba(255, 255, 255, 0.2);
+    border-top-color: rgb(var(--lc-tone));
+    border-radius: 50%;
+    animation: lc-rot 0.8s linear infinite;
+}
+@keyframes lc-rot { to { transform: rotate(360deg); } }
+.lc-head-text { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.lc-verdict { font-size: 1.35rem; letter-spacing: 0.02em; text-transform: uppercase; color: rgb(var(--lc-tone)); }
+.lc-host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.95rem; opacity: 0.85; }
+
+/* шкала репутации */
+.lc-gauge { margin-top: 18px; }
+.lc-gauge-head { display: flex; align-items: baseline; justify-content: space-between; font-size: 0.85rem; opacity: 0.9; margin-bottom: 8px; }
+.lc-gauge-head b { font-size: 1.4rem; font-variant-numeric: tabular-nums; color: rgb(var(--lc-tone)); }
+.lc-gauge-head i { font-style: normal; font-size: 0.8rem; opacity: 0.55; margin-left: 2px; }
+.lc-gauge-scale {
+    position: relative;
+    height: 10px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #ff5d5d 0%, #ff9c4d 28%, #ffd24d 50%, #9bdc5a 72%, #3ed68c 100%);
+}
+.lc-gauge-scale.is-loading { background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.lc-shimmer { position: absolute; inset: 0; background: linear-gradient(100deg, transparent 25%, rgba(255, 255, 255, 0.25) 50%, transparent 75%); animation: lc-shine 1.2s ease-in-out infinite; }
+@keyframes lc-shine { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.lc-gauge-marker {
+    position: absolute;
+    top: 50%;
+    width: 20px;
+    height: 20px;
+    margin: -10px 0 0 -10px;
+    border-radius: 50%;
+    background: #fff;
+    border: 4px solid rgb(var(--lc-tone));
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+    transition: left 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.lc-gauge-ends { display: flex; justify-content: space-between; margin-top: 6px; font-size: 0.7rem; opacity: 0.5; }
+.lc-gauge-ends i { font-style: normal; }
+.lc-wait { margin-top: 18px; }
+.lc-wait p, .lc-note { margin: 12px 0 0; font-size: 0.9rem; opacity: 0.75; line-height: 1.4; }
+
+/* кому принадлежит домен */
+.lc-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 16px;
+    padding: 12px 14px;
+    border-radius: 16px;
+    background: rgba(62, 214, 140, 0.1);
+    border: 1px solid rgba(62, 214, 140, 0.3);
+}
+.lc-brand img { flex: 0 0 auto; width: 40px; height: 40px; object-fit: contain; border-radius: 10px; background: rgba(255, 255, 255, 0.92); padding: 3px; }
+.lc-brand.is-fastgram img { background: transparent; padding: 0; }
+.lc-brand-letter { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 10px; background: rgba(255, 255, 255, 0.14); font-weight: 800; font-size: 1.2rem; }
+.lc-brand span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.lc-brand small { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.7; }
+.lc-brand b { font-size: 1rem; overflow: hidden; text-overflow: ellipsis; }
+
+.lc-notes { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.lc-notes li { display: flex; align-items: flex-start; gap: 8px; font-size: 0.88rem; line-height: 1.3; }
+.lc-notes svg { flex: 0 0 auto; font-size: 18px; margin-top: 1px; }
+.lc-notes .is-good svg { color: #3ed68c; }
+.lc-notes .is-bad svg { color: #ff6666; }
+.lc-notes .is-mid svg { color: #9aa8a5; }
+.lc-foot { margin: 12px 0 0; font-size: 0.75rem; opacity: 0.5; }
+
+.lc-actions { display: flex; gap: 10px; margin-top: 20px; }
+.lc-btn {
+    flex: 1 1 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 12px 14px;
+    border: none;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.1s ease, background 0.15s ease;
+}
+.lc-btn:hover { background: rgba(255, 255, 255, 0.16); }
+.lc-btn:active { transform: scale(0.97); }
+.lc-btn svg { font-size: 18px; }
+.lc-btn.is-primary { background: rgb(var(--lc-tone)); color: #04201a; }
+.lc-btn.is-primary:hover { filter: brightness(1.08); }
+.lc-btn.is-ghost-danger { background: transparent; border: 1px solid rgba(255, 102, 102, 0.55); color: #ff8a8a; }

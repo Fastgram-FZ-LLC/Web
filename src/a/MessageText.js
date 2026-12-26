@@ -1,24 +1,13 @@
-import Swal from "sweetalert2";
+import {openLinkCheck} from "./LinkCheckDialog";
 import {EmojiText} from "./emoji/Emoji";
 import {findLinks, findMentions} from "../utils/Links";
 
-// Переход по ссылке — только после подтверждения, в новой вкладке.
-// В окне показываем разобранный адрес: подменные буквы в домене видны как xn--…
+// Переход по ссылке — только после подтверждения, в новой вкладке. Окно сначала проверяет домен
+// по базам репутации; подменные буквы в домене видны как xn--…
 function confirmOpen(event, href) {
     event.preventDefault();
     event.stopPropagation();
-    Swal.fire({
-        title: "Open link?",
-        text: href,
-        icon: "question",
-        showCancelButton: true,
-        confirmButtonText: "Open",
-        cancelButtonText: "Cancel",
-        // открываем прямо из клика по кнопке — иначе браузер примет за всплывающее окно
-        preConfirm: () => {
-            window.open(href, "_blank", "noopener,noreferrer");
-        },
-    });
+    openLinkCheck(href);
 }
 
 // Форматирование из contents.entities (позиции — как в JS-строке).
