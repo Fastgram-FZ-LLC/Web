@@ -2,7 +2,9 @@ import {useEffect, useRef, useState} from "react";
 import PlayIcon from "@mui/icons-material/PlayArrowRounded";
 import PauseIcon from "@mui/icons-material/PauseRounded";
 import {getUploadProgress, subscribeUploadProgress} from "../utils/UploadProgress";
-import {fetchMessageFileBlob, fileSizeLabel} from "../utils/Files";
+import {downloadMessageFile, fetchMessageFileBlob, fileSizeLabel} from "../utils/Files";
+import RetryIcon from "@mui/icons-material/ReplayRounded";
+import VideoViewer, {formatClock} from "./VideoViewer";
 
 // Проигрыватели звука и видео из сообщений. Защита: сервер определяет тип файла по
 // содержимому, здесь в плеер идёт только Blob с типом audio/* или video/* из
@@ -48,7 +50,7 @@ function loadUrl(key, chatId, messageId, file, mimeHint, onProgress) {
         urlCache.set(key, pending);
         pending.catch(() => urlCache.delete(key));
         // не копим бесконечно: старые адреса отпускаем
-        if (urlCache.size > 12) {
+        if (urlCache.size > 24) {
             const [oldKey, oldPending] = urlCache.entries().next().value;
             urlCache.delete(oldKey);
             oldPending.then((url) => URL.revokeObjectURL(url), () => {});
@@ -216,58 +218,116 @@ export function AudioPlayer({chatId, messageId, file, voice, uploadId, failed, o
     );
 }
 
+// Видео скачиваются сами, но не больше двух сразу: чат с десятком роликов не должен забивать канал.
+let videosRunning = 0;
+const videosWaiting = [];
+function queueVideo(task) {
+    return new Promise((resolve, reject) => {
+        const run = () => {
+            videosRunning++;
+            task().then(resolve, reject).finally(() => {
+                videosRunning--;
+                videosWaiting.shift()?.();
+            });
+        };
+        if (videosRunning < 2) run();
+        else videosWaiting.push(run);
+    });
+}
+
+// Видео в пузыре: как только оно отправлено или пришло, оно скачивается и показывает первый
+// кадр; нажатие открывает его в своём проигрывателе.
 export function VideoPlayer({chatId, messageId, file, uploadId, failed, onError}) {
     const key = `${chatId}:${messageId}`;
-    const [state, setState] = useState("idle"); // idle | loading | ready
-    const [loaded, setLoaded] = useState(0);
     const [url, setUrl] = useState(null);
+    const [loaded, setLoaded] = useState(0);
+    const [broken, setBroken] = useState(false);
+    const [attempt, setAttempt] = useState(0);
+    const [open, setOpen] = useState(false);
+    const [duration, setDuration] = useState(0);
+    const [ratio, setRatio] = useState(16 / 9);
     const sent = useUploadFraction(uploadId);
     const uploading = Boolean(uploadId) && !failed;
+    const ready = !uploading && Number(messageId) > 0;
 
-    async function open() {
-        if (uploading || state !== "idle" || !(Number(messageId) > 0)) return;
-        setState("loading");
-        try {
-            setUrl(await loadUrl(key, chatId, messageId, file, "video/mp4", setLoaded));
-            setState("ready");
-        } catch (e) {
-            setState("idle");
-            onError?.(e);
-        }
-    }
+    useEffect(() => {
+        if (!ready) return undefined;
+        let alive = true;
+        setBroken(false);
+        queueVideo(() => loadUrl(key, chatId, messageId, file, "video/mp4", (fraction) => alive && setLoaded(fraction)))
+            .then((found) => alive && setUrl(found))
+            .catch((e) => {
+                if (!alive) return;
+                setBroken(true);
+                onError?.(e);
+            });
+        return () => {
+            alive = false;
+        };
+    }, [key, ready, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    if (state === "ready" && url) {
-        return (
-            <video
-                className="message-video"
-                src={url}
-                controls
-                autoPlay
-                playsInline
-                preload="metadata"
-                controlsList="nodownload noremoteplayback"
-                disablePictureInPicture
-            />
-        );
-    }
-    const busy = uploading || state === "loading";
+    const retry = () => {
+        urlCache.delete(key);
+        setUrl(null);
+        setLoaded(0);
+        setAttempt((n) => n + 1);
+    };
+    const press = () => {
+        if (url) setOpen(true);
+        else if (broken) retry();
+    };
+    const busy = uploading || (!url && !broken);
+    const fraction = (uploading ? sent : loaded) || 0;
+    const style = {aspectRatio: String(Math.min(2.4, Math.max(0.6, ratio)))};
     return (
-        <div className="message-video is-placeholder" role="button" tabIndex={0} onClick={open}
-             onKeyDown={(e) => {
-                 if (e.key === "Enter" || e.key === " ") {
-                     e.preventDefault();
-                     open();
-                 }
-             }}>
-            <span className="message-audio-btn">
-                {busy
-                    ? <span className="message-file-ring" style={{"--p": Math.round(((uploading ? sent : loaded) || 0) * 100)}}/>
-                    : <PlayIcon/>}
-            </span>
-            <span className="message-video-info">
-                <span className="message-audio-name">{file?.name || "Video"}</span>
-                <span className="message-audio-time">{fileSizeLabel(file?.size)}</span>
-            </span>
-        </div>
+        <>
+            <div
+                className={`message-video${url ? " is-ready" : " is-placeholder"}`}
+                style={style}
+                role="button"
+                tabIndex={0}
+                aria-label={file?.name || "Video"}
+                onClick={press}
+                onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        press();
+                    }
+                }}
+            >
+                {url && (
+                    <video
+                        className="message-video-frame"
+                        src={`${url}#t=0.1`}
+                        muted
+                        playsInline
+                        preload="metadata"
+                        onLoadedMetadata={(e) => {
+                            const v = e.currentTarget;
+                            if (Number.isFinite(v.duration)) setDuration(v.duration);
+                            if (v.videoWidth && v.videoHeight) setRatio(v.videoWidth / v.videoHeight);
+                        }}
+                        // Адрес мог быть отпущен кэшем: тогда берём видео заново.
+                        onError={retry}
+                    />
+                )}
+                <span className="message-video-play">
+                    {busy
+                        ? <span className="message-file-ring" style={{"--p": Math.round(fraction * 100)}}/>
+                        : broken ? <RetryIcon/> : <PlayIcon/>}
+                </span>
+                <span className="message-video-badge">
+                    {duration ? `${formatClock(duration)} · ` : ""}{fileSizeLabel(file?.size)}
+                </span>
+            </div>
+            {open && url && (
+                <VideoViewer
+                    url={url}
+                    name={file?.name}
+                    onClose={() => setOpen(false)}
+                    onDownload={() => downloadMessageFile(chatId, messageId, file).catch((e) => onError?.(e))}
+                />
+            )}
+        </>
     );
 }
