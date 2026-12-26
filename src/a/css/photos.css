@@ -975,6 +975,46 @@
     font-weight: 700;
     cursor: pointer;
 }
+/* меню скорости: готовые значения и ползунок */
+.vv-scrim { position: absolute; inset: 0; z-index: 3; }
+.vv-ratebox { position: relative; display: inline-flex; z-index: 4; }
+.vv-rate.is-open { background: rgba(255, 255, 255, 0.16); }
+.vv-menu {
+    position: absolute;
+    right: 0;
+    bottom: 48px;
+    width: 188px;
+    padding: 6px;
+    border-radius: 16px;
+    background: rgba(14, 24, 22, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+    transform-origin: bottom right;
+    animation: vv-menu-in 0.16s ease-out;
+}
+@keyframes vv-menu-in { from { opacity: 0; transform: translateY(6px) scale(0.94); } to { opacity: 1; transform: none; } }
+.vv-menu-list { display: flex; flex-direction: column; }
+.vv-menu-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: #fff;
+    font-size: 0.9rem;
+    text-align: left;
+    cursor: pointer;
+}
+.vv-menu-item:hover { background: rgba(255, 255, 255, 0.1); }
+.vv-menu-item.is-on { color: rgb(var(--fg-soft-rgb)); font-weight: 700; }
+.vv-menu-item svg { font-size: 20px; }
+.vv-menu-slider { padding: 8px 10px 6px; border-top: 1px solid rgba(255, 255, 255, 0.09); margin-top: 4px; }
+.vv-menu-value { display: block; margin-bottom: 8px; font-size: 0.85rem; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
+.vv-menu-ends { display: flex; justify-content: space-between; margin-top: 4px; font-size: 0.7rem; opacity: 0.55; }
+.vv-menu-ends i { font-style: normal; }
+.vv-range.is-rate { display: block; width: 100%; opacity: 1; margin: 0; }
 @media (max-width: 600px) {
     .vv-stage { width: 100vw; height: 100vh; border-radius: 0; }
     .vv-volume .vv-range { display: none; }

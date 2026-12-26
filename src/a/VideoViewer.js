@@ -12,11 +12,21 @@ import DownloadIcon from "@mui/icons-material/FileDownloadOutlined";
 import BackIcon from "@mui/icons-material/Replay10Rounded";
 import ForwardIcon from "@mui/icons-material/Forward10Rounded";
 import ReplayIcon from "@mui/icons-material/ReplayRounded";
+import CheckIcon from "@mui/icons-material/CheckRounded";
 
 // Свой проигрыватель видео из сообщений: без встроенных кнопок браузера. Видео идёт в <video>
 // только как Blob с проверенным типом (см. safeMediaType), всё остальное здесь — наши кнопки.
 
-const RATES = [0.5, 1, 1.25, 1.5, 2];
+const RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const RATE_MIN = 0.25;
+const RATE_MAX = 3;
+
+// Громкость и скорость помнятся, пока открыта вкладка: от ролика к ролику, но не после перезагрузки.
+const remembered = {volume: 1, muted: false, rate: 1};
+
+function rateLabel(rate) {
+    return `${Number(rate.toFixed(2))}x`;
+}
 const HIDE_AFTER_MS = 2600;
 
 export function formatClock(seconds) {
@@ -45,9 +55,10 @@ export default function VideoViewer({url, name, anchor, onClose, onDownload}) {
     const [time, setTime] = useState(0);
     const [duration, setDuration] = useState(0);
     const [buffered, setBuffered] = useState(0);
-    const [volume, setVolume] = useState(1);
-    const [muted, setMuted] = useState(false);
-    const [rate, setRate] = useState(1);
+    const [volume, setVolume] = useState(remembered.volume);
+    const [muted, setMuted] = useState(remembered.muted);
+    const [rate, setRate] = useState(remembered.rate);
+    const [rateOpen, setRateOpen] = useState(false);
     const [full, setFull] = useState(false);
     const [idle, setIdle] = useState(false);
     const [failed, setFailed] = useState(false);
@@ -116,6 +127,8 @@ export default function VideoViewer({url, name, anchor, onClose, onDownload}) {
     const changeVolume = useCallback((value) => {
         const video = videoRef.current;
         const next = Math.min(1, Math.max(0, value));
+        remembered.volume = next;
+        remembered.muted = next === 0;
         setVolume(next);
         setMuted(next === 0);
         if (video) {
@@ -126,20 +139,31 @@ export default function VideoViewer({url, name, anchor, onClose, onDownload}) {
     const toggleMute = useCallback(() => {
         const video = videoRef.current;
         const next = !muted;
+        remembered.muted = next;
         setMuted(next);
         if (video) video.muted = next;
         if (!next && volume === 0) changeVolume(0.6);
     }, [muted, volume, changeVolume]);
-    const nextRate = useCallback(() => {
-        const next = RATES[(RATES.indexOf(rate) + 1) % RATES.length];
+    const changeRate = useCallback((value) => {
+        const next = Math.min(RATE_MAX, Math.max(RATE_MIN, Math.round(Number(value) * 100) / 100));
+        remembered.rate = next;
         setRate(next);
         if (videoRef.current) videoRef.current.playbackRate = next;
-    }, [rate]);
+    }, []);
+    // Что помнится с прошлого ролика, берёт и этот.
+    useEffect(() => {
+        const video = videoRef.current;
+        if (!video) return;
+        video.volume = remembered.volume;
+        video.muted = remembered.muted;
+        video.playbackRate = remembered.rate;
+    }, []);
 
     useEffect(() => {
         const onKey = (e) => {
             if (e.key === "Escape") {
-                if (!document.fullscreenElement) requestClose();
+                if (rateOpen) setRateOpen(false);
+                else if (!document.fullscreenElement) requestClose();
                 return;
             }
             wake();
@@ -171,7 +195,7 @@ export default function VideoViewer({url, name, anchor, onClose, onDownload}) {
             window.removeEventListener("keydown", onKey);
             document.removeEventListener("fullscreenchange", onFull);
         };
-    }, [requestClose, wake, toggle, skip, changeVolume, toggleFull, toggleMute, muted, volume]);
+    }, [requestClose, wake, toggle, skip, changeVolume, toggleFull, toggleMute, muted, volume, rateOpen]);
 
     // Полоса времени: нажать или потянуть.
     const seekFrom = (clientX) => {
@@ -228,7 +252,7 @@ export default function VideoViewer({url, name, anchor, onClose, onDownload}) {
     const VolumeGlyph = shownVolume === 0 ? MuteIcon : shownVolume < 0.5 ? VolumeLowIcon : VolumeIcon;
     const played = duration ? (time / duration) * 100 : 0;
     const loaded = duration ? (buffered / duration) * 100 : 0;
-    const hiding = idle && playing && !hover;
+    const hiding = idle && playing && !hover && !rateOpen;
 
     return createPortal(
         <div ref={rootRef} className="vv" role="dialog" aria-modal="true" aria-label="Video" onClick={requestClose}>
@@ -272,6 +296,7 @@ export default function VideoViewer({url, name, anchor, onClose, onDownload}) {
                     </div>
                 )}
 
+                {rateOpen && <div className="vv-scrim" onClick={() => setRateOpen(false)}/>}
                 <div className="vv-top">
                     <span className="vv-title">{plainName(name)}</span>
                     <span className="vv-actions">
@@ -337,9 +362,46 @@ export default function VideoViewer({url, name, anchor, onClose, onDownload}) {
                                 onChange={(e) => changeVolume(Number(e.target.value))}
                             />
                         </span>
-                        <button type="button" className="vv-btn vv-rate" aria-label="Speed" title="Speed" onClick={nextRate}>
-                            {rate}x
-                        </button>
+                        <span className="vv-ratebox">
+                            <button type="button" className={`vv-btn vv-rate${rateOpen ? " is-open" : ""}`} aria-label="Speed"
+                                    aria-haspopup="true" aria-expanded={rateOpen} title="Speed" onClick={() => setRateOpen((o) => !o)}>
+                                {rateLabel(rate)}
+                            </button>
+                            {rateOpen && (
+                                <div className="vv-menu" role="menu" aria-label="Speed" onClick={(e) => e.stopPropagation()}>
+                                    <div className="vv-menu-list">
+                                        {RATES.map((option) => (
+                                            <button
+                                                key={option}
+                                                type="button"
+                                                role="menuitemradio"
+                                                aria-checked={rate === option}
+                                                className={`vv-menu-item${rate === option ? " is-on" : ""}`}
+                                                onClick={() => { changeRate(option); setRateOpen(false); }}
+                                            >
+                                                <span>{option === 1 ? "Normal" : rateLabel(option)}</span>
+                                                {rate === option && <CheckIcon/>}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <div className="vv-menu-slider">
+                                        <span className="vv-menu-value">{rateLabel(rate)}</span>
+                                        <input
+                                            type="range"
+                                            className="vv-range is-rate"
+                                            aria-label="Playback speed"
+                                            min={RATE_MIN}
+                                            max={RATE_MAX}
+                                            step={0.05}
+                                            value={rate}
+                                            style={{"--v": `${((rate - RATE_MIN) / (RATE_MAX - RATE_MIN)) * 100}%`}}
+                                            onChange={(e) => changeRate(e.target.value)}
+                                        />
+                                        <span className="vv-menu-ends"><i>{rateLabel(RATE_MIN)}</i><i>{rateLabel(RATE_MAX)}</i></span>
+                                    </div>
+                                </div>
+                            )}
+                        </span>
                         <button type="button" className="vv-btn" aria-label={full ? "Exit full screen" : "Full screen"} title="Full screen (F)" onClick={toggleFull}>
                             {full ? <FullscreenExitIcon/> : <FullscreenIcon/>}
                         </button>

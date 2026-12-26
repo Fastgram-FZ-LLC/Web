@@ -1,3 +1,4 @@
+import {hasAnyTextSelection, hasTextSelectionIn} from "../utils/Selection";
 import "./css/main-container.css";
 import "./css/message-context-menu.css";
 import "./css/photos.css";
@@ -4071,6 +4072,8 @@ export default function MainContainer({setPage}) {
     // Меню открываем, только если в нём будет хотя бы один пункт. Удаление —
     // только для своих сообщений; у чужих его нет совсем.
     const openMessageMenu = (event, item) => {
+        // выделен текст в этом сообщении: пусть откроется обычное меню браузера
+        if (hasTextSelectionIn(event.currentTarget)) return;
         const isOwn = Number(item?.user_data?.from_user?.id) === Number(myAccount?.id);
         const saved = !item?.pending && !item?.failed && Number(item?.id) > 0;
         const hasText = Boolean(item?.contents?.text) && !callRecord(item) && !isUnsupported(item);
@@ -4269,6 +4272,8 @@ export default function MainContainer({setPage}) {
     // Двойной щелчок по сообщению или по пустому месту сбоку от него (на той же
     // строке) — ответить на это сообщение.
     const replyByDoubleClick = (event) => {
+        // двойной щелчок по слову выделяет его; ответом он становится, только если выделять нечего
+        if (hasAnyTextSelection()) return;
         if (currChatProfile?.is_blocked || currChatProfile?.is_blocked_by_peer) return;
         const target = event.target;
         // кнопки, ссылки, медиа и поля — у них свой двойной щелчок

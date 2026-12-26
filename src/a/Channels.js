@@ -1,3 +1,4 @@
+import {hasAnyTextSelection, hasTextSelectionIn} from "../utils/Selection";
 import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {createPortal} from "react-dom";
 import Popover from "@mui/material/Popover";
@@ -1106,13 +1107,16 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
     // правый клик и долгое нажатие открывают меню, двойное нажатие отвечает
     const postHandlers = (post) => ({
         onContextMenu: (event) => {
+            // выделен текст: пусть откроется обычное меню браузера
+            if (hasTextSelectionIn(event.currentTarget)) return;
             event.preventDefault();
             cancelPress();
             openPostMenu(post, event.clientX + 2, event.clientY - 6);
         },
         onDoubleClick: (event) => {
             if (event.target.closest("a, button")) return;
-            window.getSelection?.()?.removeAllRanges();
+            // двойной щелчок по слову выделяет его, а не отвечает
+            if (hasAnyTextSelection()) return;
             replyTo(post);
         },
         onTouchStart: (event) => {

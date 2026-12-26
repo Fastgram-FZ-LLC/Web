@@ -3079,3 +3079,9 @@ padding-top: -50%;
     padding: 6px 8px;
     white-space: pre-wrap;
 }
+
+/* текст сообщений выделяется мышью; время и подписи в пузыре — нет */
+.message, .ch-msg {
+    -webkit-user-select: text;
+    user-select: text;
+}
