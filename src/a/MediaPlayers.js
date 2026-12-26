@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from "react";
+import MutedIcon from "@mui/icons-material/VolumeOffRounded";
 import PlayIcon from "@mui/icons-material/PlayArrowRounded";
 import PauseIcon from "@mui/icons-material/PauseRounded";
 import {getUploadProgress, subscribeUploadProgress} from "../utils/UploadProgress";
@@ -246,6 +247,8 @@ export function VideoPlayer({chatId, messageId, file, uploadId, failed, onError}
     const [open, setOpen] = useState(false);
     const [duration, setDuration] = useState(0);
     const [ratio, setRatio] = useState(16 / 9);
+    const boxRef = useRef(null);
+    const clipRef = useRef(null);
     const sent = useUploadFraction(uploadId);
     const uploading = Boolean(uploadId) && !failed;
     const ready = !uploading && Number(messageId) > 0;
@@ -266,6 +269,18 @@ export function VideoPlayer({chatId, messageId, file, uploadId, failed, onError}
         };
     }, [key, ready, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    // Превью играет само, пока видно на экране; вне экрана и при открытом плеере стоит.
+    useEffect(() => {
+        const clip = clipRef.current;
+        if (!clip || !url) return undefined;
+        const watch = new IntersectionObserver(([entry]) => {
+            if (entry.isIntersecting && !open) clip.play().catch(() => {});
+            else clip.pause();
+        }, {threshold: 0.35});
+        watch.observe(clip);
+        return () => watch.disconnect();
+    }, [url, open]);
+
     const retry = () => {
         urlCache.delete(key);
         setUrl(null);
@@ -276,12 +291,12 @@ export function VideoPlayer({chatId, messageId, file, uploadId, failed, onError}
         if (url) setOpen(true);
         else if (broken) retry();
     };
-    const busy = uploading || (!url && !broken);
     const fraction = (uploading ? sent : loaded) || 0;
     const style = {aspectRatio: String(Math.min(2.4, Math.max(0.6, ratio)))};
     return (
         <>
             <div
+                ref={boxRef}
                 className={`message-video${url ? " is-ready" : " is-placeholder"}`}
                 style={style}
                 role="button"
@@ -297,11 +312,15 @@ export function VideoPlayer({chatId, messageId, file, uploadId, failed, onError}
             >
                 {url && (
                     <video
+                        ref={clipRef}
                         className="message-video-frame"
-                        src={`${url}#t=0.1`}
+                        src={url}
+                        autoPlay
                         muted
+                        loop
                         playsInline
-                        preload="metadata"
+                        preload="auto"
+                        disablePictureInPicture
                         onLoadedMetadata={(e) => {
                             const v = e.currentTarget;
                             if (Number.isFinite(v.duration)) setDuration(v.duration);
@@ -311,11 +330,30 @@ export function VideoPlayer({chatId, messageId, file, uploadId, failed, onError}
                         onError={retry}
                     />
                 )}
-                <span className="message-video-play">
-                    {busy
-                        ? <span className="message-file-ring" style={{"--p": Math.round(fraction * 100)}}/>
-                        : broken ? <RetryIcon/> : <PlayIcon/>}
-                </span>
+                {!url && (
+                    <span className="message-video-loader" aria-hidden="true">
+                        {broken ? (
+                            <span className="message-video-retry"><RetryIcon/></span>
+                        ) : (
+                            <>
+                                <svg viewBox="0 0 48 48" className={`message-video-arc${fraction > 0 ? "" : " is-spinning"}`}>
+                                    <circle cx="24" cy="24" r="20" className="message-video-arc-bg"/>
+                                    <circle cx="24" cy="24" r="20" className="message-video-arc-fg"
+                                            style={{strokeDashoffset: 125.7 * (1 - Math.max(0.06, fraction))}}/>
+                                </svg>
+                                <span className="message-video-percent">{fraction > 0 ? `${Math.round(fraction * 100)}%` : ""}</span>
+                            </>
+                        )}
+                    </span>
+                )}
+                {url && (
+                    <span className="message-video-play"><PlayIcon/></span>
+                )}
+                {url && (
+                    <span className="message-video-muted" title="Preview without sound" aria-label="Preview without sound">
+                        <MutedIcon/>
+                    </span>
+                )}
                 <span className="message-video-badge">
                     {duration ? `${formatClock(duration)} · ` : ""}{fileSizeLabel(file?.size)}
                 </span>
@@ -324,6 +362,7 @@ export function VideoPlayer({chatId, messageId, file, uploadId, failed, onError}
                 <VideoViewer
                     url={url}
                     name={file?.name}
+                    anchor={boxRef}
                     onClose={() => setOpen(false)}
                     onDownload={() => downloadMessageFile(chatId, messageId, file).catch((e) => onError?.(e))}
                 />

@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef, useState} from "react";
+import {useCallback, useEffect, useLayoutEffect, useRef, useState} from "react";
 import {createPortal} from "react-dom";
 import PlayIcon from "@mui/icons-material/PlayArrowRounded";
 import PauseIcon from "@mui/icons-material/PauseRounded";
@@ -27,7 +27,15 @@ export function formatClock(seconds) {
     return h ? `${h}:${String(m).padStart(2, "0")}:${rest}` : `${m}:${rest}`;
 }
 
-export default function VideoViewer({url, name, onClose, onDownload}) {
+// Название без расширения: «.mp4» в углу плеера ни к чему.
+function plainName(name) {
+    return String(name || "").replace(/\.[^./\\]{1,8}$/, "");
+}
+
+// anchor — превью в чате: плеер вылетает из него и в него же возвращается.
+export default function VideoViewer({url, name, anchor, onClose, onDownload}) {
+    const rootRef = useRef(null);
+    const closing = useRef(false);
     const stageRef = useRef(null);
     const videoRef = useRef(null);
     const barRef = useRef(null);
@@ -46,6 +54,35 @@ export default function VideoViewer({url, name, onClose, onDownload}) {
     const [waiting, setWaiting] = useState(true);
     const [hover, setHover] = useState(null); // {x, at}: подсказка времени над полосой
     const [pulse, setPulse] = useState(0); // растёт при каждом нажатии: значок в центре вспыхивает
+
+    // Плеер вылетает из превью: сначала он размером с него и там же, потом растёт до своего места.
+    const fly = useCallback((reverse) => {
+        const stage = stageRef.current;
+        const root = rootRef.current;
+        if (!stage || !root || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return Promise.resolve();
+        const from = anchor?.current?.getBoundingClientRect?.();
+        const to = stage.getBoundingClientRect();
+        let start = {transform: "scale(0.9)", opacity: 0};
+        if (from && from.width > 0 && to.width > 0) {
+            const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+            const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+            start = {transform: `translate(${dx}px, ${dy}px) scale(${from.width / to.width})`, opacity: 0.55, borderRadius: "40px"};
+        }
+        const end = {transform: "none", opacity: 1, borderRadius: "18px"};
+        const options = {duration: reverse ? 260 : 420, easing: reverse ? "cubic-bezier(.4,0,.8,.4)" : "cubic-bezier(.16,1,.3,1)", fill: "both"};
+        root.animate([{opacity: reverse ? 1 : 0}, {opacity: reverse ? 0 : 1}], {duration: options.duration, easing: "ease-out", fill: "both"});
+        const run = stage.animate(reverse ? [end, start] : [start, end], options);
+        return run.finished.catch(() => {});
+    }, [anchor]);
+    useLayoutEffect(() => {
+        fly(false);
+    }, [fly]);
+    const requestClose = useCallback(() => {
+        if (closing.current) return;
+        closing.current = true;
+        videoRef.current?.pause();
+        fly(true).then(onClose);
+    }, [fly, onClose]);
 
     const wake = useCallback(() => {
         setIdle(false);
@@ -102,7 +139,7 @@ export default function VideoViewer({url, name, onClose, onDownload}) {
     useEffect(() => {
         const onKey = (e) => {
             if (e.key === "Escape") {
-                if (!document.fullscreenElement) onClose();
+                if (!document.fullscreenElement) requestClose();
                 return;
             }
             wake();
@@ -134,7 +171,7 @@ export default function VideoViewer({url, name, onClose, onDownload}) {
             window.removeEventListener("keydown", onKey);
             document.removeEventListener("fullscreenchange", onFull);
         };
-    }, [onClose, wake, toggle, skip, changeVolume, toggleFull, toggleMute, muted, volume]);
+    }, [requestClose, wake, toggle, skip, changeVolume, toggleFull, toggleMute, muted, volume]);
 
     // Полоса времени: нажать или потянуть.
     const seekFrom = (clientX) => {
@@ -194,7 +231,7 @@ export default function VideoViewer({url, name, onClose, onDownload}) {
     const hiding = idle && playing && !hover;
 
     return createPortal(
-        <div className="vv" role="dialog" aria-modal="true" aria-label="Video" onClick={onClose}>
+        <div ref={rootRef} className="vv" role="dialog" aria-modal="true" aria-label="Video" onClick={requestClose}>
             <div
                 ref={stageRef}
                 className={`vv-stage${hiding ? " is-idle" : ""}${full ? " is-full" : ""}`}
@@ -236,14 +273,14 @@ export default function VideoViewer({url, name, onClose, onDownload}) {
                 )}
 
                 <div className="vv-top">
-                    <span className="vv-title">{name || "Video"}</span>
+                    <span className="vv-title">{plainName(name)}</span>
                     <span className="vv-actions">
                         {onDownload && (
                             <button type="button" className="vv-btn" aria-label="Download" title="Download" onClick={onDownload}>
                                 <DownloadIcon/>
                             </button>
                         )}
-                        <button type="button" className="vv-btn" aria-label="Close" title="Close (Esc)" onClick={onClose}>
+                        <button type="button" className="vv-btn" aria-label="Close" title="Close (Esc)" onClick={requestClose}>
                             <CloseIcon/>
                         </button>
                     </span>
