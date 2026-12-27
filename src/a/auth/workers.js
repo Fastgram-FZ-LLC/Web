@@ -1,3 +1,4 @@
+import Swal from "sweetalert2";
 import {sendWS, subscribeWS, resetWSChannel} from "../../utils/Websocket"
 
 // Защита от повторной отправки одного и того же шага (двойной клик по «Продолжить»).
@@ -294,6 +295,19 @@ export async function handleSubmitLogin({
 }
 
 
+// В вебе аккаунты не заводят: только вход в существующий, регистрация — в приложении на телефоне.
+function showPhoneRegistrationNotice() {
+    return Swal.fire({
+        title: 'No account found',
+        text: 'There is no Fastgram account for this email. Accounts can only be created in the Fastgram phone app. Register there first, then sign in here.',
+        icon: 'info',
+        confirmButtonText: 'OK',
+        allowOutsideClick: false,
+        allowEscapeKey: false,
+        backdrop: true,
+    });
+}
+
 export async function handleSubmitVerifyCode({
                                                  event,
                                                  VerificationCode,
@@ -301,7 +315,8 @@ export async function handleSubmitVerifyCode({
                                                  setLoginSubmitValue,
                                                  setEnterProfileData,
                                                  setIsEmailRequiredByCfg,
-                                                 setPasswordStep
+                                                 setPasswordStep,
+                                                 onLoginLost
                                              }) {
     if (event && event.preventDefault) event.preventDefault();
 
@@ -339,6 +354,13 @@ export async function handleSubmitVerifyCode({
         return;
     }
 
+    if (payload['err_code'] === "#WEB_REGISTRATION_DISABLED") {
+        setLoginSubmitValue("SUBMIT");
+        await showPhoneRegistrationNotice();
+        if (onLoginLost) onLoginLost(true);
+        return;
+    }
+
     if (!payload['is_ok']) {
         console.error(payload);
         setLoginSubmitValue(serverErrorCode(payload, "CODE_IS_INVALID"));
@@ -355,6 +377,12 @@ export async function handleSubmitVerifyCode({
         setLoginSubmitValue("CONFIG_MISMATCH");
         return;
     }
+
+    // Страховка на случай сервера без запрета: регистрацию в вебе не продолжаем.
+    setLoginSubmitValue("SUBMIT");
+    await showPhoneRegistrationNotice();
+    if (onLoginLost) onLoginLost(true);
+    return;
 
     if (payload['data_needed']) {
         setLoginSubmitValue("SUBMIT");

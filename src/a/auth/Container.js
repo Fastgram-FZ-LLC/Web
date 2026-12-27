@@ -122,11 +122,12 @@ export default function AuthContainer(props) {
     }, [EnterVerifyCode, EnterProfileData, isRegVerifyEmail, passwordStep]);
 
     // Сервер перестал ждать пароль — возвращаемся к номеру (он остаётся в поле).
-    const handleLoginLost = () => {
+    const handleLoginLost = (silent) => {
         setPasswordStep(null);
         setPassword("");
         setEnterVerifyCode(null);
         setVerificationCode("");
+        if (silent === true) return;
         Swal.fire({
             title: 'Fastgram',
             text: 'Time is up. Please sign in again.',
@@ -480,7 +481,8 @@ export function SubmitBtn(
                             setLoginSubmitValue,
                             setEnterProfileData,
                             setIsEmailRequiredByCfg,
-                            setPasswordStep
+                            setPasswordStep,
+                            onLoginLost
                         })
                     } : (event) => {
                     handleSubmitProfileData({
