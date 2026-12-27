@@ -6,6 +6,9 @@ import {getUploadProgress, subscribeUploadProgress} from "../utils/UploadProgres
 import {downloadMessageFile, fetchMessageFileBlob, fileSizeLabel} from "../utils/Files";
 import RetryIcon from "@mui/icons-material/ReplayRounded";
 import VideoViewer, {formatClock} from "./VideoViewer";
+import {
+    getAudioState, playTrack, seekTrack, setTrackRate, subscribeAudio, toggleTrack
+} from "../utils/AudioController";
 
 // Проигрыватели звука и видео из сообщений. Защита: сервер определяет тип файла по
 // содержимому, здесь в плеер идёт только Blob с типом audio/* или video/* из
@@ -37,7 +40,6 @@ async function readPeaks(blob) {
     const max = Math.max(...peaks) || 1;
     return peaks.map((peak) => peak / max);
 }
-let activeAudio = null; // играет одно за раз
 
 function loadUrl(key, chatId, messageId, file, mimeHint, onProgress) {
     let pending = urlCache.get(key);
@@ -77,18 +79,34 @@ function useUploadFraction(uploadId) {
 
 const RATES = [1, 1.5, 2];
 
+// Название дорожки без расширения: «.mp3» в плашке ни к чему.
+function trackTitle(file, voice) {
+    if (voice) return "Voice message";
+    return String(file?.name || "Audio").replace(/\.[^./\\]{1,5}$/, "") || "Audio";
+}
+
+function useAudioState() {
+    const [snapshot, setSnapshot] = useState(getAudioState);
+    useEffect(() => {
+        setSnapshot(getAudioState());
+        return subscribeAudio(setSnapshot);
+    }, []);
+    return snapshot;
+}
+
 export function AudioPlayer({chatId, messageId, file, voice, uploadId, failed, onError}) {
     const key = `${chatId}:${messageId}`;
-    const audioRef = useRef(null);
-    const [state, setState] = useState("idle"); // idle | loading | ready
+    const [loading, setLoading] = useState(false);
     const [loaded, setLoaded] = useState(0);
-    const [playing, setPlaying] = useState(false);
-    const [time, setTime] = useState(0);
-    const [duration, setDuration] = useState(voice?.duration_ms ? voice.duration_ms / 1000 : 0);
-    const [rate, setRate] = useState(1);
     const sent = useUploadFraction(uploadId);
     const uploading = Boolean(uploadId) && !failed;
     const [peaks, setPeaks] = useState(null);
+    const global = useAudioState();
+    const mine = global.track?.key === key;
+    const playing = mine && global.playing;
+    const time = mine ? global.time : 0;
+    const duration = (mine && global.duration) || (voice?.duration_ms ? voice.duration_ms / 1000 : 0);
+    const rate = global.rate;
 
     // Голосовое подгружается сразу: дорожка видна ещё до нажатия.
     useEffect(() => {
@@ -103,73 +121,47 @@ export function AudioPlayer({chatId, messageId, file, voice, uploadId, failed, o
         };
     }, [key, uploading]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    useEffect(() => () => {
-        const audio = audioRef.current;
-        if (audio) {
-            audio.pause();
-            if (activeAudio === audio) activeAudio = null;
-        }
-    }, []);
-
-    async function ensureAudio() {
-        if (audioRef.current) return audioRef.current;
-        setState("loading");
-        const url = await loadUrl(key, chatId, messageId, file, voice?.mime_type || "audio/mp4", setLoaded);
-        const audio = new Audio();
-        audio.preload = "auto";
-        audio.src = url;
-        audio.addEventListener("timeupdate", () => setTime(audio.currentTime));
-        audio.addEventListener("loadedmetadata", () => {
-            if (Number.isFinite(audio.duration) && audio.duration > 0) setDuration(audio.duration);
-        });
-        audio.addEventListener("play", () => setPlaying(true));
-        audio.addEventListener("pause", () => setPlaying(false));
-        audio.addEventListener("ended", () => {
-            setPlaying(false);
-            setTime(0);
-        });
-        audioRef.current = audio;
-        setState("ready");
-        return audio;
-    }
-
-    async function toggle() {
+    async function start(startAt = 0) {
         if (uploading || !(Number(messageId) > 0)) return;
+        setLoading(true);
         try {
-            const audio = await ensureAudio();
-            if (audio.paused) {
-                if (activeAudio && activeAudio !== audio) activeAudio.pause();
-                activeAudio = audio;
-                audio.playbackRate = rate;
-                await audio.play();
-            } else {
-                audio.pause();
-            }
+            const url = await loadUrl(key, chatId, messageId, file, voice?.mime_type || "audio/mp4", setLoaded);
+            await playTrack({
+                key,
+                url,
+                title: trackTitle(file, voice),
+                subtitle: voice ? "Fastgram" : "Music",
+                voice: Boolean(voice),
+                duration: voice?.duration_ms ? voice.duration_ms / 1000 : 0,
+            }, startAt);
         } catch (e) {
-            setState(audioRef.current ? "ready" : "idle");
             onError?.(e);
+        } finally {
+            setLoading(false);
         }
     }
 
-    async function seek(value) {
-        const audio = audioRef.current || (voice && !uploading && Number(messageId) > 0
-            ? await ensureAudio().catch(() => null) : null);
-        if (!audio) return;
-        audio.currentTime = Number(value) || 0;
-        setTime(audio.currentTime);
+    function toggle() {
+        if (mine) toggleTrack();
+        else start();
+    }
+
+    function seek(value) {
+        const seconds = Number(value) || 0;
+        if (mine) seekTrack(seconds);
+        else if (voice) start(seconds);
     }
 
     function nextRate() {
-        const next = RATES[(RATES.indexOf(rate) + 1) % RATES.length];
-        setRate(next);
-        if (audioRef.current) audioRef.current.playbackRate = next;
+        setTrackRate(RATES[(RATES.indexOf(rate) + 1) % RATES.length]);
     }
 
-    const busy = uploading || state === "loading";
+    const busy = uploading || loading;
     const fraction = uploading ? sent : loaded;
     const shown = playing || time > 0 ? time : duration;
+    const progress = duration ? Math.min(1, time / duration) : 0;
     return (
-        <div className={`message-audio${voice ? " is-voice" : ""}`}>
+        <div className={`message-audio${voice ? " is-voice" : ""}${mine ? " is-current" : ""}${playing ? " is-playing" : ""}`}>
             <button
                 type="button"
                 className="message-audio-btn"
@@ -181,14 +173,14 @@ export function AudioPlayer({chatId, messageId, file, voice, uploadId, failed, o
                     : playing ? <PauseIcon/> : <PlayIcon/>}
             </button>
             <div className="message-audio-body">
-                {!voice && <span className="message-audio-name">{file?.name || "Audio"}</span>}
+                {!voice && <span className="message-audio-name">{trackTitle(file, false)}</span>}
                 <span className={voice ? "message-wave" : "message-audio-track"}>
                     {voice && (
                         <span className="message-wave-bars" aria-hidden="true">
                             {Array.from({length: WAVE_BARS}, (_, bar) => (
                                 <i
                                     key={bar}
-                                    className={bar / WAVE_BARS < time / (duration || 1) ? "is-played" : undefined}
+                                    className={bar / WAVE_BARS < progress ? "is-played" : undefined}
                                     style={{"--h": peaks ? peaks[bar] : 0}}
                                 />
                             ))}
@@ -196,13 +188,14 @@ export function AudioPlayer({chatId, messageId, file, voice, uploadId, failed, o
                     )}
                     <input
                         type="range"
-                        className="message-audio-seek"
+                        className={`message-audio-seek${voice ? "" : " is-plain"}`}
+                        style={{"--p": `${Math.round(progress * 100)}%`}}
                         aria-label="Position"
                         min={0}
                         max={duration || 1}
                         step={0.05}
                         value={Math.min(time, duration || 1)}
-                        disabled={!voice && state !== "ready"}
+                        disabled={!voice && !mine}
                         onChange={(e) => seek(e.target.value)}
                     />
                 </span>

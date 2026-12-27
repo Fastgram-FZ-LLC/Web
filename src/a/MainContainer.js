@@ -35,6 +35,7 @@ import dbmgr from "../utils/IDB";
 import ChatMenuIcon from '@mui/icons-material/MoreVert';
 import CallIcon from '@mui/icons-material/CallOutlined';
 import CallOverlay from "./CallOverlay";
+import AudioBar from "./AudioBar";
 import CallSetup from "./CallSetup";
 import {startCall, callSupportError, handleCallSignal, initCalls, onCallLog, subscribeCall, getCall} from "../utils/Calls";
 import {callRecord, callTitle, callMessageText, isCallSeenByCallee} from "../utils/CallRecord";
@@ -5445,6 +5446,7 @@ export default function MainContainer({setPage}) {
             </div>
             {callSetupPeer && <CallSetup peer={callSetupPeer} onCall={confirmCall} onClose={closeCallSetup}/>}
             <CallOverlay/>
+            <AudioBar/>
 
             {/* Уведомления чата: на сколько выключить или включить обратно. */}
             <Popover
