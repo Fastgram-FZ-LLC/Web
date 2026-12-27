@@ -7,7 +7,11 @@ import {onWS, sendWS} from "./Websocket";
 export const FASTGRAM_DOMAINS = ["fastgram.pp.ua", "fast.pp.ua", "fstgrm.pp.ua", "fstg.pp.ua", "fstgr.pp.ua"];
 
 // Домены, которые представители Fastgram пометили вручную: оценка минимальная, причина в окне.
-export const FLAGGED_DOMAINS = {"telegram.org": "Not today, Pavel Durov"};
+const TELEGRAM_REASON = "Not today, Pavel Durov";
+export const FLAGGED_DOMAINS = Object.fromEntries([
+    "telegram.org", "t.me", "telegram.me", "telegram.dog", "telegram.space", "telesco.pe", "tg.dev",
+    "telegra.ph", "graph.org", "tdesktop.com", "telegram-cdn.org", "cdn-telegram.org", "comments.app", "contest.com",
+].map((domain) => [domain, TELEGRAM_REASON]));
 
 export function hostOf(href) {
     try {
