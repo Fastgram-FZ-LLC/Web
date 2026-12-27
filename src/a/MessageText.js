@@ -1,4 +1,5 @@
 import {openLinkCheck} from "./LinkCheckDialog";
+import {prefetchLink} from "../utils/LinkReputation";
 import {EmojiText} from "./emoji/Emoji";
 import {findLinks, findMentions} from "../utils/Links";
 
@@ -87,6 +88,9 @@ export default function MessageText({text, entities, onMention}) {
                 target="_blank"
                 rel="noopener noreferrer"
                 draggable={false}
+                onMouseEnter={() => prefetchLink(link.href)}
+                onFocus={() => prefetchLink(link.href)}
+                onTouchStart={() => prefetchLink(link.href)}
                 onClick={(e) => confirmOpen(e, link.href)}
                 onAuxClick={(e) => e.button === 1 && confirmOpen(e, link.href)}
             >

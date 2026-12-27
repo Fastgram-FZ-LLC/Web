@@ -1,82 +1,132 @@
 import {useEffect, useState} from "react";
 import {createRoot} from "react-dom/client";
-import ShieldIcon from "@mui/icons-material/VerifiedUserRounded";
-import CautionIcon from "@mui/icons-material/GppMaybeRounded";
-import DangerIcon from "@mui/icons-material/GppBadRounded";
-import UnknownIcon from "@mui/icons-material/HelpOutlineRounded";
-import GoodIcon from "@mui/icons-material/CheckCircleRounded";
-import BadIcon from "@mui/icons-material/CancelRounded";
-import NeutralIcon from "@mui/icons-material/RemoveCircleRounded";
+import CheckIcon from "@mui/icons-material/CheckRounded";
+import CloseIcon from "@mui/icons-material/CloseRounded";
+import RemoveIcon from "@mui/icons-material/RemoveRounded";
+import LockIcon from "@mui/icons-material/LockRounded";
+import LockOpenIcon from "@mui/icons-material/LockOpenRounded";
 import OpenIcon from "@mui/icons-material/OpenInNewRounded";
+import VerifiedIcon from "@mui/icons-material/VerifiedRounded";
 import {checkLink, hostOf} from "../utils/LinkReputation";
 import "./css/link-check.css";
 
-// Окно перед переходом по ссылке: проверка домена по базам, шкала репутации и, если домен
-// принадлежит известной компании, её название и логотип.
+// Окно перед переходом по ссылке: полукруглая шкала репутации домена, вердикт, кому принадлежит
+// домен и короткий список того, что проверено.
 
 const VERDICTS = {
-    safe: {title: "Safe", Icon: ShieldIcon, tone: "safe"},
-    unknown: {title: "Not verified", Icon: UnknownIcon, tone: "unknown"},
-    warning: {title: "Be careful", Icon: CautionIcon, tone: "warning"},
-    danger: {title: "Dangerous", Icon: DangerIcon, tone: "danger"},
+    safe: {word: "Safe", tone: "safe"},
+    unknown: {word: "Not verified", tone: "unknown"},
+    warning: {word: "Be careful", tone: "warning"},
+    danger: {word: "Dangerous", tone: "danger"},
+};
+
+// Дуга шкалы: полукруг радиуса R, длина дуги = PI * R.
+const R = 88;
+const ARC = Math.PI * R;
+const arcPoint = (fraction) => {
+    const angle = Math.PI * (1 - fraction);
+    return {x: 110 + R * Math.cos(angle), y: 104 - R * Math.sin(angle)};
 };
 
 function ago(days) {
     if (days < 1) return "today";
-    if (days < 60) return `${days} day${days === 1 ? "" : "s"} ago`;
-    if (days < 730) return `${Math.round(days / 30)} months ago`;
-    return `${Math.floor(days / 365)} years ago`;
+    if (days < 60) return `${days}d old`;
+    if (days < 730) return `${Math.round(days / 30)} mo old`;
+    return `${Math.floor(days / 365)} y old`;
 }
 
-// Строка о каждом признаке, который прислал сервер.
-function describe(signal) {
+// Короткая подпись к каждому признаку, который прислал сервер.
+function chip(signal) {
     switch (signal.id) {
         case "fastgram": return "Official Fastgram domain";
-        case "phishing_list": return "Listed in a phishing database";
-        case "malware_list": return "Listed in a database of malicious sites";
-        case "dns_blocked": return `Blocked by security DNS filters (${(signal.by || []).join(", ")})`;
-        case "dns_clean": return "Not blocked by security DNS filters";
-        case "threat_lists": return "Not found in phishing and malware lists";
-        case "not_resolving": return "The domain does not resolve";
-        case "popular": return `One of the most visited sites (top ${Number(signal.rank).toLocaleString("en-US")})`;
-        case "not_in_top": return "Not among the most visited sites";
-        case "age": return `Domain registered ${ago(signal.days)}`;
-        case "safe_browsing": return signal.good ? "Not flagged by Google Safe Browsing" : "Flagged by Google Safe Browsing";
-        case "virustotal": return signal.good ? "No detections on VirusTotal" : `${signal.engines} engine${signal.engines === 1 ? "" : "s"} on VirusTotal flag it`;
-        case "ip_address": return "The address is a bare IP number, not a name";
-        case "userinfo": return "The address hides the real site behind a name and “@”";
-        case "lookalike_letters": return "The name uses look-alike letters from other alphabets";
-        case "imitates": return `The name imitates “${signal.brand}”`;
-        case "risky_zone": return "Domain zone often used for abuse";
-        case "odd_structure": return "Unusually long or tangled name";
-        case "no_https": return "The connection is not encrypted (http)";
+        case "phishing_list": return "In phishing lists";
+        case "malware_list": return "In malware lists";
+        case "dns_blocked": return `Blocked by ${(signal.by || []).length || 1} DNS filter${(signal.by || []).length > 1 ? "s" : ""}`;
+        case "dns_clean": return "DNS filters clean";
+        case "threat_lists": return "Not in threat lists";
+        case "not_resolving": return "Does not resolve";
+        case "popular": return `Top ${Number(signal.rank).toLocaleString("en-US")} site`;
+        case "not_in_top": return "Not a popular site";
+        case "age": return `Domain ${ago(signal.days)}`;
+        case "safe_browsing": return signal.good ? "Google Safe Browsing clean" : "Flagged by Google";
+        case "virustotal": return signal.good ? "VirusTotal clean" : `${signal.engines} engine${signal.engines === 1 ? "" : "s"} flag it`;
+        case "company": return "Owned by a known company";
+        case "ip_address": return "Bare IP address";
+        case "userinfo": return "Hides the real site behind “@”";
+        case "lookalike_letters": return "Look-alike letters";
+        case "imitates": return `Imitates “${signal.brand}”`;
+        case "risky_zone": return "Risky domain zone";
+        case "odd_structure": return "Tangled name";
+        case "no_https": return "Not encrypted (http)";
         default: return null;
     }
 }
 
-function Gauge({score}) {
-    const [shown, setShown] = useState(0);
+function Gauge({score, tone, scanning}) {
+    const [fraction, setFraction] = useState(0);
     useEffect(() => {
-        const frame = requestAnimationFrame(() => setShown(score));
+        if (score == null) return undefined;
+        const frame = requestAnimationFrame(() => setFraction(score / 100));
         return () => cancelAnimationFrame(frame);
     }, [score]);
+    const knob = arcPoint(fraction);
     return (
-        <div className="lc-gauge" role="meter" aria-label="Reputation" aria-valuemin={0} aria-valuemax={100} aria-valuenow={score}>
-            <div className="lc-gauge-head">
-                <span>Reputation</span>
-                <b>{score}<i>/100</i></b>
+        <div className={`lc-gauge is-${tone}${scanning ? " is-scanning" : ""}`}
+             role="meter" aria-label="Reputation" aria-valuemin={0} aria-valuemax={100} aria-valuenow={score ?? undefined}>
+            <svg viewBox="0 0 220 124" aria-hidden="true">
+                <defs>
+                    <linearGradient id="lc-grad" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" stopColor="#ff5d5d"/>
+                        <stop offset="30%" stopColor="#ff9c4d"/>
+                        <stop offset="55%" stopColor="#ffd24d"/>
+                        <stop offset="78%" stopColor="#9bdc5a"/>
+                        <stop offset="100%" stopColor="#3ed68c"/>
+                    </linearGradient>
+                </defs>
+                <path className="lc-arc-bg" d={`M ${110 - R} 104 A ${R} ${R} 0 0 1 ${110 + R} 104`}/>
+                <path className="lc-arc" d={`M ${110 - R} 104 A ${R} ${R} 0 0 1 ${110 + R} 104`} stroke="url(#lc-grad)"
+                      strokeDasharray={ARC} strokeDashoffset={scanning ? undefined : ARC * (1 - fraction)}/>
+                {!scanning && <circle className="lc-knob" cx={knob.x} cy={knob.y} r="9"/>}
+            </svg>
+            <div className="lc-gauge-center">
+                <b>{score == null ? "…" : score}</b>
+                <span>{score == null ? "checking" : "of 100"}</span>
             </div>
-            <div className="lc-gauge-scale">
-                <span className="lc-gauge-marker" style={{left: `${shown}%`}}/>
-            </div>
-            <div className="lc-gauge-ends"><i>Dangerous</i><i>Safe</i></div>
         </div>
     );
+}
+
+function Brand({result}) {
+    const {brand} = result;
+    if (result.reason) {
+        return (
+            <div className="lc-block is-flag">
+                <span className="lc-block-label">Reason</span>
+                <q>{result.reason}</q>
+            </div>
+        );
+    }
+    if (brand?.kind === "company") {
+        return (
+            <div className="lc-block is-brand">
+                {brand.logo
+                    ? <img src={brand.logo} alt="" width="44" height="44"/>
+                    : <span className="lc-letter" aria-hidden="true">{brand.name.slice(0, 1)}</span>}
+                <span className="lc-block-text">
+                    <span className="lc-block-label">Verified domain</span>
+                    <b>{brand.name}</b>
+                </span>
+                <VerifiedIcon className="lc-block-tick"/>
+            </div>
+        );
+    }
+    return null;
 }
 
 function LinkCheck({href, onClose}) {
     const host = hostOf(href);
     const [state, setState] = useState({phase: "checking"});
+    const [leaving, setLeaving] = useState(false);
     useEffect(() => {
         let alive = true;
         checkLink(href)
@@ -86,77 +136,79 @@ function LinkCheck({href, onClose}) {
             alive = false;
         };
     }, [href]);
+    const close = () => {
+        if (leaving) return;
+        setLeaving(true);
+        setTimeout(onClose, 160);
+    };
     useEffect(() => {
-        const onKey = (e) => e.key === "Escape" && onClose();
+        const onKey = (e) => e.key === "Escape" && close();
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
-    }, [onClose]);
+    });
 
     const open = () => {
         window.open(href, "_blank", "noopener,noreferrer");
-        onClose();
+        close();
     };
     const result = state.phase === "done" ? state.result : null;
     const verdict = result ? VERDICTS[result.verdict] || VERDICTS.unknown : null;
-    const tone = verdict?.tone || "checking";
-    const brand = result?.brand;
-    const unicodeHost = host.includes("xn--") ? null : host;
-    const notes = (result?.signals || []).map((signal) => ({signal, text: describe(signal)})).filter((n) => n.text);
+    const tone = verdict?.tone || (state.phase === "failed" ? "unknown" : "checking");
+    const fastgram = result?.brand?.kind === "fastgram";
+    const verifiedByFastgram = fastgram || result?.verified_by === "fastgram";
+    const chips = (result?.signals || []).map((signal) => ({signal, text: chip(signal)})).filter((c) => c.text);
+    const secure = href.startsWith("https://");
 
     return (
-        <div className="lc-backdrop" role="dialog" aria-modal="true" aria-label="Open link" onClick={onClose}>
-            <div className={`lc-card is-${tone}`} onClick={(e) => e.stopPropagation()}>
-                <div className="lc-head">
-                    <span className={`lc-shield is-${tone}`}>
-                        {state.phase === "checking" && <span className="lc-spin" aria-hidden="true"/>}
-                        {state.phase === "failed" && <UnknownIcon/>}
-                        {verdict && <verdict.Icon/>}
-                    </span>
-                    <div className="lc-head-text">
-                        <b className={`lc-verdict is-${tone}`}>
-                            {state.phase === "checking" ? "Checking…" : state.phase === "failed" ? "Could not check" : verdict.title}
-                        </b>
-                        <span className="lc-host" title={href}>{unicodeHost || host}</span>
-                    </div>
+        <div className={`lc-backdrop${leaving ? " is-leaving" : ""}`} role="dialog" aria-modal="true" aria-label="Open link" onClick={close}>
+            <div className={`lc-sheet is-${tone}`} onClick={(e) => e.stopPropagation()}>
+                <button type="button" className="lc-x" aria-label="Close" onClick={close}><CloseIcon/></button>
+
+                <Gauge score={result?.score ?? null} tone={tone} scanning={state.phase === "checking"}/>
+
+                <div className="lc-verdict">
+                    {state.phase === "checking" && <b>Checking…</b>}
+                    {state.phase === "failed" && <b>Could not check</b>}
+                    {verdict && <b>{verdict.word}</b>}
+                </div>
+                <div className="lc-url" title={href}>
+                    {secure ? <LockIcon/> : <LockOpenIcon/>}
+                    <span>{host}</span>
                 </div>
 
-                {state.phase === "checking" && (
-                    <div className="lc-wait">
-                        <div className="lc-gauge-scale is-loading"><span className="lc-shimmer"/></div>
-                        <p>Checking the domain against security databases…</p>
-                    </div>
-                )}
                 {state.phase === "failed" && (
-                    <p className="lc-note">The reputation of this domain could not be checked right now. Open it only if you trust the sender.</p>
+                    <p className="lc-hint">The reputation of this domain could not be checked right now. Open it only if you trust the sender.</p>
                 )}
+
                 {result && (
                     <>
-                        <Gauge score={result.score}/>
-                        {brand?.kind === "fastgram" && (
-                            <div className="lc-brand is-fastgram">
-                                <img src={`${process.env.PUBLIC_URL || ""}/logo.ico?v=1`} alt="" width="40" height="40"/>
-                                <span><b>Verified by Fastgram representatives</b></span>
+                        {fastgram && (
+                            <div className="lc-block is-fastgram">
+                                <img src={`${process.env.PUBLIC_URL || ""}/logo.ico?v=1`} alt="" width="44" height="44"/>
+                                <span className="lc-block-text">
+                                    <b>Fastgram</b>
+                                    <span className="lc-block-label">Official domain</span>
+                                </span>
                             </div>
                         )}
-                        {brand?.kind === "company" && (
-                            <div className="lc-brand">
-                                {brand.logo
-                                    ? <img src={brand.logo} alt="" width="40" height="40"/>
-                                    : <span className="lc-brand-letter" aria-hidden="true">{brand.name.slice(0, 1)}</span>}
-                                <span><small>Verified domain</small><b>{brand.name}</b></span>
-                            </div>
-                        )}
-                        {notes.length > 0 && (
-                            <ul className="lc-notes">
-                                {notes.map(({signal, text}) => (
-                                    <li key={signal.id} className={signal.good === true ? "is-good" : signal.good === false ? "is-bad" : "is-mid"}>
-                                        {signal.good === true ? <GoodIcon/> : signal.good === false ? <BadIcon/> : <NeutralIcon/>}
-                                        <span>{text}</span>
+                        <Brand result={result}/>
+                        {chips.length > 0 && (
+                            <ul className="lc-chips">
+                                {chips.map(({signal, text}, i) => (
+                                    <li key={signal.id} className={signal.good === true ? "is-good" : signal.good === false ? "is-bad" : "is-mid"}
+                                        style={{animationDelay: `${i * 45}ms`}}>
+                                        {signal.good === true ? <CheckIcon/> : signal.good === false ? <CloseIcon/> : <RemoveIcon/>}
+                                        {text}
                                     </li>
                                 ))}
                             </ul>
                         )}
-                        {brand?.kind !== "fastgram" && (
+                        {verifiedByFastgram ? (
+                            <div className="lc-verified">
+                                <img src={`${process.env.PUBLIC_URL || ""}/logo.ico?v=1`} alt="" width="22" height="22"/>
+                                Verified by Fastgram representatives
+                            </div>
+                        ) : (
                             <p className="lc-foot">Checked against {result.checked} of {result.total} sources</p>
                         )}
                     </>
@@ -165,14 +217,14 @@ function LinkCheck({href, onClose}) {
                 <div className="lc-actions">
                     {result?.verdict === "danger" ? (
                         <>
-                            <button type="button" className="lc-btn is-primary" onClick={onClose} autoFocus>Stay safe</button>
-                            <button type="button" className="lc-btn is-ghost-danger" onClick={open}>Open anyway</button>
+                            <button type="button" className="lc-btn is-solid" onClick={close} autoFocus>Stay safe</button>
+                            <button type="button" className="lc-btn is-quiet" onClick={open}>Open anyway</button>
                         </>
                     ) : (
                         <>
-                            <button type="button" className="lc-btn" onClick={onClose}>Cancel</button>
-                            <button type="button" className={`lc-btn is-primary is-${tone}`} onClick={open} autoFocus>
-                                <OpenIcon/> Open
+                            <button type="button" className="lc-btn" onClick={close}>Cancel</button>
+                            <button type="button" className="lc-btn is-solid" onClick={open} autoFocus>
+                                Open <OpenIcon/>
                             </button>
                         </>
                     )}
@@ -187,9 +239,8 @@ export function openLinkCheck(href) {
     const holder = document.createElement("div");
     document.body.appendChild(holder);
     const root = createRoot(holder);
-    const close = () => {
+    root.render(<LinkCheck href={href} onClose={() => {
         root.unmount();
         holder.remove();
-    };
-    root.render(<LinkCheck href={href} onClose={close}/>);
+    }}/>);
 }
