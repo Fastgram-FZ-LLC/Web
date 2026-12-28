@@ -6,6 +6,8 @@ import {getUploadProgress, subscribeUploadProgress} from "../utils/UploadProgres
 import {downloadMessageFile, fetchMessageFileBlob, fileSizeLabel} from "../utils/Files";
 import RetryIcon from "@mui/icons-material/ReplayRounded";
 import VideoViewer, {formatClock} from "./VideoViewer";
+import Marquee from "./Marquee";
+import {readAudioTags} from "../utils/AudioTags";
 import {
     getAudioState, playTrack, seekTrack, setTrackRate, subscribeAudio, toggleTrack
 } from "../utils/AudioController";
@@ -16,6 +18,7 @@ import {
 // имя файла и подписи выводятся только текстом.
 
 const urlCache = new Map(); // «чат:сообщение» → Promise<адрес Blob>
+const tagCache = new Map(); // «чат:сообщение» → Promise<{title, artist, cover}>
 const peakCache = new Map(); // «чат:сообщение» → высоты столбиков дорожки
 export const WAVE_BARS = 44;
 
@@ -47,6 +50,9 @@ function loadUrl(key, chatId, messageId, file, mimeHint, onProgress) {
         pending = fetchMessageFileBlob(chatId, messageId, file, mimeHint, onProgress).then((blob) => {
             if (mimeHint.startsWith("audio/") && !peakCache.has(key)) {
                 peakCache.set(key, readPeaks(blob).catch(() => null));
+            }
+            if (mimeHint.startsWith("audio/") && !tagCache.has(key)) {
+                tagCache.set(key, readAudioTags(blob, file?.name).catch(() => null));
             }
             return URL.createObjectURL(blob);
         });
@@ -101,6 +107,7 @@ export function AudioPlayer({chatId, messageId, file, voice, uploadId, failed, o
     const sent = useUploadFraction(uploadId);
     const uploading = Boolean(uploadId) && !failed;
     const [peaks, setPeaks] = useState(null);
+    const [tags, setTags] = useState(null);
     const global = useAudioState();
     const mine = global.track?.key === key;
     const playing = mine && global.playing;
@@ -108,13 +115,19 @@ export function AudioPlayer({chatId, messageId, file, voice, uploadId, failed, o
     const duration = (mine && global.duration) || (voice?.duration_ms ? voice.duration_ms / 1000 : 0);
     const rate = global.rate;
 
-    // Голосовое подгружается сразу: дорожка видна ещё до нажатия.
+    // Голосовое подгружается сразу: дорожка видна ещё до нажатия. Музыка (не очень большая) тоже,
+    // чтобы показать обложку, название и исполнителя из файла.
+    const preload = Boolean(voice) || (Number(file?.size) > 0 && Number(file.size) <= 12 * 1024 * 1024);
     useEffect(() => {
-        if (!voice || uploading || !(Number(messageId) > 0)) return undefined;
+        if (!preload || uploading || !(Number(messageId) > 0)) return undefined;
         let alive = true;
-        loadUrl(key, chatId, messageId, file, voice.mime_type || "audio/mp4", () => {})
-            .then(() => peakCache.get(key))
-            .then((found) => alive && found && setPeaks(found))
+        loadUrl(key, chatId, messageId, file, voice?.mime_type || "audio/mp4", () => {})
+            .then(() => Promise.all([peakCache.get(key), tagCache.get(key)]))
+            .then(([foundPeaks, foundTags]) => {
+                if (!alive) return;
+                if (voice && foundPeaks) setPeaks(foundPeaks);
+                if (!voice && foundTags) setTags(foundTags);
+            })
             .catch(() => {});
         return () => {
             alive = false;
@@ -126,11 +139,15 @@ export function AudioPlayer({chatId, messageId, file, voice, uploadId, failed, o
         setLoading(true);
         try {
             const url = await loadUrl(key, chatId, messageId, file, voice?.mime_type || "audio/mp4", setLoaded);
+            const found = voice ? null : (tags || await tagCache.get(key));
+            if (found && !tags) setTags(found);
             await playTrack({
                 key,
                 url,
-                title: trackTitle(file, voice),
-                subtitle: voice ? "Fastgram" : "Music",
+                title: found?.title || trackTitle(file, voice),
+                subtitle: voice ? "Fastgram" : (found?.artist || "Music"),
+                cover: found?.cover || "",
+                coverType: found?.coverType || "",
                 voice: Boolean(voice),
                 duration: voice?.duration_ms ? voice.duration_ms / 1000 : 0,
             }, startAt);
@@ -164,7 +181,8 @@ export function AudioPlayer({chatId, messageId, file, voice, uploadId, failed, o
         <div className={`message-audio${voice ? " is-voice" : ""}${mine ? " is-current" : ""}${playing ? " is-playing" : ""}`}>
             <button
                 type="button"
-                className="message-audio-btn"
+                className={`message-audio-btn${tags?.cover ? " has-cover" : ""}`}
+                style={tags?.cover ? {backgroundImage: `url("${tags.cover}")`} : undefined}
                 aria-label={playing ? "Pause" : "Play"}
                 onClick={toggle}
             >
@@ -176,7 +194,8 @@ export function AudioPlayer({chatId, messageId, file, voice, uploadId, failed, o
                     : playing ? <PauseIcon/> : <PlayIcon/>}
             </button>
             <div className="message-audio-body">
-                {!voice && <span className="message-audio-name">{trackTitle(file, false)}</span>}
+                {!voice && <Marquee className="message-audio-name" text={tags?.title || trackTitle(file, false)}/>}
+                {!voice && tags?.artist && <Marquee className="message-audio-artist" text={tags.artist}/>}
                 <span className={voice ? "message-wave" : "message-audio-track"}>
                     {voice && (
                         <span className="message-wave-bars" aria-hidden="true">

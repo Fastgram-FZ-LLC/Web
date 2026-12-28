@@ -50,8 +50,10 @@ function publishTrack(track) {
         session.metadata = new window.MediaMetadata({
             title: track.title || "Audio",
             artist: track.subtitle || "Fastgram",
-            album: "Fastgram",
-            artwork: [{src: `${process.env.PUBLIC_URL || ""}/notification-icon.png`, type: "image/png"}],
+            album: track.album || "Fastgram",
+            artwork: [track.cover
+                ? {src: track.cover, type: track.coverType || undefined}
+                : {src: `${process.env.PUBLIC_URL || ""}/notification-icon.png`, type: "image/png"}],
         });
     }
 }

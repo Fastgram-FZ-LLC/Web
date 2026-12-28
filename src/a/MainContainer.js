@@ -5040,7 +5040,7 @@ export default function MainContainer({setPage}) {
                                                             chatId={item?.chat?.id}
                                                             messageId={item?.id}
                                                             failed={item.failed}
-                                                            uploadId={!item.failed && item.client_message_id && ((item.pending) || (hasUploadProgress(item.client_message_id) && !isRevealed(item.client_message_id))) ? item.client_message_id : null}
+                                                            uploadId={!item.failed && item.client_message_id && item.pending ? item.client_message_id : null}
                                                             onError={() => showTopHint("Couldn't download the file", 3500)}
                                                         />
                                                     )}
@@ -5051,7 +5051,7 @@ export default function MainContainer({setPage}) {
                                                             chatId={item?.chat?.id}
                                                             messageId={item?.id}
                                                             failed={item.failed}
-                                                            uploadId={!item.failed && item.client_message_id && ((item.pending) || (hasUploadProgress(item.client_message_id) && !isRevealed(item.client_message_id))) ? item.client_message_id : null}
+                                                            uploadId={!item.failed && item.client_message_id && item.pending ? item.client_message_id : null}
                                                             onError={() => showTopHint("Couldn't play the voice message", 3500)}
                                                         />
                                                     )}

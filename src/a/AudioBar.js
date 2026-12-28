@@ -10,6 +10,7 @@ import {
     getAudioState, registerHeaderSlot, seekTrack, setTrackRate, skipBy, stopTrack, subscribeAudio, toggleTrack
 } from "../utils/AudioController";
 import {formatClock} from "./VideoViewer";
+import Marquee from "./Marquee";
 import "./css/audio-bar.css";
 
 const RATES = [1, 1.5, 2];
@@ -62,11 +63,13 @@ export default function AudioBar({inline = false, offsetLeft = 0}) {
                 width: `min(620px, calc(100vw - ${offsetLeft}px - 20px))`,
             } : undefined}
         >
-            <span className="audio-bar-art" aria-hidden="true">{track.voice ? <MicIcon/> : <MusicIcon/>}</span>
+            <span className="audio-bar-art" aria-hidden="true">
+                {track.cover ? <img src={track.cover} alt="" draggable={false}/> : track.voice ? <MicIcon/> : <MusicIcon/>}
+            </span>
             <div className="audio-bar-main">
                 <div className="audio-bar-text">
-                    <span className="audio-bar-title">{track.title}</span>
-                    <span className="audio-bar-sub">{track.subtitle}</span>
+                    <Marquee className="audio-bar-title" text={track.title}/>
+                    <Marquee className="audio-bar-sub" text={track.subtitle}/>
                 </div>
                 <div className="audio-bar-seekrow">
                     <span className="audio-bar-time">{formatClock(audio.time)}</span>

@@ -194,3 +194,26 @@
     .audio-bar.is-inline .audio-bar-art,
     .audio-bar.is-inline .audio-bar-controls .audio-bar-btn:not(.is-main):not(:last-child) { display: none; }
 }
+
+/* Обложка, название и исполнитель из файла */
+.audio-bar-art { overflow: hidden; }
+.audio-bar-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.audio-bar-title.marquee, .audio-bar-sub.marquee { display: block; }
+.message-audio-btn.has-cover {
+    background-size: cover;
+    background-position: center;
+    color: #fff;
+    position: relative;
+    overflow: hidden;
+}
+.message-audio-btn.has-cover > svg, .message-audio-btn.has-cover > span {
+    position: relative;
+    z-index: 1;
+    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.7));
+}
+.message-audio-btn.has-cover::after { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, 0.28); }
+.message-audio.is-current .message-audio-btn.has-cover { background-color: transparent; color: #fff; }
+.message-audio-artist { font-size: 0.78rem; opacity: 0.7; }
+.message-audio-name.marquee { display: block; }
+.audio-bar.is-inline { padding-right: 20px; }
+@media (max-width: 560px) { .audio-bar.is-inline { padding-right: 12px; } }

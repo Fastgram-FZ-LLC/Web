@@ -1,3 +1,4 @@
+import Marquee from "./Marquee";
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from "react";
 import {createPortal} from "react-dom";
 import PlayIcon from "@mui/icons-material/PlayArrowRounded";
@@ -298,7 +299,7 @@ export default function VideoViewer({url, name, anchor, onClose, onDownload}) {
 
                 {rateOpen && <div className="vv-scrim" onClick={() => setRateOpen(false)}/>}
                 <div className="vv-top">
-                    <span className="vv-title">{plainName(name)}</span>
+                    <Marquee className="vv-title" text={plainName(name)}/>
                     <span className="vv-actions">
                         {onDownload && (
                             <button type="button" className="vv-btn" aria-label="Download" title="Download" onClick={onDownload}>

@@ -1,0 +1,2 @@
+.marquee { display: block; min-width: 0; overflow: hidden; white-space: nowrap; }
+.marquee-text { display: inline-block; will-change: transform; }
