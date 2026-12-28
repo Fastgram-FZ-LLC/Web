@@ -187,13 +187,13 @@ export function isDeletedChat(profile) {
 let deletedAvatar = null;
 function deletedAvatarSrc() {
     if (!deletedAvatar) {
+        // тихий серый круг, приглушённый силуэт и тонкая светлая черта поверх
         const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">`
-            + `<defs><linearGradient id="d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#43514e"/><stop offset="1" stop-color="#27322f"/></linearGradient></defs>`
+            + `<defs><linearGradient id="d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a5754"/><stop offset="1" stop-color="#34403d"/></linearGradient></defs>`
             + `<rect width="100" height="100" fill="url(#d)"/>`
-            + `<circle cx="50" cy="38" r="15" fill="#7f8d89"/>`
-            + `<path d="M20 86c0-17 13-28 30-28s30 11 30 28z" fill="#7f8d89"/>`
-            + `<path d="M22 18L78 82" stroke="#1b2422" stroke-width="9" stroke-linecap="round"/>`
-            + `<path d="M22 18L78 82" stroke="#d6dedb" stroke-width="4.5" stroke-linecap="round"/>`
+            + `<g fill="#8f9c98" fill-opacity="0.55"><circle cx="50" cy="40" r="14"/><path d="M22 84c0-15 12-25 28-25s28 10 28 25z"/></g>`
+            + `<path d="M26 26L74 74" stroke="#34403d" stroke-width="7" stroke-linecap="round"/>`
+            + `<path d="M26 26L74 74" stroke="#dfe7e4" stroke-opacity="0.9" stroke-width="3" stroke-linecap="round"/>`
             + `</svg>`;
         deletedAvatar = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
     }

@@ -60,6 +60,8 @@ import MenuEditIcon from "@mui/icons-material/EditOutlined";
 import MenuFileIcon from "@mui/icons-material/InsertDriveFileOutlined";
 import ScreenshotIcon from "@mui/icons-material/ScreenshotMonitorOutlined";
 import MenuForwardIcon from "@mui/icons-material/ForwardOutlined";
+import MenuSelectIcon from "@mui/icons-material/CheckCircleOutline";
+import CheckRoundIcon from "@mui/icons-material/CheckRounded";
 import MenuInfoIcon from "@mui/icons-material/InfoOutlined";
 import MenuDeleteMineIcon from "@mui/icons-material/DeleteOutlineOutlined";
 import MenuDeleteIcon from "@mui/icons-material/DeleteForeverOutlined";
@@ -773,7 +775,13 @@ export default function MainContainer({setPage}) {
         return () => clearInterval(timer);
     }, []);
     // Диалог пересылки и окно «информация о сообщении».
-    const [forwarding, setForwarding] = useState(null);
+    const [forwarding, setForwarding] = useState(null); // {messages: [...]}
+    const [fwdPicked, setFwdPicked] = useState(() => new Set()); // user_id выбранных чатов
+    const [fwdQuery, setFwdQuery] = useState("");
+    const [fwdComment, setFwdComment] = useState("");
+    const [fwdBusy, setFwdBusy] = useState(false);
+    // Режим выбора сообщений: набор их id (null — не выбираем).
+    const [selection, setSelection] = useState(null);
     // Сообщение, на которое отвечаем (следующее отправленное станет ответом на него).
     const [replyTo, setReplyTo] = useState(null);
     // Сообщение, которое исправляем: текст уже в поле, «отправить» сохранит исправление.
@@ -4134,6 +4142,18 @@ export default function MainContainer({setPage}) {
     // ===== Контекстное меню сообщения (правый клик) =====
     const closeMessageMenu = () => setMessageMenu(null);
 
+    // Что можно переслать: текст и фото (фото — по хешу, оно уже на сервере).
+    const forwardableMessage = (item) => {
+        if (!item || item.pending || item.failed || !(Number(item.id) > 0) || callRecord(item) || isUnsupported(item)) return false;
+        const type = String(item?.contents?.type || "text");
+        if (type === "text") return Boolean(item?.contents?.text);
+        if (type === "photo") {
+            const photos = messagePhotos(item);
+            return photos.length > 0 && photos.every((p) => p?.hash);
+        }
+        return false;
+    };
+
     // Меню открываем, только если в нём будет хотя бы один пункт. Удаление —
     // только для своих сообщений; у чужих его нет совсем.
     const openMessageMenu = (event, item) => {
@@ -4145,7 +4165,8 @@ export default function MainContainer({setPage}) {
         const canDeleteForMe = isOwn && saved;
         const canDeleteForEveryone = isOwn && saved;
         const canCopy = hasText;
-        const canForward = hasText;
+        const canForward = forwardableMessage(item);
+        const canSelect = saved && !callRecord(item);
         // ответить можно на отправленное и только там, где можно писать
         const canReply = saved && !callRecord(item) && !currChatProfile?.is_blocked && !currChatProfile?.is_blocked_by_peer && !isDeletedChat(currChatProfile);
         // исправить можно своё отправленное: текст или подпись к фото
@@ -4154,7 +4175,7 @@ export default function MainContainer({setPage}) {
         const canShowInfo = saved;
         // закрепить можно только отправленное и только там, где можно писать
         const canPin = saved && !callRecord(item) && !currChatProfile?.is_blocked && !currChatProfile?.is_blocked_by_peer && !isDeletedChat(currChatProfile);
-        if (!canCopy && !canForward && !canShowInfo && !canDeleteForMe && !canPin && !canReply && !canEdit) return;
+        if (!canCopy && !canForward && !canSelect && !canShowInfo && !canDeleteForMe && !canPin && !canReply && !canEdit) return;
         event.preventDefault();
         event.stopPropagation();
         setMessageMenu({
@@ -4163,6 +4184,7 @@ export default function MainContainer({setPage}) {
             message: item,
             canCopy,
             canForward,
+            canSelect,
             canReply,
             canEdit,
             canShowInfo,
@@ -4378,53 +4400,132 @@ export default function MainContainer({setPage}) {
         setTimeout(() => messageInputRef.current?.focus(), 0);
     };
 
+    const openForward = (messages) => {
+        setFwdPicked(new Set());
+        setFwdQuery("");
+        setFwdComment("");
+        setForwarding({messages});
+    };
     const forwardMenuMessage = () => {
         const item = messageMenu?.message;
         const canForward = messageMenu?.canForward;
         closeMessageMenu();
         if (!item || !canForward) return;
-        setForwarding({message: item});
+        openForward([item]);
     };
 
-    // Пересылка — обычное новое сообщение в выбранный чат (сервер хранит текст).
-    const forwardToChat = async (chat) => {
-        const item = forwarding?.message;
-        const text = item?.contents?.text ?? "";
-        const targetId = Number(chat?.user_id);
-        const chatName = userDisplayName(chat) || "chat";
-        setForwarding(null);
-        if (!item || !text || !targetId) return;
-        const fromId = Number(myAccount?.id) || 0;
-        if (!fromId) return;
-        const clientMessageId = `fwd-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-        try {
-            const res = await askWS("send-message", {
-                message: {
-                    text,
-                    client_message_id: clientMessageId,
-                    from_user: {id: fromId},
-                    chat: {id: targetId},
-                    is_deleted: false,
-                    datetime: Math.floor(Date.now() / 1000),
-                },
-            }, (payload) => String(payload?.message?.client_message_id
-                || payload?.client_message_id || "") === clientMessageId, 8000);
-            if (!res?.is_ok) {
-                showTopHint(res?.error || "Could not forward the message", 3500);
-                return;
-            }
-            const sent = res.message;
-            if (sent) {
-                const sentKey = `${sent?.chat?.id}:${sent?.id}`;
-                setUserMessages((prev) => (prev.some((m) => `${m?.chat?.id}:${m?.id}` === sentKey)
-                    ? prev
-                    : [...prev, sent]));
-                if (Number(sent?.chat?.id) === Number(currentChatId)) scrollChatToEnd();
-            }
-            showTopHint(`Forwarded to ${chatName}`);
-        } catch (e) {
-            showTopHint("Could not forward the message", 3500);
+    // Выбор нескольких сообщений: меню → «Select», дальше нажатия по сообщениям.
+    const beginSelect = () => {
+        const item = messageMenu?.message;
+        closeMessageMenu();
+        if (item && Number(item.id) > 0) setSelection(new Set([Number(item.id)]));
+    };
+    const toggleSelect = (item) => {
+        const id = Number(item?.id);
+        if (!(id > 0)) return;
+        setSelection((prev) => {
+            if (!prev) return prev;
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next.size ? next : null;
+        });
+    };
+    const forwardSelected = () => {
+        const list = currChatMessages.filter((m) => selection?.has(Number(m.id)) && forwardableMessage(m));
+        if (!list.length) {
+            showTopHint("These messages can't be forwarded", 3500);
+            return;
         }
+        openForward(list);
+    };
+    useEffect(() => setSelection(null), [currentChatId]);
+
+    // От кого было сообщение: если оно уже пересланное — первоисточник, как в Telegram.
+    const forwardOrigin = (item) => {
+        if (item?.forward?.name) return item.forward;
+        const authorId = Number(item?.user_data?.from_user?.id) || 0;
+        const mine = authorId === Number(myAccount?.id);
+        const name = String((mine ? userDisplayName(myAccount) : (userDisplayName(currChatProfile) || currChatProfile?.name)) || "").trim();
+        return {
+            name: name || "Unknown",
+            ...(authorId > 0 ? {from_id: authorId} : {}),
+            ...(Number(item?.info?.sent_at) > 0 ? {sent_at: Number(item.info.sent_at)} : {}),
+        };
+    };
+
+    const forwardBody = (item) => {
+        const type = String(item?.contents?.type || "text");
+        const text = String(item?.contents?.text ?? "");
+        const entities = item?.contents?.entities;
+        const forward = forwardOrigin(item);
+        if (type === "photo") {
+            // фото уходят по хешу — на сервере они уже есть, заново не грузим
+            const photos = messagePhotos(item).map(({data, small, ...rest}) => rest);
+            return {
+                text, forward, content_type: "photo",
+                contents: {type: "photo", text, media: {photos}, ...(entities ? {entities} : {})},
+            };
+        }
+        return {text, forward, ...(entities ? {contents: {type: "text", text, entities}} : {})};
+    };
+
+    // Пересылка в выбранные чаты. Сначала комментарий (если есть), потом сообщения по порядку.
+    const sendForward = async () => {
+        const list = forwarding?.messages || [];
+        const targets = sortedChats.filter((c) => fwdPicked.has(Number(c.user_id)));
+        const fromId = Number(myAccount?.id) || 0;
+        if (!list.length || !targets.length || !fromId || fwdBusy) return;
+        setFwdBusy(true);
+        const comment = fwdComment.trim();
+        const post = async (targetId, body) => {
+            for (let attempt = 0; attempt < 5; attempt += 1) {
+                const cid = `fwd-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+                const res = await askWS("send-message", {
+                    message: {
+                        ...body,
+                        client_message_id: cid,
+                        from_user: {id: fromId},
+                        chat: {id: targetId},
+                        is_deleted: false,
+                        datetime: Math.floor(Date.now() / 1000),
+                    },
+                }, (payload) => String(payload?.message?.client_message_id || payload?.client_message_id || "") === cid, 8000);
+                if (res?.is_ok) return res;
+                if (res?.error === "Too many messages" || res?.error === "Try again") {
+                    await new Promise((resolve) => setTimeout(resolve, Math.max(250, Number(res.retry_after_ms) || 400)));
+                    continue;
+                }
+                throw new Error(res?.error || "Could not forward the message");
+            }
+            throw new Error("Too many messages. Try again in a moment");
+        };
+        let failed = 0;
+        let lastError = "";
+        for (const chat of targets) {
+            const targetId = Number(chat.user_id);
+            try {
+                const bodies = [...(comment ? [{text: comment}] : []), ...list.map(forwardBody)];
+                for (const body of bodies) {
+                    const res = await post(targetId, body);
+                    const sent = res.message;
+                    if (sent) {
+                        const sentKey = `${sent?.chat?.id}:${sent?.id}`;
+                        setUserMessages((prev) => (prev.some((m) => `${m?.chat?.id}:${m?.id}` === sentKey) ? prev : [...prev, sent]));
+                        if (Number(sent?.chat?.id) === Number(currentChatId)) scrollChatToEnd();
+                    }
+                }
+            } catch (e) {
+                failed += 1;
+                lastError = e?.message || "";
+            }
+        }
+        setFwdBusy(false);
+        setForwarding(null);
+        setSelection(null);
+        const ok = targets.length - failed;
+        if (failed) showTopHint(ok ? `Forwarded to ${ok} of ${targets.length} chats` : (lastError || "Could not forward the message"), 4000);
+        else showTopHint(ok === 1 ? `Forwarded to ${userDisplayName(targets[0]) || "chat"}` : `Forwarded to ${ok} chats`);
     };
 
     const showMenuMessageInfo = () => {
@@ -4907,7 +5008,7 @@ export default function MainContainer({setPage}) {
                                     onClick={(e) => setMuteMenuAnchor(e.currentTarget)}
                                 ><NotificationIcon/></IconButton>
                                 )}
-                                {!isSavedChat && (
+                                {!isSavedChat && !isDeletedChat(currChatProfile) && (
                                     <IconButton className="chat-head-btn" aria-label="Call" onClick={handleCall}><CallIcon/></IconButton>
                                 )}
                                 <IconButton className="chat-head-btn" aria-label="Search in chat" onClick={openChatSearch}><SearchIcon/></IconButton>
@@ -5074,7 +5175,22 @@ export default function MainContainer({setPage}) {
                                                     className={`message ${messageAuthor}${jumboClass}${isSeriesEnd ? " has-tail" : ""}${photos.length ? " has-photo" : ""}${messageFile(item) || messageVoice(item) ? " is-file" : ""}${photos.length && !item?.contents?.text ? " is-photo-only" : ""}${item.pending ? " is-pending" : ""}${item.failed ? " is-failed" : ""}${call ? " is-call" : ""}${unsupported ? " is-unsupported" : ""}${isNew ? " is-new" : ""}${searchHit && searchHit.chatId === currentChatId && Number(item.id) === searchHit.id ? " is-search-hit" : ""}`}
                                                     data-msg-id={Number(item.id) > 0 ? item.id : undefined}
                                                     onContextMenu={(event) => openMessageMenu(event, item)}
+                                                    onClickCapture={selection ? (event) => {
+                                                        event.preventDefault();
+                                                        event.stopPropagation();
+                                                        toggleSelect(item);
+                                                    } : undefined}
                                                 >
+                                                    {selection && Number(item.id) > 0 && (
+                                                        <span className={`message-pick${selection.has(Number(item.id)) ? " is-on" : ""}`} aria-hidden="true">
+                                                            <CheckRoundIcon/>
+                                                        </span>
+                                                    )}
+                                                    {item?.forward?.name && (
+                                                        <div className="message-forwarded">
+                                                            Forwarded from <b><EmojiText text={item.forward.name}/></b>
+                                                        </div>
+                                                    )}
                                                     {/* одиночные крупные эмодзи — без ника */}
                                                     {isSeriesStart && !(jumbo && isSeriesEnd) && (
                                                         <div
@@ -5247,7 +5363,16 @@ export default function MainContainer({setPage}) {
                 {/* Рендерим только при открытом чате: если поле монтируется скрытым
                     (display: none), оно меряет высоту как 0 и текст съезжает вниз. */}
                 {selectedChat && (
-                <div id="ChatComposer" ref={composerRef}>
+                <div id="ChatComposer" ref={composerRef} className={selection ? "is-selecting" : undefined}>
+                    {selection && (
+                        <div className="select-bar" role="toolbar" aria-label="Selected messages">
+                            <button type="button" className="select-bar-cancel" onClick={() => setSelection(null)}>Cancel</button>
+                            <span className="select-bar-count">{selection.size} selected</span>
+                            <button type="button" className="select-bar-forward" onClick={forwardSelected}>
+                                <MenuForwardIcon/> Forward
+                            </button>
+                        </div>
+                    )}
                     {editing && !messagingRestricted && (
                         <div className="composer-reply is-editing">
                             <span className="composer-reply-icon" aria-hidden="true"><MenuEditIcon/></span>
@@ -5705,6 +5830,12 @@ export default function MainContainer({setPage}) {
                                 <span className="message-menu-label">Forward</span>
                             </button>
                         )}
+                        {messageMenu.canSelect && (
+                            <button type="button" role="menuitem" className="message-menu-item" onClick={beginSelect}>
+                                <span className="message-menu-icon"><MenuSelectIcon/></span>
+                                <span className="message-menu-label">Select</span>
+                            </button>
+                        )}
                         {messageMenu.canShowInfo && (
                             <button type="button" role="menuitem" className="message-menu-item" onClick={showMenuMessageInfo}>
                                 <span className="message-menu-icon"><MenuInfoIcon/></span>
@@ -5741,48 +5872,95 @@ export default function MainContainer({setPage}) {
                 )}
             </Popover>
 
-            {/* Пересылка: выбор чата, в который отправить текст сообщения. */}
+            {/* Пересылка, как в Telegram: поиск, несколько чатов сразу, комментарий. */}
             <Dialog
                 open={Boolean(forwarding)}
-                onClose={() => setForwarding(null)}
+                onClose={() => !fwdBusy && setForwarding(null)}
                 maxWidth="xs"
                 fullWidth
                 PaperProps={{className: "fg-glass-dialog forward-dialog"}}
             >
-                {forwarding && (
-                    <>
-                        <div className="fg-dialog-head">
-                            <h3>Forward message</h3>
-                            <button
-                                type="button"
-                                className="fg-dialog-close"
-                                onClick={() => setForwarding(null)}
-                                aria-label="Close"
-                            >
-                                <CloseIcon/>
-                            </button>
-                        </div>
-                        <div className="forward-dialog-snippet">{forwarding.message?.contents?.text}</div>
-                        <div className="forward-dialog-list" role="listbox" aria-label="Choose a chat">
-                            {sortedChats.length > 0 ? sortedChats.map((chat) => (
+                {forwarding && (() => {
+                    const list = forwarding.messages || [];
+                    const query = fwdQuery.trim().toLowerCase();
+                    const candidates = sortedChats.filter((c) => c.user_id != null && !c.is_blocked && !c.is_blocked_by_peer
+                        && !isDeletedChat(c) && !c.is_service_account);
+                    const shown = candidates.filter((c) => !query
+                        || `${userDisplayName(c) || ""} ${c.username || ""}`.toLowerCase().includes(query));
+                    const first = list[0];
+                    const snippet = String(first?.contents?.text || "") || (messagePhotos(first).length ? "Photo" : "");
+                    return (
+                        <>
+                            <div className="fg-dialog-head">
+                                <h3>{list.length > 1 ? `Forward ${list.length} messages` : "Forward message"}</h3>
+                                <button type="button" className="fg-dialog-close" onClick={() => setForwarding(null)} aria-label="Close">
+                                    <CloseIcon/>
+                                </button>
+                            </div>
+                            <div className="forward-dialog-snippet">
+                                {snippet}{list.length > 1 ? ` · +${list.length - 1} more` : ""}
+                            </div>
+                            <input
+                                className="forward-search"
+                                type="search"
+                                placeholder="Search"
+                                value={fwdQuery}
+                                onChange={(e) => setFwdQuery(e.target.value)}
+                                autoFocus
+                            />
+                            <div className="forward-dialog-list" role="listbox" aria-multiselectable="true" aria-label="Choose chats">
+                                {shown.length > 0 ? shown.map((chat) => {
+                                    const picked = fwdPicked.has(Number(chat.user_id));
+                                    return (
+                                        <button
+                                            type="button"
+                                            role="option"
+                                            aria-selected={picked}
+                                            className={`forward-chat${picked ? " is-picked" : ""}`}
+                                            key={chat.chat_id ?? chat.user_id}
+                                            onClick={() => setFwdPicked((prev) => {
+                                                const next = new Set(prev);
+                                                const id = Number(chat.user_id);
+                                                if (next.has(id)) next.delete(id);
+                                                else next.add(id);
+                                                return next;
+                                            })}
+                                        >
+                                            <span className="forward-chat-face">
+                                                <img className="forward-chat-avatar" src={avatarSrc(chat)} alt=""/>
+                                                {picked && <span className="forward-chat-check"><CheckRoundIcon/></span>}
+                                            </span>
+                                            <span className="forward-chat-name">
+                                                <EmojiText text={chat.is_saved_messages ? "Saved Messages" : (userDisplayName(chat) || "Unknown")}/>
+                                            </span>
+                                        </button>
+                                    );
+                                }) : (
+                                    <div className="forward-dialog-empty">{query ? "Nothing found" : "No chats yet"}</div>
+                                )}
+                            </div>
+                            <div className="forward-footer">
+                                <input
+                                    className="forward-comment"
+                                    type="text"
+                                    placeholder="Add a comment…"
+                                    value={fwdComment}
+                                    maxLength={1000}
+                                    onChange={(e) => setFwdComment(e.target.value)}
+                                    onKeyDown={(e) => e.key === "Enter" && sendForward()}
+                                />
                                 <button
                                     type="button"
-                                    role="option"
-                                    className="forward-chat"
-                                    key={chat.chat_id ?? chat.user_id}
-                                    onClick={() => forwardToChat(chat)}
+                                    className="forward-send"
+                                    disabled={!fwdPicked.size || fwdBusy}
+                                    onClick={sendForward}
                                 >
-                                    <img className="forward-chat-avatar" src={avatarSrc(chat)} alt=""/>
-                                    <span className="forward-chat-name">
-                                        <EmojiText text={userDisplayName(chat) || "Unknown"}/>
-                                    </span>
+                                    {fwdBusy ? "Sending…" : fwdPicked.size > 1 ? `Forward to ${fwdPicked.size} chats` : "Forward"}
                                 </button>
-                            )) : (
-                                <div className="forward-dialog-empty">No chats yet</div>
-                            )}
-                        </div>
-                    </>
-                )}
+                            </div>
+                        </>
+                    );
+                })()}
             </Dialog>
 
             {/* Информация о сообщении: отправитель, время, статус доставки. */}

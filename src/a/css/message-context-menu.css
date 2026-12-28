@@ -380,3 +380,181 @@
     border: 1px solid transparent;
     border-image: radial-gradient(60px circle at var(--mx, -200px) var(--my, -200px), rgba(var(--fg-sheen-rgb), 0.55), rgba(var(--fg-sheen-rgb), 0) 70%) 1;
 }
+
+/* --- Пересылка: поиск, несколько чатов, комментарий --- */
+.forward-search,
+.forward-comment {
+    box-sizing: border-box;
+    border: 1px solid rgba(var(--fg-ink-rgb), 0.08);
+    border-radius: 12px;
+    background: rgba(0, 0, 0, 0.18);
+    color: var(--fg-ink);
+    font: inherit;
+    font-size: 0.9rem;
+    outline: none;
+    transition: border-color 0.16s ease;
+}
+
+.forward-search {
+    display: block;
+    width: calc(100% - 36px);
+    margin: 0 18px 8px;
+    padding: 9px 12px;
+}
+
+.forward-search:focus,
+.forward-comment:focus {
+    border-color: rgba(var(--fg-accent-rgb), 0.55);
+}
+
+.forward-chat-face {
+    position: relative;
+    display: block;
+    flex: none;
+    width: 40px;
+    height: 40px;
+}
+
+.forward-chat-check {
+    position: absolute;
+    right: -3px;
+    bottom: -3px;
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--fg-accent);
+    color: #04201a;
+    box-shadow: 0 0 0 2px #10201d;
+}
+
+.forward-chat-check .MuiSvgIcon-root {
+    font-size: 14px;
+}
+
+.forward-chat.is-picked {
+    background: rgba(var(--fg-accent-rgb), 0.12);
+}
+
+.forward-footer {
+    display: flex;
+    gap: 8px;
+    padding: 10px 18px 16px;
+    border-top: 1px solid rgba(var(--fg-ink-rgb), 0.06);
+}
+
+.forward-comment {
+    flex: 1;
+    min-width: 0;
+    padding: 9px 12px;
+}
+
+.forward-send {
+    flex: none;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--fg-accent);
+    color: #04201a;
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: opacity 0.16s ease;
+}
+
+.forward-send:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+/* «Forwarded from …» над текстом сообщения */
+.message-forwarded {
+    margin: 0 0 3px;
+    font-size: 0.8rem;
+    line-height: 1.25;
+    color: var(--fg-accent);
+    opacity: 0.9;
+    white-space: normal;
+}
+
+.message-forwarded b {
+    font-weight: 700;
+}
+
+/* Выбор нескольких сообщений */
+.message.is-picked-row,
+.message:has(.message-pick.is-on) {
+    filter: brightness(1.08);
+}
+
+.message-pick {
+    position: absolute;
+    top: 50%;
+    left: -34px;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    margin-top: -11px;
+    border-radius: 50%;
+    border: 2px solid rgba(var(--fg-ink-rgb), 0.4);
+    color: transparent;
+    pointer-events: none;
+}
+
+.message.MessageFromMe .message-pick {
+    left: auto;
+    right: -34px;
+}
+
+.message-pick .MuiSvgIcon-root {
+    font-size: 15px;
+}
+
+.message-pick.is-on {
+    border-color: var(--fg-accent);
+    background: var(--fg-accent);
+    color: #04201a;
+}
+
+#ChatComposer.is-selecting > :not(.select-bar) {
+    display: none !important;
+}
+
+.select-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex: 1;
+    padding: 10px 14px;
+    border-radius: 18px;
+    border: 1px solid rgba(var(--fg-ink-rgb), 0.08);
+    background: rgba(10, 26, 23, 0.82);
+    backdrop-filter: blur(14px);
+    color: var(--fg-ink);
+    font-family: var(--fg-font-ui);
+    font-size: 0.92rem;
+}
+
+.select-bar button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 0;
+    background: transparent;
+    color: var(--fg-accent);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.select-bar-cancel {
+    color: rgba(var(--fg-ink-rgb), 0.7) !important;
+}
+
+.select-bar-forward .MuiSvgIcon-root {
+    font-size: 1.15rem;
+}

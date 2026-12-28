@@ -21,6 +21,23 @@ function endRequest(type) {
 
 // Отправляет запрос и ждёт один ответ нужного типа.
 // Подписка оформляется ДО отправки, поэтому ответ не потеряется.
+// Постоянный случайный номер этого браузера: по нему сервер понимает, что повторный вход —
+// то же самое устройство, и не оставляет в списке сеансов двойника.
+function webDeviceId() {
+    try {
+        let id = localStorage.getItem("FG_DEVICE_ID");
+        if (!id || !/^[a-f0-9]{32}$/.test(id)) {
+            const bytes = new Uint8Array(16);
+            crypto.getRandomValues(bytes);
+            id = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+            localStorage.setItem("FG_DEVICE_ID", id);
+        }
+        return id;
+    } catch (e) {
+        return undefined;
+    }
+}
+
 export function requestWS(type, payload, timeoutMs = 15000) {
     return new Promise((resolve, reject) => {
         resetWSChannel(type);
@@ -249,7 +266,8 @@ export async function handleSubmitLogin({
             email: address,
             device_platform: "web",
             device_desc: localStorage.getItem("DEVICE_DESC"),
-            device_model: localStorage.getItem("DEVICE_VERSION")
+            device_model: localStorage.getItem("DEVICE_VERSION"),
+            device_id: webDeviceId()
         });
     } catch (e) {
         console.error(e);

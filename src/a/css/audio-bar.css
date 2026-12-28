@@ -222,17 +222,16 @@
     z-index: 1;
     filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.7));
 }
-/* значок play/pause на обложке — на тёмной подложке, чтобы читался на любой картинке (и на вращающейся) */
+/* значок play/pause на обложке: небольшая полупрозрачная подложка — читается, но не спорит с картинкой */
 .message-audio-btn.has-cover > svg {
     box-sizing: content-box;
-    width: 22px;
-    height: 22px;
-    padding: 4px;
+    width: 18px;
+    height: 18px;
+    padding: 3px;
     border-radius: 50%;
-    background: rgba(0, 0, 0, 0.58);
-    color: #fff;
+    background: rgba(0, 0, 0, 0.34);
+    color: rgba(255, 255, 255, 0.95);
     filter: none;
-    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
 }
 
 /* Настройка «Spinning covers»: обложка крутится, как пластинка, и стоит на паузе. */
