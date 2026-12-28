@@ -1,154 +1,83 @@
-import {useEffect, useMemo, useState} from "react";
-import CloseIcon from "@mui/icons-material/CloseRounded";
-import AddIcon from "@mui/icons-material/AddRounded";
-import {request, InlineError} from "./settingsCommon";
+import {useEffect, useState} from "react";
+import ChevronRightIcon from "@mui/icons-material/ChevronRightRounded";
+import BlockIcon from "@mui/icons-material/BlockRounded";
+import PersonIcon from "@mui/icons-material/PersonOutlineRounded";
+import InfoIcon from "@mui/icons-material/InfoOutlined";
+import CameraIcon from "@mui/icons-material/CameraAltOutlined";
+import CallIcon from "@mui/icons-material/CallOutlined";
+import GroupsIcon from "@mui/icons-material/GroupsOutlined";
+import ShieldIcon from "@mui/icons-material/VerifiedUserOutlined";
+import DevicesIcon from "@mui/icons-material/DevicesRounded";
+import {request} from "./settingsCommon";
+import DevicesMenu from "./DevicesMenu";
+import {AUDIENCES, BlockedPage, CallsPage, RULES, RulePage, TwoStepPage} from "./PrivacyPages";
 import "./css/privacy-menu.css";
 
-// Приватность звонков: кто может звонить и исключения.
-// «Everybody» и «My contacts» — исключения те, кому звонить нельзя; «Nobody» — те, кому можно.
+// «Privacy and security»: то же, что на Android — кто что видит, заблокированные,
+// двухэтапная проверка, устройства. Подстраницы — вложенные экраны настроек (parent).
 
-const MODES = [
-    {value: "Everybody", title: "Everybody", hint: "Anyone can call you"},
-    {value: "My contacts", title: "My contacts", hint: "Only people you added to your contacts"},
-    {value: "Nobody", title: "Nobody", hint: "No one can call you"},
-];
+const ICONS = {
+    phone_number: <PersonIcon/>,
+    last_seen: <InfoIcon/>,
+    profile_photo: <CameraIcon/>,
+    calls: <CallIcon/>,
+    groups: <GroupsIcon/>,
+};
 
-function Person({person, onRemove}) {
-    const letter = (person.name || "?").trim().slice(0, 1).toUpperCase();
+function Row({icon, title, value, onClick}) {
     return (
-        <div className="priv-person">
-            <span className="priv-avatar">{letter}</span>
-            <span className="priv-person-text">
-                <b>{person.name}</b>
-                {person.username && <small>@{person.username}</small>}
+        <button type="button" className="profile-menu-item" onClick={onClick}>
+            <span className="profile-menu-item-icon">{icon}</span>
+            <span className="profile-menu-item-text">
+                <span className="profile-menu-item-label">{title}</span>
             </span>
-            {onRemove && (
-                <button type="button" className="priv-remove" aria-label={`Remove ${person.name}`} onClick={onRemove}>
-                    <CloseIcon fontSize="small"/>
-                </button>
-            )}
-        </div>
+            {value != null && <span className="priv-row-value">{value}</span>}
+            <ChevronRightIcon className="profile-menu-item-chevron"/>
+        </button>
     );
 }
 
-export default function PrivacyMenu() {
-    const [state, setState] = useState(null);
-    const [error, setError] = useState(null);
-    const [adding, setAdding] = useState(false);
-    const [query, setQuery] = useState("");
+export default function PrivacyMenu({selectedMenu, setSelectedMenu}) {
+    const [settings, setSettings] = useState({});
+    const [blocked, setBlocked] = useState(null);
+    const [twoStep, setTwoStep] = useState(null);
 
     useEffect(() => {
         let alive = true;
-        request("get-call-privacy")
-            .then((res) => alive && setState(res))
-            .catch((e) => alive && setError(e.message));
+        request("get-privacy-settings").then((res) => alive && setSettings(res.settings || {})).catch(() => {});
+        request("get-blocked-users").then((res) => alive && setBlocked((res.users || []).length)).catch(() => {});
+        request("get-two-step").then((res) => alive && setTwoStep(Boolean(res.enabled))).catch(() => {});
         return () => {
             alive = false;
         };
     }, []);
 
-    const mode = state?.calls || "Everybody";
-    const listKey = mode === "Nobody" ? "always" : "never";
-    const ids = useMemo(() => (state ? state[listKey] || [] : []), [state, listKey]);
-
-    const known = useMemo(() => {
-        const map = new Map();
-        [...(state?.people || []), ...(state?.candidates || [])].forEach((p) => map.set(Number(p.id), p));
-        return map;
-    }, [state]);
-
-    // Что отправлять и что показать сразу: при сбое возвращаем прежнее.
-    const save = async (patch, optimistic) => {
-        const before = state;
-        setError(null);
-        setState((s) => ({...s, ...optimistic}));
-        try {
-            const res = await request("set-call-privacy", patch);
-            setState((s) => ({...s, calls: res.calls, never: res.never, always: res.always, people: res.people}));
-        } catch (e) {
-            setState(before);
-            setError(e.message);
-        }
-    };
-
-    const chooseMode = (value) => {
-        if (value === mode) return;
-        setAdding(false);
-        save({mode: value}, {calls: value});
-    };
-    const add = (person) => {
-        const next = [...ids, Number(person.id)];
-        save({[listKey]: next}, {[listKey]: next, people: [...(state.people || []), person]});
-    };
-    const remove = (id) => {
-        const next = ids.filter((x) => x !== id);
-        save({[listKey]: next}, {[listKey]: next});
-    };
-
-    const candidates = useMemo(() => {
-        const taken = new Set(ids);
-        const q = query.trim().toLowerCase();
-        return (state?.candidates || [])
-            .filter((p) => !taken.has(Number(p.id)))
-            .filter((p) => !q || `${p.name} ${p.username}`.toLowerCase().includes(q));
-    }, [state, ids, query]);
-
-    if (!state) {
-        return (
-            <div className="devices-menu">
-                {error ? <InlineError message={error}/> : <div className="priv-note">Loading…</div>}
-            </div>
-        );
-    }
-
-    const exceptionTitle = mode === "Nobody" ? "Always allow" : "Never allow";
-    const exceptionHint = mode === "Nobody"
-        ? "These people can call you even though calls are off."
-        : "These people cannot call you.";
+    const go = (key, title, component) => setSelectedMenu({key, title, parent: selectedMenu, component});
 
     return (
         <div className="devices-menu priv-menu">
-            <div className="dev-section-title">Who can call me</div>
-            <div className="profile-menu-group" role="radiogroup" aria-label="Who can call me">
-                {MODES.map((item) => (
-                    <button key={item.value} type="button" role="radio" aria-checked={mode === item.value}
-                            className="priv-option" onClick={() => chooseMode(item.value)}>
-                        <span className={`priv-radio${mode === item.value ? " is-on" : ""}`}><i/></span>
-                        <span className="priv-option-text">
-                            <b>{item.title}</b>
-                            <small>{item.hint}</small>
-                        </span>
-                    </button>
-                ))}
+            <div className="dev-section-title">Privacy</div>
+            <div className="profile-menu-group">
+                <Row icon={<BlockIcon/>} title="Blocked users" value={blocked == null ? "…" : String(blocked)}
+                     onClick={() => go("priv-blocked", "Blocked users", () => <BlockedPage/>)}/>
+                {RULES.map((rule) => {
+                    const value = AUDIENCES.find((a) => a.value === settings[rule.category])?.title || "Everybody";
+                    return (
+                        <Row key={rule.category} icon={ICONS[rule.category]} title={rule.title} value={value}
+                             onClick={() => go(`priv-${rule.category}`, rule.title,
+                                 () => (rule.category === "calls" ? <CallsPage/> : <RulePage category={rule.category}/>))}/>
+                    );
+                })}
             </div>
 
-            <div className="dev-section-title">{exceptionTitle}</div>
-            <div className="profile-menu-group priv-exceptions">
-                <div className="priv-note">{exceptionHint}</div>
-                {ids.map((id) => {
-                    const person = known.get(id) || {id, name: `User ${id}`, username: ""};
-                    return <Person key={id} person={person} onRemove={() => remove(id)}/>;
-                })}
-                <button type="button" className="priv-add" onClick={() => setAdding((v) => !v)} aria-expanded={adding}>
-                    <AddIcon fontSize="small"/>
-                    <span>{adding ? "Done" : "Add people"}</span>
-                </button>
-                {adding && (
-                    <div className="priv-picker">
-                        <input type="search" className="priv-search" placeholder="Search your chats" value={query}
-                               onChange={(e) => setQuery(e.target.value)} autoFocus/>
-                        <div className="priv-candidates">
-                            {candidates.length === 0 && <div className="priv-note">No one to add</div>}
-                            {candidates.map((person) => (
-                                <button key={person.id} type="button" className="priv-candidate" onClick={() => add(person)}>
-                                    <Person person={person}/>
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                )}
+            <div className="dev-section-title">Security</div>
+            <div className="profile-menu-group">
+                <Row icon={<ShieldIcon/>} title="Two-step verification"
+                     value={twoStep == null ? "…" : twoStep ? "On" : "Off"}
+                     onClick={() => go("priv-two-step", "Two-step verification", (props) => <TwoStepPage {...props}/>)}/>
+                <Row icon={<DevicesIcon/>} title="Devices" value={null}
+                     onClick={() => go("priv-devices", "Devices", (props) => <DevicesMenu {...props}/>)}/>
             </div>
-            {error && <InlineError message={error} onClose={() => setError(null)}/>}
         </div>
     );
 }

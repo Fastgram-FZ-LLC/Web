@@ -4250,6 +4250,22 @@ export default function MainContainer({setPage}) {
         const canEdit = messageMenu?.canEdit;
         closeMessageMenu();
         if (!item || !canEdit) return;
+        beginEditing(item);
+    };
+
+    // Стрелка вверх в пустом поле: если последнее сообщение чата — моё, его можно исправить.
+    const editLastOwnMessage = () => {
+        const item = currChatMessages[currChatMessages.length - 1];
+        if (!item || Number(item?.user_data?.from_user?.id) !== Number(myAccount?.id)) return false;
+        if (item.pending || item.failed || !(Number(item.id) > 0) || callRecord(item) || messagingRestricted) return false;
+        if (currChatProfile?.is_blocked || currChatProfile?.is_blocked_by_peer) return false;
+        const type = String(item?.contents?.type || "text");
+        if (type !== "text" && type !== "photo") return false;
+        beginEditing(item);
+        return true;
+    };
+
+    const beginEditing = (item) => {
         setReplyTo(null);
         setEditing(item);
         setMessage(String(item?.contents?.text ?? ""));
@@ -5385,6 +5401,13 @@ export default function MainContainer({setPage}) {
                                 };
                             }}
                             onKeyDown={(event) => {
+                                // Стрелка вверх в пустом поле — исправить своё последнее сообщение
+                                if (event.key === "ArrowUp" && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey
+                                    && !event.nativeEvent.isComposing && !editing && !event.target.value
+                                    && editLastOwnMessage()) {
+                                    event.preventDefault();
+                                    return;
+                                }
                                 // Esc — отменить ответ или исправление
                                 if (event.key === "Escape" && (replyTo || editing)) {
                                     event.preventDefault();

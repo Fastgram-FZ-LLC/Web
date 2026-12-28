@@ -30,7 +30,7 @@ export const menuItems = [
         component: (props) => <NotificationsMenu {...props}/>,
     },
     {
-        title: "Privacy",
+        title: "Privacy and security",
         icon: <PrivacyIcon fontSize="large" />,
         component: (props) => <PrivacyMenu {...props}/>,
     },
