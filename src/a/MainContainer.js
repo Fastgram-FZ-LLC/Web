@@ -100,6 +100,13 @@ import Swal from 'sweetalert2';
 
 export const current_chat_super_id  = { id: null };
 let unreadChats = [];
+// Сколько непрочитанных сервер насчитал к моменту загрузки списка (по чатам).
+const serverUnread = new Map();
+function unreadCountOf(chatId) {
+    let n = serverUnread.get(chatId) || 0;
+    for (const id of unreadChats) if (id === chatId) n += 1;
+    return n;
+}
 const NO_MESSAGES = [];
 // после ответа сервера на отправку ждём событие о сообщении столько, потом перезапрашиваем
 const SENT_SYNC_MS = 1500;
@@ -1962,6 +1969,14 @@ export default function MainContainer({setPage}) {
             waiting.chats = false;
             serverDataRef.current.chats = true;
             const chats = payload['chats'] ?? [];
+            for (const c of chats) {
+                if (c && c.chat_id != null && Number.isFinite(Number(c.unread_count))) {
+                    // сервер считает всё сам — свои пометки по этому чату сбрасываем
+                    unreadChats = unreadChats.filter((id) => id !== c.chat_id);
+                    if (Number(c.unread_count) > 0) serverUnread.set(c.chat_id, Number(c.unread_count));
+                    else serverUnread.delete(c.chat_id);
+                }
+            }
             if (payload['partial']) {
                 const ids = new Set(chats.map((c) => c.chat_id));
                 setUserChats((prev) => [
@@ -3920,13 +3935,11 @@ export default function MainContainer({setPage}) {
     // в списке по записи на каждое непрочитанное сообщение — убираем все
     function removeFromUnread(num) {
         unreadChats = unreadChats.filter((id) => id !== num);
+        serverUnread.delete(num);
     }
 
     function isChatInUnread(num) {
-        if (unreadChats.indexOf(num) === -1) {
-            return false;
-        }
-        return true;
+        return unreadChats.indexOf(num) !== -1 || serverUnread.has(num);
     }
 
     // ===== Список чатов: открыть, меню по правому клику и долгому нажатию =====
@@ -4845,7 +4858,10 @@ export default function MainContainer({setPage}) {
                                                      onClick={() => openFromList(chat)}
                                                      {...chatListMenuHandlers(chat)}>
                                                     {getLastMessage(chat.chat_id) && (
-                                                        <span className="chat-item-time">{chatListTime(getLastMessage(chat.chat_id))}</span>
+                                                        <span className="chat-item-time">
+                                                            <ChatListTicks message={getLastMessage(chat.chat_id)} myId={myAccount?.id} isRead={isReadByPeer}/>
+                                                            <span>{chatListTime(getLastMessage(chat.chat_id))}</span>
+                                                        </span>
                                                     )}
                                                     <div className="chat-item-row" title={chat.name} style={{
                                                         display: "flex",
@@ -4885,12 +4901,16 @@ export default function MainContainer({setPage}) {
                                                                 <span className="chat-item-typing">you are typing<span className="typing-dots" aria-hidden="true"><i/><i/><i/></span></span>
                                                             ) : (
                                                                 <span className="chat-item-preview"><span>
-                                                                    <ChatListTicks message={getLastMessage(chat.chat_id)} myId={myAccount?.id} isRead={isReadByPeer}/>
                                                                     <ChatListCallIcon message={getLastMessage(chat.chat_id)}/>
                                                                     {processMessageToChatList(getLastMessage(chat.chat_id), chat.name, chat.is_saved_messages)}
                                                                 </span></span>
                                                             )}
-                                                                {isChatInUnread(chat.chat_id) && <span className={`unread-badge${isChatMuted(chat) ? " is-muted" : ""}`}></span>}</p>
+                                                                </p>
+                                                            {isChatInUnread(chat.chat_id) && (
+                                                                <span className={`unread-badge${isChatMuted(chat) ? " is-muted" : ""}`} aria-label={`${unreadCountOf(chat.chat_id)} unread`}>
+                                                                    {unreadCountOf(chat.chat_id) > 99 ? "99+" : unreadCountOf(chat.chat_id) || ""}
+                                                                </span>
+                                                            )}
                                                         </div>
                                                     </div>
 
