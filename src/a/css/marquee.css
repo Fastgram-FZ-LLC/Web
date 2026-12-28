@@ -1,2 +1,3 @@
-.marquee { display: block; min-width: 0; overflow: hidden; white-space: nowrap; }
-.marquee-text { display: inline-block; will-change: transform; }
+.marquee { display: block; min-width: 0; overflow: hidden; white-space: nowrap; line-height: inherit; }
+/* блоком, а не inline-block: иначе под строкой остаётся зазор от базовой линии и текст сидит выше центра */
+.marquee-text { display: block; width: max-content; will-change: transform; line-height: inherit; }
