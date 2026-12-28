@@ -21,7 +21,7 @@ import VerifiedBadge from "./components/VerifiedBadge";
 import {EmojiText} from "./emoji/Emoji";
 import Popover from "@mui/material/Popover";
 import {GalleryTile, PhotoViewer, downloadPhoto} from "./MessagePhotos";
-import {avatarSrc} from "../utils/Avatars";
+import {avatarSrc, isDeletedChat} from "../utils/Avatars";
 import "./css/profile-card.css";
 
 const COPIED_MS = 1400;
@@ -252,7 +252,8 @@ export default function ProfileCard({
     const isContact = Boolean(profile?.is_contact);
     const isBlocked = Boolean(profile?.is_blocked);
     // служебные аккаунты нельзя ни заблокировать, ни записать в контакты
-    const canBlock = canManage && !profile?.is_service_account;
+    const deleted = isDeletedChat(profile);
+    const canBlock = canManage && !profile?.is_service_account && !deleted;
     const canContact = canBlock;
 
     // закрыть окно и потом сделать next (фокус в поле ввода, звонок)
@@ -317,7 +318,7 @@ export default function ProfileCard({
                         <div className="profile-card-bar">
                             <span className="profile-card-title" id="ProfileCardTitle">{title}</span>
                             <div className="profile-card-bar-buttons">
-                                {view === "main" && !isSelf && (
+                                {view === "main" && !isSelf && !deleted && (
                                     <button
                                         type="button"
                                         className="profile-card-close"

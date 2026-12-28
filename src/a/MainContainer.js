@@ -87,7 +87,7 @@ import {askSendAsMusic} from "./SendMusicDialog";
 import {playSendSound, playReceiveSound} from "../utils/Sounds";
 import {takeChatCache, writeChatCache} from "../utils/ChatCache";
 import {dropHistoryChat, loadHistory, saveHistoryChat, setHistorySyncedAt} from "../utils/HistoryCache";
-import {avatarSrc} from "../utils/Avatars";
+import {avatarSrc, isDeletedChat} from "../utils/Avatars";
 import {ensureWebPushSubscription, notificationPermission, requestWebPush} from "../utils/WebPush";
 import {clearDeepLink, pendingDeepLink, clearInvite, pendingInvite} from "../utils/DeepLink";
 import {request as askServer} from "./settingsCommon";
@@ -444,6 +444,7 @@ function messageKey(m) {
 function presenceLabel(profile, nowMs) {
     if (!profile) return "";
     if (profile.is_service_account) return "Service";
+    if (isDeletedChat(profile)) return "last seen a long time ago";
     if (profile.is_blocked_by_peer) return ""; // меня заблокировали — статуса не видно
     if (profile.is_online) return "online";
     const at = Number(profile.last_seen) || 0;
@@ -3176,7 +3177,7 @@ export default function MainContainer({setPage}) {
             showTopHint("You can't call yourself");
             return;
         }
-        if (currChatProfile.is_blocked || currChatProfile.is_blocked_by_peer) {
+        if (currChatProfile.is_blocked || currChatProfile.is_blocked_by_peer || isDeletedChat(currChatProfile)) {
             showTopHint("Calls are unavailable in this chat");
             return;
         }
@@ -3219,7 +3220,7 @@ export default function MainContainer({setPage}) {
     // Писать в чат нельзя: я заблокировал собеседника или он меня.
     // Служебным аккаунтам писать можно.
     const messagingRestricted = Boolean(currChatProfile && !currChatProfile.is_saved_messages && (
-        currChatProfile.is_blocked || currChatProfile.is_blocked_by_peer
+        currChatProfile.is_blocked || currChatProfile.is_blocked_by_peer || isDeletedChat(currChatProfile)
     ));
     const isSavedChat = Boolean(currChatProfile?.is_saved_messages);
     const peerIsTyping = currentChatId != null && Boolean(typingChats.get(currentChatId));
@@ -4146,13 +4147,13 @@ export default function MainContainer({setPage}) {
         const canCopy = hasText;
         const canForward = hasText;
         // ответить можно на отправленное и только там, где можно писать
-        const canReply = saved && !callRecord(item) && !currChatProfile?.is_blocked && !currChatProfile?.is_blocked_by_peer;
+        const canReply = saved && !callRecord(item) && !currChatProfile?.is_blocked && !currChatProfile?.is_blocked_by_peer && !isDeletedChat(currChatProfile);
         // исправить можно своё отправленное: текст или подпись к фото
         const itemType = String(item?.contents?.type || "text");
         const canEdit = isOwn && canReply && (itemType === "text" || itemType === "photo");
         const canShowInfo = saved;
         // закрепить можно только отправленное и только там, где можно писать
-        const canPin = saved && !callRecord(item) && !currChatProfile?.is_blocked && !currChatProfile?.is_blocked_by_peer;
+        const canPin = saved && !callRecord(item) && !currChatProfile?.is_blocked && !currChatProfile?.is_blocked_by_peer && !isDeletedChat(currChatProfile);
         if (!canCopy && !canForward && !canShowInfo && !canDeleteForMe && !canPin && !canReply && !canEdit) return;
         event.preventDefault();
         event.stopPropagation();

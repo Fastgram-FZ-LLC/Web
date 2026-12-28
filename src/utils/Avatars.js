@@ -175,10 +175,36 @@ const SAVED_MESSAGES_AVATAR = `data:image/svg+xml;charset=utf-8,${encodeURICompo
     + `</svg>`,
 )}`;
 
+// Удалённый аккаунт: сервер называет его так и ставит is_deleted.
+export const DELETED_ACCOUNT_NAME = "Deleted account";
+
+export function isDeletedChat(profile) {
+    return Boolean(profile && typeof profile === "object" && !profile.is_saved_messages
+        && (profile.is_deleted === true || profile.name === DELETED_ACCOUNT_NAME));
+}
+
+// Серый силуэт, перечёркнутый наискосок.
+let deletedAvatar = null;
+function deletedAvatarSrc() {
+    if (!deletedAvatar) {
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">`
+            + `<defs><linearGradient id="d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#43514e"/><stop offset="1" stop-color="#27322f"/></linearGradient></defs>`
+            + `<rect width="100" height="100" fill="url(#d)"/>`
+            + `<circle cx="50" cy="38" r="15" fill="#7f8d89"/>`
+            + `<path d="M20 86c0-17 13-28 30-28s30 11 30 28z" fill="#7f8d89"/>`
+            + `<path d="M22 18L78 82" stroke="#1b2422" stroke-width="9" stroke-linecap="round"/>`
+            + `<path d="M22 18L78 82" stroke="#d6dedb" stroke-width="4.5" stroke-linecap="round"/>`
+            + `</svg>`;
+        deletedAvatar = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    }
+    return deletedAvatar;
+}
+
 export function avatarSrc(userOrBase64) {
     if (userOrBase64 && typeof userOrBase64 === "object" && userOrBase64.is_saved_messages) {
         return SAVED_MESSAGES_AVATAR;
     }
+    if (isDeletedChat(userOrBase64)) return deletedAvatarSrc();
     const raw = typeof userOrBase64 === "string"
         ? userOrBase64
         : userOrBase64?.avatar_base64;
