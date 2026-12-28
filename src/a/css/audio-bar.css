@@ -225,3 +225,4 @@
 .audio-bar-title.marquee, .audio-bar-sub.marquee { line-height: 1.25; }
 .audio-bar-seekrow { line-height: 1; }
 .audio-bar-time { line-height: 1; }
+.audio-bar-btn.is-dim { opacity: 0.4; }

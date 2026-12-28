@@ -8,6 +8,7 @@
 const listeners = new Set();
 let audio = null;
 let endedHandler = null;
+let skipHandler = null;
 let state = {track: null, playing: false, loading: false, time: 0, duration: 0, rate: 1, headerSlots: 0};
 
 function emit(patch) {
@@ -24,6 +25,11 @@ export function registerHeaderSlot() {
 // Что делать, когда дорожка доиграла (например, включить следующую в чате).
 export function setTrackEndedHandler(handler) {
     endedHandler = handler;
+}
+
+// «Предыдущая/следующая песня» из системной шторки и с клавиатуры: решает тот, кто знает очередь.
+export function setTrackSkipHandler(handler) {
+    skipHandler = handler;
 }
 
 export function getAudioState() {
@@ -80,6 +86,12 @@ function installHandlers() {
     set("seekbackward", (d) => skipBy(-(d?.seekOffset || 10)));
     set("seekforward", (d) => skipBy(d?.seekOffset || 10));
     set("seekto", (d) => seekTrack(d?.seekTime || 0));
+    set("previoustrack", () => {
+        if (state.track && skipHandler) Promise.resolve(skipHandler(state.track, "prev")).catch(() => {});
+    });
+    set("nexttrack", () => {
+        if (state.track && skipHandler) Promise.resolve(skipHandler(state.track, "next")).catch(() => {});
+    });
 }
 
 function ensureAudio() {

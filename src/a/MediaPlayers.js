@@ -9,7 +9,7 @@ import VideoViewer, {formatClock} from "./VideoViewer";
 import Marquee from "./Marquee";
 import {readAudioTags} from "../utils/AudioTags";
 import {
-    getAudioState, playTrack, seekTrack, setTrackEndedHandler, setTrackRate, subscribeAudio, toggleTrack
+    getAudioState, playTrack, seekTrack, setTrackEndedHandler, setTrackRate, setTrackSkipHandler, subscribeAudio, toggleTrack
 } from "../utils/AudioController";
 
 // Проигрыватели звука и видео из сообщений. Защита: сервер определяет тип файла по
@@ -99,26 +99,45 @@ export function setMusicQueue(chatId, items) {
     musicQueues.set(String(chatId), items);
 }
 
-setTrackEndedHandler(async (track) => {
-    if (track.voice) return;
+// Соседняя песня в чате: "next" — та, что включится сама (отправлена раньше, в ленте выше),
+// "prev" — отправленная после текущей.
+function neighborOf(track, direction) {
+    if (!track || track.voice) return null;
     const [chatId, messageId] = String(track.key).split(":");
     const list = musicQueues.get(chatId) || [];
     const at = list.findIndex((item) => String(item.id) === messageId);
-    const previous = at > 0 ? list[at - 1] : null;
-    if (!previous) return;
-    const key = `${chatId}:${previous.id}`;
-    const url = await loadUrl(key, chatId, previous.id, previous.file, "audio/mp4", () => {});
-    const found = await tagCache.get(key);
+    const item = at < 0 ? null : list[at + (direction === "next" ? -1 : 1)];
+    return item ? {chatId, item} : null;
+}
+
+export function musicNeighbors(track) {
+    return {next: Boolean(neighborOf(track, "next")), prev: Boolean(neighborOf(track, "prev"))};
+}
+
+export async function skipMusic(track, direction) {
+    const found = neighborOf(track, direction);
+    if (!found) return false;
+    const {chatId, item} = found;
+    const key = `${chatId}:${item.id}`;
+    const url = await loadUrl(key, chatId, item.id, item.file, "audio/mp4", () => {});
+    const tags = await tagCache.get(key);
     await playTrack({
         key,
         url,
-        title: found?.title || trackTitle(previous.file, false),
-        subtitle: found?.artist || "Music",
-        cover: found?.cover || "",
-        coverType: found?.coverType || "",
+        title: tags?.title || trackTitle(item.file, false),
+        subtitle: tags?.artist || "Music",
+        cover: tags?.cover || "",
+        coverType: tags?.coverType || "",
         voice: false,
         duration: 0,
     });
+    return true;
+}
+
+setTrackEndedHandler((track) => skipMusic(track, "next"));
+setTrackSkipHandler((track, direction) => {
+    if (direction === "prev" && getAudioState().time > 3) return seekTrack(0);
+    return skipMusic(track, direction);
 });
 
 function useAudioState() {
