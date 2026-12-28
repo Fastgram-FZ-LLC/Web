@@ -1,0 +1,27 @@
+/* Настройки приватности звонков */
+.priv-menu .profile-menu-group { overflow: hidden; }
+.priv-option { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 14px; border: 0; background: transparent; color: rgba(255, 255, 255, 0.92); font: inherit; text-align: left; cursor: pointer; transition: background-color 0.15s ease; }
+.priv-option:hover { background: rgba(255, 255, 255, 0.07); }
+.priv-option-text { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.priv-option-text small { font-size: 0.78rem; opacity: 0.6; }
+.priv-radio { position: relative; flex: none; width: 20px; height: 20px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.4); transition: border-color 0.15s ease; }
+.priv-radio i { position: absolute; inset: 3px; border-radius: 50%; background: var(--fg-accent2); transform: scale(0); transition: transform 0.15s ease; }
+.priv-radio.is-on { border-color: var(--fg-accent2); }
+.priv-radio.is-on i { transform: scale(1); }
+
+.priv-note { padding: 10px 14px; font-size: 0.82rem; opacity: 0.6; }
+.priv-person { display: flex; align-items: center; gap: 12px; padding: 8px 14px; min-width: 0; }
+.priv-avatar { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; background: rgba(255, 255, 255, 0.14); font-weight: 800; }
+.priv-person-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.priv-person-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.priv-person-text small { opacity: 0.6; }
+.priv-remove { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; opacity: 0.7; }
+.priv-remove:hover { background: rgba(255, 255, 255, 0.1); opacity: 1; }
+.priv-add { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; border: 0; border-top: 1px solid rgba(255, 255, 255, 0.07); background: transparent; color: var(--fg-accent2); font: inherit; font-weight: 600; cursor: pointer; }
+.priv-add:hover { background: rgba(255, 255, 255, 0.05); }
+.priv-picker { border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.priv-search { box-sizing: border-box; width: calc(100% - 28px); margin: 10px 14px 4px; padding: 9px 12px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px; background: rgba(255, 255, 255, 0.06); color: inherit; font: inherit; outline: none; }
+.priv-search:focus { border-color: var(--fg-accent2); }
+.priv-candidates { max-height: 260px; overflow-y: auto; }
+.priv-candidate { display: block; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.priv-candidate:hover { background: rgba(255, 255, 255, 0.07); }

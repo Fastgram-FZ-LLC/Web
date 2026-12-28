@@ -4,7 +4,9 @@ import DevicesIcon from '@mui/icons-material/DevicesRounded';
 import PaletteIcon from '@mui/icons-material/PaletteOutlined';
 import CampaignIcon from '@mui/icons-material/CampaignOutlined';
 import LogoutIcon from '@mui/icons-material/LogoutRounded';
+import PrivacyIcon from '@mui/icons-material/LockOutlined';
 import DevicesMenu from './DevicesMenu';
+import PrivacyMenu from './PrivacyMenu';
 import AccountMenu from './AccountMenu';
 import LogoutConfirm from './LogoutConfirm';
 import NotificationsMenu from './NotificationsMenu';
@@ -26,6 +28,11 @@ export const menuItems = [
         title: "Notifications",
         icon: <NotificationsIcon fontSize="large" />,
         component: (props) => <NotificationsMenu {...props}/>,
+    },
+    {
+        title: "Privacy",
+        icon: <PrivacyIcon fontSize="large" />,
+        component: (props) => <PrivacyMenu {...props}/>,
     },
     {
         title: "Appearance",

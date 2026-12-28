@@ -128,23 +128,15 @@ function body(host, result, secure) {
     }
     root.append(gauge(result.score));
 
-    const fastgram = result.brand?.kind === "fastgram";
-    if (fastgram) root.append(brandRow(logoUrl(), "Official domain", "Fastgram"));
-    else if (result.reason) root.append(el("div", "lc-reason", result.reason));
-    else if (result.brand?.kind === "company") root.append(brandRow(result.brand.logo, "Verified domain", result.brand.name));
-
-    if (fastgram) {
-        // «Official domain» уже говорит всё: вторую плашку не добавляем
-    } else if (result.verified_by === "fastgram") {
-        const verified = el("div", "lc-verified");
-        const img = el("img");
-        img.src = logoUrl();
-        img.alt = "";
-        img.width = 18;
-        img.height = 18;
-        verified.append(img, document.createTextNode("Verified by Fastgram representatives"));
-        root.append(verified);
-    } else {
+    // Одна и та же плашка у любого домена: чей он и насколько это подтверждено.
+    const brand = result.brand;
+    const marked = result.verified_by === "fastgram";
+    if (brand?.kind === "fastgram") root.append(brandRow(logoUrl(), "Official domain", "Fastgram"));
+    else if (brand?.kind === "company") root.append(brandRow(brand.logo, "Verified domain", brand.name));
+    else if (marked) root.append(brandRow(logoUrl(), "Verified by Fastgram representatives", host));
+    else root.append(brandRow(null, "Unverified domain", host));
+    if (result.reason) root.append(el("div", "lc-reason", result.reason));
+    if (!marked && brand?.kind !== "fastgram") {
         root.append(el("div", "lc-foot", `Checked against ${result.checked} of ${result.total} sources`));
     }
     return root;
