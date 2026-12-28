@@ -4851,7 +4851,7 @@ export default function MainContainer({setPage}) {
                                 </span>
                                 )}
                             </div>
-                            <AudioBar inline/>
+                            <AudioBar inline chatId={currentChatId}/>
                             <div id='RightChatMenu'>
                                 {!isSavedChat && (
                                 <IconButton

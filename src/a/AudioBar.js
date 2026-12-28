@@ -62,7 +62,7 @@ function HoldButton({label, onTap, onHold, disabled, children}) {
 
 // Панель сверху: появляется, пока что-то играет или стоит на паузе, и не пропадает при смене
 // чата. Название и автор выводятся только текстом.
-export default function AudioBar({inline = false, offsetLeft = 0}) {
+export default function AudioBar({inline = false, offsetLeft = 0, chatId = null}) {
     const [audio, setAudio] = useState(getAudioState);
     const [shown, setShown] = useState(() => Boolean(getAudioState().track));
     const [leaving, setLeaving] = useState(false);
@@ -95,7 +95,9 @@ export default function AudioBar({inline = false, offsetLeft = 0}) {
     if (!track) return null;
     const duration = audio.duration || track.duration || 0;
     const progress = duration ? Math.min(1, audio.time / duration) : 0;
-    const neighbors = musicNeighbors(track);
+    // Очередь песен принадлежит своему чату: в другом чате кнопок «назад/вперёд» по песням нет, там перемотка.
+    const ownChat = !inline || chatId == null || String(track.key).split(":")[0] === String(chatId);
+    const neighbors = ownChat ? musicNeighbors(track) : {prev: false, next: false};
     const nextRate = () => setTrackRate(RATES[(RATES.indexOf(audio.rate) + 1) % RATES.length]);
 
     return (

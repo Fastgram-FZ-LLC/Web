@@ -70,7 +70,16 @@ function publishTrack(track) {
     }
 }
 
-function installHandlers() {
+// Кто знает очередь, говорит, есть ли у дорожки соседи: {prev, next}.
+let neighborProbe = null;
+
+export function setNeighborProbe(probe) {
+    neighborProbe = probe;
+}
+
+// Кнопки браузера (шторка, медиаклавиши, экран блокировки) повторяют кнопки страницы: есть соседние
+// песни — «назад/вперёд» по песням, нет — перемотка на 10 секунд. Вызывается и при смене очереди.
+export function syncMediaSession() {
     const session = mediaSession();
     if (!session) return;
     const set = (action, handler) => {
@@ -80,18 +89,19 @@ function installHandlers() {
             // действие не поддерживается этим браузером
         }
     };
+    const neighbors = state.track && neighborProbe ? neighborProbe(state.track) : {prev: false, next: false};
+    const queue = Boolean(neighbors.prev || neighbors.next);
+    const skip = (direction) => () => {
+        if (state.track && skipHandler) Promise.resolve(skipHandler(state.track, direction)).catch(() => {});
+    };
     set("play", () => resumeTrack());
     set("pause", () => pauseTrack());
     set("stop", () => stopTrack());
-    set("seekbackward", (d) => skipBy(-(d?.seekOffset || 10)));
-    set("seekforward", (d) => skipBy(d?.seekOffset || 10));
     set("seekto", (d) => seekTrack(d?.seekTime || 0));
-    set("previoustrack", () => {
-        if (state.track && skipHandler) Promise.resolve(skipHandler(state.track, "prev")).catch(() => {});
-    });
-    set("nexttrack", () => {
-        if (state.track && skipHandler) Promise.resolve(skipHandler(state.track, "next")).catch(() => {});
-    });
+    set("previoustrack", queue ? skip("prev") : null);
+    set("nexttrack", queue && neighbors.next ? skip("next") : null);
+    set("seekbackward", queue ? null : (d) => skipBy(-(d?.seekOffset || 10)));
+    set("seekforward", queue ? null : (d) => skipBy(d?.seekOffset || 10));
 }
 
 function ensureAudio() {
@@ -125,7 +135,7 @@ function ensureAudio() {
         if (session) session.playbackState = "paused";
         if (finished && endedHandler) Promise.resolve(endedHandler(finished)).catch(() => {});
     });
-    installHandlers();
+    syncMediaSession();
     return audio;
 }
 
@@ -140,6 +150,7 @@ export async function playTrack(track, startAt = 0) {
     element.playbackRate = state.rate;
     emit({track, time: startAt || 0, duration: track.duration || 0, playing: false, loading: true});
     publishTrack(track);
+    syncMediaSession();
     if (startAt > 0) {
         element.addEventListener("loadedmetadata", () => {
             element.currentTime = startAt;

@@ -9,7 +9,8 @@ import VideoViewer, {formatClock} from "./VideoViewer";
 import Marquee from "./Marquee";
 import {readAudioTags} from "../utils/AudioTags";
 import {
-    getAudioState, playTrack, seekTrack, setTrackEndedHandler, setTrackRate, setTrackSkipHandler, subscribeAudio, toggleTrack
+    getAudioState, playTrack, seekTrack, setNeighborProbe, setTrackEndedHandler, setTrackRate, setTrackSkipHandler,
+    subscribeAudio, syncMediaSession, toggleTrack
 } from "../utils/AudioController";
 
 // Проигрыватели звука и видео из сообщений. Защита: сервер определяет тип файла по
@@ -97,6 +98,7 @@ const musicQueues = new Map();
 
 export function setMusicQueue(chatId, items) {
     musicQueues.set(String(chatId), items);
+    syncMediaSession();
 }
 
 // Соседняя песня в чате: "next" — та, что включится сама (отправлена раньше, в ленте выше),
@@ -134,6 +136,7 @@ export async function skipMusic(track, direction) {
     return true;
 }
 
+setNeighborProbe((track) => musicNeighbors(track));
 setTrackEndedHandler((track) => skipMusic(track, "next"));
 setTrackSkipHandler((track, direction) => {
     if (direction === "prev" && getAudioState().time > 3) return seekTrack(0);
