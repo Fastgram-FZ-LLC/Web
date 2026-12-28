@@ -154,3 +154,29 @@ export async function forgetChatPhotos(chatId) {
         // нечего удалять
     }
 }
+
+// Сколько фото и байт лежит в кеше (по индексу).
+export async function getPhotoStats() {
+    try {
+        const idx = await loadIndex();
+        const sizes = Object.values(idx).map((v) => Number(v?.size) || 0);
+        return {count: sizes.length, bytes: sizes.reduce((a, b) => a + b, 0)};
+    } catch {
+        return {count: 0, bytes: 0};
+    }
+}
+
+// Очистка кеша фото: они подгрузятся с сервера заново.
+export async function clearAllStoredPhotos() {
+    try {
+        const idx = await loadIndex();
+        const keys = Object.keys(idx);
+        keys.forEach((k) => delete idx[k]);
+        saveIndexSoon();
+        const all = await dbmgr(DB, STORE, "keys");
+        const alias = (all || []).filter((k) => typeof k === "string" && k.startsWith("fg-photo-alias:"));
+        await Promise.all([...keys, ...alias].map((k) => dbmgr(DB, STORE, "del", {key: k}).catch(() => {})));
+    } catch {
+        // нечего удалять
+    }
+}

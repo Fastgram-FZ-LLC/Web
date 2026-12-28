@@ -4737,3 +4737,66 @@ html[data-fg-chat-gap="none"] .search-result-item {
 
 .appearance-switch-track.is-on { background: var(--fg-accent2); }
 .appearance-switch-track.is-on i { transform: translateX(16px); }
+
+/* Строка «Archive» над списком чатов */
+.search-result-item.archive-row {
+    padding-top: 12px;
+    padding-bottom: 12px;
+}
+
+.archive-row-body {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+}
+
+.archive-row-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: rgba(var(--fg-ink-rgb), 0.12);
+    color: var(--fg-ink);
+}
+
+.archive-row-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    color: var(--fg-ink);
+}
+
+.archive-row-text b {
+    font-size: 1.05rem;
+}
+
+.archive-row-text small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: rgba(var(--fg-ink-rgb), 0.6);
+    font-size: 0.85rem;
+}
+
+.archive-row-count {
+    flex: none;
+    min-width: 22px;
+    padding: 0 7px;
+    border-radius: 11px;
+    background: rgba(var(--fg-ink-rgb), 0.16);
+    color: var(--fg-ink);
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 22px;
+    text-align: center;
+}
+
+#LeftSideBar.is-compact .archive-row-text,
+#LeftSideBar.is-compact .archive-row-count {
+    display: none;
+}

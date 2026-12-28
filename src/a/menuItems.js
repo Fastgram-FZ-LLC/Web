@@ -5,7 +5,11 @@ import PaletteIcon from '@mui/icons-material/PaletteOutlined';
 import CampaignIcon from '@mui/icons-material/CampaignOutlined';
 import LogoutIcon from '@mui/icons-material/LogoutRounded';
 import PrivacyIcon from '@mui/icons-material/LockOutlined';
+import StorageIcon from '@mui/icons-material/StorageRounded';
+import TranslateIcon from '@mui/icons-material/TranslateRounded';
 import DevicesMenu from './DevicesMenu';
+import DataMenu from './DataMenu';
+import LanguageMenu from './LanguageMenu';
 import PrivacyMenu from './PrivacyMenu';
 import AccountMenu from './AccountMenu';
 import LogoutConfirm from './LogoutConfirm';
@@ -38,6 +42,16 @@ export const menuItems = [
         title: "Appearance",
         icon: <PaletteIcon fontSize="large" />,
         component: (props) => <AppearanceMenu {...props}/>,
+    },
+    {
+        title: "Data and storage",
+        icon: <StorageIcon fontSize="large" />,
+        component: (props) => <DataMenu {...props}/>,
+    },
+    {
+        title: "Language",
+        icon: <TranslateIcon fontSize="large" />,
+        component: (props) => <LanguageMenu {...props}/>,
     },
     {
         title: "Devices",

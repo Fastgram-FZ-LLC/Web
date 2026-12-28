@@ -1,4 +1,5 @@
 import {decrypt, encrypt} from "../a/FGProto";
+import {addReceived, addSent, sizeOfFrame} from "./DataUsage";
 import {handshake} from "../a/FGProto"
 
 export let socket = null
@@ -494,8 +495,21 @@ export async function connectWebSocket(setStatusFn) {
     socket = ws
     ws.binaryType = "arraybuffer"
 
+    // учёт трафика для Настройки → Data and storage
+    if (!ws.__fgCounted) {
+        ws.__fgCounted = true
+        const rawSend = ws.send.bind(ws)
+        ws.send = (data) => {
+            addSent(sizeOfFrame(data))
+            return rawSend(data)
+        }
+    }
+
     ws.onopen = () => { handleOpen(ws) }
-    ws.onmessage = (event) => { handleMessage(ws, event) }
+    ws.onmessage = (event) => {
+        addReceived(sizeOfFrame(event.data))
+        handleMessage(ws, event)
+    }
 
     ws.onclose = () => {
         if (socket !== ws) return

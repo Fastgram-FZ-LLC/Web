@@ -12,6 +12,7 @@ import "./a/css/themes.css";
 import {applyStoredTheme} from "./utils/Themes";
 import {captureDeepLink} from "./utils/DeepLink";
 import {APP_VERSION} from "./version";
+import {startTranslator} from "./utils/i18n";
 
 
 // localStorage.clear();
@@ -24,6 +25,7 @@ consoleWarn();
 // Правая кнопка и долгое нажатие открывают только меню самого сайта: свои
 // обработчики (React) отрабатывают раньше, браузерное меню не показываем нигде.
 document.addEventListener('contextmenu', (event) => event.preventDefault());
+startTranslator(); // язык интерфейса (Настройки → Language)
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
     <BrowserRouter>

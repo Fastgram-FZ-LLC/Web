@@ -16,7 +16,7 @@ export function ChatListCallIcon({message}) {
 export default function CallRecordRow({call, own, onCall, timeSpace}) {
     const Arrow = own ? CallMadeIcon : CallReceivedIcon;
     return (
-        <button type="button" className={`call-record${isCallUnanswered(call) ? " is-unanswered" : ""}`}
+        <button type="button" data-i18n="" className={`call-record${isCallUnanswered(call) ? " is-unanswered" : ""}`}
                 onClick={onCall} title="Call back">
             <span className="call-record-icon"><CallIcon/></span>
             <span className="call-record-text">

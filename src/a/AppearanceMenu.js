@@ -5,6 +5,7 @@ import {ACCENTS, ACCENT_THEMES, THEMES, getAccentId, getTheme, getThemeId, setAc
 import {PATTERNS, getPatternId, setPatternId} from "../utils/Patterns";
 import {DOODLE_SETS, DoodleSample, GeometricPattern} from "../components/PatternBackground";
 import {splash} from "../utils/Splash";
+import {TEXT_SIZE_MAX, TEXT_SIZE_MIN, getTextSize, setTextSize} from "../utils/TextSize";
 import {getChatListGap, setChatListGap, getSpinningCovers, setSpinningCovers} from "../utils/ChatListGap";
 
 // Настройки → Appearance: цветовая тема, оттенок и рисунок фона чата.
@@ -15,6 +16,7 @@ export default function AppearanceMenu() {
     const [pattern, setPattern] = useState(getPatternId());
     const [gap, setGap] = useState(getChatListGap());
     const [vinyl, setVinyl] = useState(getSpinningCovers());
+    const [textSize, setTextSizeState] = useState(getTextSize());
 
     // цвет «Default» — родной акцент выбранной темы (серебро у Black, бирюза у White)
     const nativeAccent = getTheme(current, "default").accent;
@@ -73,6 +75,33 @@ export default function AppearanceMenu() {
                     </div>
                 </>
             )}
+
+            <div className="dev-section-title">Text size</div>
+            <div className="text-size-card">
+                <div className="text-size-sample" aria-hidden="true">
+                    <div className="message MessageFromCompanion"><span>Hi! How is the new design?</span></div>
+                    <div className="message MessageFromMe"><span>Looks great, thanks</span></div>
+                </div>
+                <div className="text-size-row">
+                    <span style={{fontSize: `${TEXT_SIZE_MIN}px`}}>A</span>
+                    <input
+                        type="range"
+                        className="fg-range"
+                        min={TEXT_SIZE_MIN}
+                        max={TEXT_SIZE_MAX}
+                        step={1}
+                        value={textSize}
+                        aria-label="Message text size"
+                        style={{"--fill": `${((textSize - TEXT_SIZE_MIN) / (TEXT_SIZE_MAX - TEXT_SIZE_MIN)) * 100}%`}}
+                        onChange={(e) => {
+                            const n = Number(e.target.value);
+                            setTextSizeState(n);
+                            setTextSize(n);
+                        }}
+                    />
+                    <span style={{fontSize: `${TEXT_SIZE_MAX}px`}}>A</span>
+                </div>
+            </div>
 
             <div className="dev-section-title">Chat list and music</div>
             <div className="profile-menu-group">

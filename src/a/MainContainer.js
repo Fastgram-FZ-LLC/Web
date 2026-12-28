@@ -79,6 +79,12 @@ import MenuChatIcon from "@mui/icons-material/ChatBubbleOutlineOutlined";
 import {sendWS, subscribeWS, onWS, isSessionReady, probeConnection, isUploading} from "../utils/Websocket";
 import {useChannelList, useChannelSearch, mergeChannelRows, ChannelListRow, ChannelOverlay} from "./Channels";
 import "../utils/ChatListGap";
+import "../utils/TextSize";
+import {loadArchived, saveArchived} from "../utils/ChatArchive";
+import ArchiveIcon from "@mui/icons-material/ArchiveOutlined";
+import UnarchiveIcon from "@mui/icons-material/UnarchiveOutlined";
+import BackIcon from "@mui/icons-material/ArrowBackRounded";
+import BookmarkAddIcon from "@mui/icons-material/BookmarkAddOutlined";
 import {forgetMessageMedia, forgetChatMedia} from "../utils/MediaStore";
 import {setUploadProgress, hasUploadProgress, isRevealed, markInstantUpload} from "../utils/UploadProgress";
 import {FILE_MAX_BYTES, FILE_MAX_COUNT, fileSizeLabel, messageFile, messageVoice, newUploadId, fetchUploadQuota, uploadFileParts} from "../utils/Files";
@@ -787,6 +793,8 @@ export default function MainContainer({setPage}) {
     const [fwdQuery, setFwdQuery] = useState("");
     const [fwdComment, setFwdComment] = useState("");
     const [fwdBusy, setFwdBusy] = useState(false);
+    const [archived, setArchived] = useState(loadArchived); // chat_id спрятанных чатов
+    const [showArchive, setShowArchive] = useState(false);
     const [fwdShowName, setFwdShowName] = useState(true); // подпись «Forwarded from»
     // Режим выбора сообщений: набор их id (null — не выбираем).
     const [selection, setSelection] = useState(null);
@@ -3247,6 +3255,14 @@ export default function MainContainer({setPage}) {
         currChatProfile.is_blocked || currChatProfile.is_blocked_by_peer || isDeletedChat(currChatProfile)
     ));
     const isSavedChat = Boolean(currChatProfile?.is_saved_messages);
+    // Архив: основной список без архивных чатов, в архиве — только они.
+    const archivedChats = sortedChats.filter((c) => !c.is_saved_messages && archived.has(Number(c.chat_id)));
+    const visibleChatRows = showArchive && archivedChats.length
+        ? archivedChats
+        : sortedChats.filter((c) => c.is_saved_messages || !archived.has(Number(c.chat_id)));
+    useEffect(() => {
+        if (showArchive && archivedChats.length === 0) setShowArchive(false);
+    }, [showArchive, archivedChats.length]);
     const peerIsTyping = currentChatId != null && Boolean(typingChats.get(currentChatId));
     const pinnedList = (currentChatId != null && pinnedByChat.get(Number(currentChatId))) || [];
     const pinnedIds = new Set(pinnedList.map((m) => Number(m?.id)));
@@ -3954,6 +3970,19 @@ export default function MainContainer({setPage}) {
         await dbmgr('acc1', 'users', 'set', {key: chat.user_id, value: chat});
     }
 
+    const toggleArchived = (chat) => {
+        const id = Number(chat?.chat_id);
+        if (!Number.isFinite(id)) return;
+        setArchived((prev) => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            saveArchived(next);
+            return next;
+        });
+        showTopHint(archived.has(id) ? "Chat returned to the list" : "Chat moved to the archive");
+    };
+
     const openChatListMenu = (chat, x, y) => {
         setChatListMenu({open: true, view: "main", userId: chat.user_id, x, y});
     };
@@ -4133,6 +4162,11 @@ export default function MainContainer({setPage}) {
                     {!saved && hasChat && (muted
                         ? item(<MenuBellIcon/>, "Turn on notifications", run(() => setChatMute(-1, chat.chat_id)))
                         : item(<MenuBellOffIcon/>, "Mute notifications", () => showChatListView("mute")))}
+                    {!saved && hasChat && item(
+                        archived.has(Number(chat.chat_id)) ? <UnarchiveIcon/> : <ArchiveIcon/>,
+                        archived.has(Number(chat.chat_id)) ? "Unarchive" : "Archive",
+                        run(() => toggleArchived(chat)),
+                    )}
                     {hasChat && (
                         <>
                             <div className="message-menu-sep"/>
@@ -4485,6 +4519,49 @@ export default function MainContainer({setPage}) {
         return {text, forward, ...(entities ? {contents: {type: "text", text, entities}} : {})};
     };
 
+    const postToChat = async (targetId, body) => {
+        const fromId = Number(myAccount?.id) || 0;
+        for (let attempt = 0; attempt < 5; attempt += 1) {
+            const cid = `fwd-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+            const res = await askWS("send-message", {
+                message: {
+                    ...body,
+                    client_message_id: cid,
+                    from_user: {id: fromId},
+                    chat: {id: targetId},
+                    is_deleted: false,
+                    datetime: Math.floor(Date.now() / 1000),
+                },
+            }, (payload) => String(payload?.message?.client_message_id || payload?.client_message_id || "") === cid, 8000);
+            if (res?.is_ok) return res;
+            if (res?.error === "Too many messages" || res?.error === "Try again") {
+                await new Promise((resolve) => setTimeout(resolve, Math.max(250, Number(res.retry_after_ms) || 400)));
+                continue;
+            }
+            throw new Error(res?.error || "Could not forward the message");
+        }
+        throw new Error("Too many messages. Try again in a moment");
+    };
+
+    // «Save»: копия сообщения в Saved Messages (чат с самим собой), без подписи.
+    const saveMessageToSaved = async () => {
+        const item = messageMenu?.message;
+        closeMessageMenu();
+        const myId = Number(myAccount?.id) || 0;
+        if (!item || !myId || !forwardableMessage(item)) return;
+        try {
+            const {forward, ...body} = forwardBody(item);
+            const res = await postToChat(myId, body);
+            const sent = res?.message;
+            if (sent && Number(sent?.chat?.id) === Number(currentChatId)) {
+                setUserMessages((prev) => (prev.some((m) => `${m?.chat?.id}:${m?.id}` === `${sent?.chat?.id}:${sent?.id}`) ? prev : [...prev, sent]));
+            }
+            showTopHint("Saved to Saved Messages");
+        } catch (e) {
+            showTopHint(e?.message || "Could not save the message", 3500);
+        }
+    };
+
     // Пересылка в выбранные чаты. Сначала комментарий (если есть), потом сообщения по порядку.
     const sendForward = async () => {
         const list = forwarding?.messages || [];
@@ -4493,28 +4570,7 @@ export default function MainContainer({setPage}) {
         if (!list.length || !targets.length || !fromId || fwdBusy) return;
         setFwdBusy(true);
         const comment = fwdComment.trim();
-        const post = async (targetId, body) => {
-            for (let attempt = 0; attempt < 5; attempt += 1) {
-                const cid = `fwd-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-                const res = await askWS("send-message", {
-                    message: {
-                        ...body,
-                        client_message_id: cid,
-                        from_user: {id: fromId},
-                        chat: {id: targetId},
-                        is_deleted: false,
-                        datetime: Math.floor(Date.now() / 1000),
-                    },
-                }, (payload) => String(payload?.message?.client_message_id || payload?.client_message_id || "") === cid, 8000);
-                if (res?.is_ok) return res;
-                if (res?.error === "Too many messages" || res?.error === "Try again") {
-                    await new Promise((resolve) => setTimeout(resolve, Math.max(250, Number(res.retry_after_ms) || 400)));
-                    continue;
-                }
-                throw new Error(res?.error || "Could not forward the message");
-            }
-            throw new Error("Too many messages. Try again in a moment");
-        };
+        const post = postToChat;
         let failed = 0;
         let lastError = "";
         for (const chat of targets) {
@@ -4852,7 +4908,25 @@ export default function MainContainer({setPage}) {
                                 </>
                             ) : (
                                 sortedChats.length > 0 || channelList.length > 0 ? (
-                                        mergeChannelRows(sortedChats, channelList, (c) => getLastMessage(c.chat_id)?.info?.sent_at).map((chat) => chat.is_channel ? (
+                                    <>
+                                        {archivedChats.length > 0 && (
+                                            <div id="parent-chatlist-item-container" key="archive-row">
+                                                <div className="search-result-item archive-row" role="button" tabIndex={0}
+                                                     style={{cursor: "pointer", width: "100%"}}
+                                                     onClick={() => setShowArchive((v) => !v)}
+                                                     onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setShowArchive((v) => !v)}>
+                                                    <div className="archive-row-body">
+                                                        <span className="archive-row-icon">{showArchive ? <BackIcon/> : <ArchiveIcon/>}</span>
+                                                        <span className="archive-row-text">
+                                                            <b>Archive</b>
+                                                            <small>{showArchive ? "Back to chats" : archivedChats.map((c) => userDisplayName(c) || c.name).filter(Boolean).slice(0, 3).join(", ")}</small>
+                                                        </span>
+                                                        <span className="archive-row-count">{archivedChats.length}</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+                                        {mergeChannelRows(visibleChatRows, showArchive ? [] : channelList, (c) => getLastMessage(c.chat_id)?.info?.sent_at).map((chat) => chat.is_channel ? (
                                             <ChannelListRow key={chat.key} row={chat} onOpen={setOpenChannelId}/>
                                         ) : (
                                             <div id="parent-chatlist-item-container" key={chat.user_id}>
@@ -4918,7 +4992,8 @@ export default function MainContainer({setPage}) {
 
                                                 </div>
                                             </div>
-                                        ))
+                                        ))}
+                                    </>
                                     ) :
                                     <ChatsNotFound/>
                             )}
@@ -5209,7 +5284,7 @@ export default function MainContainer({setPage}) {
                                                         </span>
                                                     )}
                                                     {item?.forward?.name && (
-                                                        <div className="message-forwarded">
+                                                        <div className="message-forwarded" data-i18n="">
                                                             Forwarded from <b><EmojiText text={item.forward.name}/></b>
                                                         </div>
                                                     )}
@@ -5850,6 +5925,12 @@ export default function MainContainer({setPage}) {
                             <button type="button" role="menuitem" className="message-menu-item" onClick={forwardMenuMessage}>
                                 <span className="message-menu-icon"><MenuForwardIcon/></span>
                                 <span className="message-menu-label">Forward</span>
+                            </button>
+                        )}
+                        {messageMenu.canForward && !currChatProfile?.is_saved_messages && (
+                            <button type="button" role="menuitem" className="message-menu-item" onClick={saveMessageToSaved}>
+                                <span className="message-menu-icon"><BookmarkAddIcon/></span>
+                                <span className="message-menu-label">Save</span>
                             </button>
                         )}
                         {messageMenu.canSelect && (

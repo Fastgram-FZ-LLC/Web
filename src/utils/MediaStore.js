@@ -134,3 +134,27 @@ export async function forgetChatMedia(chatId) {
     const {forgetChatPhotos} = await import("./PhotoStore");
     await Promise.all([removeChatStoredMedia(chatId), forgetChatPhotos(chatId)]);
 }
+
+// Сколько файлов и байт лежит в кеше сообщений (по индексу, сами файлы не читаем).
+export async function getMediaStats() {
+    try {
+        const idx = await loadIndex();
+        const sizes = Object.values(idx).map((v) => Number(v?.size) || 0);
+        return {count: sizes.length, bytes: sizes.reduce((a, b) => a + b, 0)};
+    } catch {
+        return {count: 0, bytes: 0};
+    }
+}
+
+// Очистка кеша: файлы скачаются снова, когда понадобятся.
+export async function clearAllStoredMedia() {
+    try {
+        const idx = await loadIndex();
+        const keys = Object.keys(idx);
+        keys.forEach((k) => delete idx[k]);
+        saveIndexSoon();
+        await Promise.all(keys.map((k) => dbmgr(DB, STORE, "del", {key: k}).catch(() => {})));
+    } catch {
+        // нечего удалять
+    }
+}
