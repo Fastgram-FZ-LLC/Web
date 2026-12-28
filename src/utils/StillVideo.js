@@ -38,10 +38,22 @@ function find(bytes, box, path) {
     return current;
 }
 
-// Раскладка файла: звуковая дорожка и куда в файле лежат её куски.
+const u64 = (b, at) => u32(b, at) * 2 ** 32 + u32(b, at + 4);
+const i32 = (b, at) => (u32(b, at) | 0);
+
+function setU32(bytes, at, value) {
+    new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).setUint32(at, value);
+}
+
+function setU64(bytes, at, value) {
+    setU32(bytes, at, Math.floor(value / 2 ** 32));
+    setU32(bytes, at + 4, value % 2 ** 32);
+}
+
+// Раскладка файла: звуковая дорожка и все её сэмплы (где лежат, сколько весят, сколько длятся).
+// Работает и с обычным MP4 (moov описывает всё), и с фрагментированным (куски в moof).
 function readLayout(bytes) {
     const top = boxes(bytes, 0, bytes.length);
-    if (top.some((b) => b.type === "moof")) return null; // фрагментированный MP4 не поддерживаем
     const moov = top.find((b) => b.type === "moov");
     if (!moov) return null;
     const audio = boxes(bytes, moov.body, moov.end).filter((b) => b.type === "trak").find((trak) => {
@@ -49,36 +61,96 @@ function readLayout(bytes) {
         return hdlr && fourcc(bytes, hdlr.body + 8) === "soun";
     });
     if (!audio) return null;
-    const stbl = find(bytes, audio, ["mdia", "minf", "stbl"]);
-    const stsz = stbl && child(bytes, stbl, "stsz");
-    const stsc = stbl && child(bytes, stbl, "stsc");
-    const stco = stbl && (child(bytes, stbl, "stco") || child(bytes, stbl, "co64"));
-    if (!stsz || !stsc || !stco) return null;
+    const tkhd = child(bytes, audio, "tkhd");
+    const mdhd = find(bytes, audio, ["mdia", "mdhd"]);
+    const minf = find(bytes, audio, ["mdia", "minf"]);
+    const stbl = minf && child(bytes, minf, "stbl");
+    const stsd = stbl && child(bytes, stbl, "stsd");
+    if (!tkhd || !mdhd || !minf || !stsd) return null;
+    const trackId = u32(bytes, tkhd.body + (bytes[tkhd.body] === 1 ? 20 : 12));
+    const samples = [];
 
-    const fixed = u32(bytes, stsz.body + 4);
-    const count = u32(bytes, stsz.body + 8);
-    const sizeOf = (i) => (fixed ? fixed : u32(bytes, stsz.body + 12 + i * 4));
-    const runs = [];
-    const runCount = u32(bytes, stsc.body + 4);
-    for (let i = 0; i < runCount; i++) {
-        runs.push({first: u32(bytes, stsc.body + 8 + i * 12), per: u32(bytes, stsc.body + 12 + i * 12)});
+    const stsz = child(bytes, stbl, "stsz");
+    const stsc = child(bytes, stbl, "stsc");
+    const stts = child(bytes, stbl, "stts");
+    const stco = child(bytes, stbl, "stco") || child(bytes, stbl, "co64");
+    const classic = stsz && stsc && stts && stco && u32(bytes, stco.body + 4) > 0 && u32(bytes, stsz.body + 8) > 0;
+    if (classic) {
+        const fixed = u32(bytes, stsz.body + 4);
+        const count = u32(bytes, stsz.body + 8);
+        const sizeOf = (i) => (fixed || u32(bytes, stsz.body + 12 + i * 4));
+        const durations = [];
+        for (let i = 0, n = u32(bytes, stts.body + 4); i < n; i++) {
+            const reps = u32(bytes, stts.body + 8 + i * 8);
+            const delta = u32(bytes, stts.body + 12 + i * 8);
+            for (let r = 0; r < reps && durations.length < count; r++) durations.push(delta);
+        }
+        const runs = [];
+        for (let i = 0, n = u32(bytes, stsc.body + 4); i < n; i++) {
+            runs.push({first: u32(bytes, stsc.body + 8 + i * 12), per: u32(bytes, stsc.body + 12 + i * 12)});
+        }
+        const wide = stco.type === "co64";
+        let sample = 0;
+        for (let c = 0, n = u32(bytes, stco.body + 4); c < n; c++) {
+            let at = wide ? u64(bytes, stco.body + 8 + c * 8) : u32(bytes, stco.body + 8 + c * 4);
+            let per = 0;
+            for (const run of runs) if (run.first <= c + 1) per = run.per;
+            for (let s = 0; s < per && sample < count; s++, sample++) {
+                const size = sizeOf(sample);
+                if (at + size > bytes.length) return null;
+                samples.push({offset: at, size, duration: durations[sample] || 0});
+                at += size;
+            }
+        }
+    } else {
+        // фрагментированный MP4: сэмплы описаны в moof/traf/trun
+        const trex = boxes(bytes, moov.body, moov.end).filter((b) => b.type === "mvex")
+            .flatMap((mvex) => boxes(bytes, mvex.body, mvex.end)).filter((b) => b.type === "trex")
+            .find((t) => u32(bytes, t.body + 4) === trackId);
+        const defDuration = trex ? u32(bytes, trex.body + 12) : 0;
+        const defSize = trex ? u32(bytes, trex.body + 16) : 0;
+        for (const moof of top.filter((b) => b.type === "moof")) {
+            for (const traf of boxes(bytes, moof.body, moof.end).filter((b) => b.type === "traf")) {
+                const tfhd = child(bytes, traf, "tfhd");
+                if (!tfhd || u32(bytes, tfhd.body + 4) !== trackId) continue;
+                const flags = u32(bytes, tfhd.body) & 0xffffff;
+                let at = tfhd.body + 8;
+                let base = moof.start;
+                if (flags & 0x1) {
+                    base = u64(bytes, at);
+                    at += 8;
+                }
+                if (flags & 0x2) at += 4;
+                const dur = flags & 0x8 ? u32(bytes, at) : defDuration;
+                if (flags & 0x8) at += 4;
+                const size = flags & 0x10 ? u32(bytes, at) : defSize;
+                for (const trun of boxes(bytes, traf.body, traf.end).filter((b) => b.type === "trun")) {
+                    const tf = u32(bytes, trun.body) & 0xffffff;
+                    const count = u32(bytes, trun.body + 4);
+                    let p = trun.body + 8;
+                    let cursor = base;
+                    if (tf & 0x1) {
+                        cursor = base + i32(bytes, p);
+                        p += 4;
+                    }
+                    if (tf & 0x4) p += 4;
+                    for (let i = 0; i < count; i++) {
+                        const d = tf & 0x100 ? u32(bytes, p) : dur;
+                        if (tf & 0x100) p += 4;
+                        const sz = tf & 0x200 ? u32(bytes, p) : size;
+                        if (tf & 0x200) p += 4;
+                        if (tf & 0x400) p += 4;
+                        if (tf & 0x800) p += 4;
+                        if (cursor + sz > bytes.length) return null;
+                        samples.push({offset: cursor, size: sz, duration: d});
+                        cursor += sz;
+                    }
+                }
+            }
+        }
     }
-    const wide = stco.type === "co64";
-    const chunkCount = u32(bytes, stco.body + 4);
-    const chunks = [];
-    let sample = 0;
-    for (let c = 0; c < chunkCount; c++) {
-        const offset = wide
-            ? u32(bytes, stco.body + 8 + c * 8) * 2 ** 32 + u32(bytes, stco.body + 12 + c * 8)
-            : u32(bytes, stco.body + 8 + c * 4);
-        let per = 0;
-        for (const run of runs) if (run.first <= c + 1) per = run.per;
-        let length = 0;
-        for (let s = 0; s < per && sample < count; s++, sample++) length += sizeOf(sample);
-        if (offset + length > bytes.length) return null;
-        chunks.push({offset, length});
-    }
-    return {moov, audio, stco, chunks};
+    if (!samples.length) return null;
+    return {moov, audio, tkhd, mdhd, minf, stsd, samples};
 }
 
 function concat(parts) {
@@ -97,7 +169,7 @@ const tag = (text) => Uint8Array.from(text, (c) => c.charCodeAt(0));
 function box(type, ...payload) {
     const body = concat(payload);
     const out = new Uint8Array(8 + body.length);
-    new DataView(out.buffer).setUint32(0, out.length);
+    setU32(out, 0, out.length);
     out.set(tag(type), 4);
     out.set(body, 8);
     return out;
@@ -105,19 +177,63 @@ function box(type, ...payload) {
 
 const word = (value) => {
     const out = new Uint8Array(4);
-    new DataView(out.buffer).setUint32(0, value);
+    setU32(out, 0, value);
     return out;
 };
 
-// Дорожка звука с подменённой таблицей смещений кусков.
-function rebuildAudioTrack(bytes, layout, offsets) {
-    const newStco = box("stco", word(0), word(offsets.length), ...offsets.map(word));
-    const rebuild = (parent) => concat(boxes(bytes, parent.body, parent.end).map((b) => {
-        if (b === layout.stco || (b.start === layout.stco.start)) return newStco;
-        if (["mdia", "minf", "stbl"].includes(b.type)) return box(b.type, rebuild(b));
-        return bytes.subarray(b.start, b.end);
-    }));
-    return box("trak", rebuild(layout.audio));
+// Копия заголовка с новой длительностью (версии 0 и 1 раскладываются по-разному).
+function withDuration(bytes, source, kind, duration) {
+    const copy = bytes.slice(source.start, source.end);
+    const v1 = copy[8] === 1;
+    const at = 8 + (kind === "tkhd" ? (v1 ? 32 : 20) : (v1 ? 24 : 16));
+    if (v1) setU64(copy, at, duration);
+    else setU32(copy, at, duration);
+    return copy;
+}
+
+const timescaleOf = (bytes, source) => u32(bytes, source.body + (bytes[source.body] === 1 ? 20 : 12));
+
+function buildMoov(bytes, layout, dataStart, title, cover) {
+    const mvhd = child(bytes, layout.moov, "mvhd");
+    const mediaScale = timescaleOf(bytes, layout.mdhd) || 1;
+    const movieScale = timescaleOf(bytes, mvhd) || mediaScale;
+    const mediaDuration = layout.samples.reduce((sum, s) => sum + s.duration, 0);
+    const movieDuration = Math.round(mediaDuration * movieScale / mediaScale);
+
+    const runs = [];
+    for (const s of layout.samples) {
+        const last = runs[runs.length - 1];
+        if (last && last.delta === s.duration) last.count++;
+        else runs.push({count: 1, delta: s.duration});
+    }
+    const stbl = box(
+        "stbl",
+        bytes.subarray(layout.stsd.start, layout.stsd.end),
+        box("stts", word(0), word(runs.length), ...runs.flatMap((r) => [word(r.count), word(r.delta)])),
+        box("stsc", word(0), word(1), word(1), word(layout.samples.length), word(1)),
+        box("stsz", word(0), word(0), word(layout.samples.length), ...layout.samples.map((s) => word(s.size))),
+        box("stco", word(0), word(1), word(dataStart))
+    );
+    const smhd = child(bytes, layout.minf, "smhd");
+    const dinf = child(bytes, layout.minf, "dinf");
+    const hdlr = find(bytes, layout.audio, ["mdia", "hdlr"]);
+    const minf = box(
+        "minf",
+        smhd ? bytes.subarray(smhd.start, smhd.end) : box("smhd", word(0), word(0)),
+        dinf ? bytes.subarray(dinf.start, dinf.end) : new Uint8Array(0),
+        stbl
+    );
+    const trak = box(
+        "trak",
+        withDuration(bytes, layout.tkhd, "tkhd", movieDuration),
+        box("mdia", withDuration(bytes, layout.mdhd, "mdhd", mediaDuration), bytes.subarray(hdlr.start, hdlr.end), minf)
+    );
+
+    const items = [textItem("\u00a9nam", title)];
+    if (cover) items.push(box("covr", box("data", word(13), word(0), cover)));
+    const mdir = box("hdlr", word(0), word(0), tag("mdir"), word(0), word(0), word(0), new Uint8Array(1));
+    const meta = box("meta", word(0), mdir, box("ilst", ...items));
+    return box("moov", withDuration(bytes, mvhd, "mvhd", movieDuration), trak, box("udta", meta));
 }
 
 function textItem(key, text) {
@@ -125,39 +241,19 @@ function textItem(key, text) {
     return box(key, box("data", word(1), word(0), value));
 }
 
-async function coverBytes(cover) {
-    return cover ? new Uint8Array(await cover.arrayBuffer()) : null;
-}
-
-function buildMoov(bytes, layout, offsets, title, cover) {
-    const mvhd = child(bytes, layout.moov, "mvhd");
-    const items = [textItem("\u00a9nam", title)];
-    if (cover) items.push(box("covr", box("data", word(13), word(0), cover)));
-    const hdlr = box("hdlr", word(0), word(0), tag("mdir"), word(0), word(0), word(0), new Uint8Array(1));
-    const meta = box("meta", word(0), hdlr, box("ilst", ...items));
-    return box("moov", bytes.subarray(mvhd.start, mvhd.end), rebuildAudioTrack(bytes, layout, offsets), box("udta", meta));
-}
-
 export async function videoToMusic(file, cover, title) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const layout = readLayout(bytes);
     if (!layout) throw new Error("Unsupported video layout");
-    const picture = await coverBytes(cover);
+    const picture = cover ? new Uint8Array(await cover.arrayBuffer()) : null;
     const ftyp = box("ftyp", tag("M4A "), word(0), tag("M4A "), tag("mp42"), tag("isom"));
-    const dataLength = layout.chunks.reduce((sum, c) => sum + c.length, 0);
-    const placeholder = buildMoov(bytes, layout, layout.chunks.map(() => 0), title, picture);
-    const dataStart = ftyp.length + placeholder.length + 8;
-    let running = dataStart;
-    const offsets = layout.chunks.map((c) => {
-        const at = running;
-        running += c.length;
-        return at;
-    });
-    const moov = buildMoov(bytes, layout, offsets, title, picture);
+    const dataLength = layout.samples.reduce((sum, s) => sum + s.size, 0);
+    const moovLength = buildMoov(bytes, layout, 0, title, picture).length;
+    const moov = buildMoov(bytes, layout, ftyp.length + moovLength + 8, title, picture);
     const mdatHead = new Uint8Array(8);
-    new DataView(mdatHead.buffer).setUint32(0, dataLength + 8);
+    setU32(mdatHead, 0, dataLength + 8);
     mdatHead.set(tag("mdat"), 4);
-    const body = layout.chunks.map((c) => bytes.subarray(c.offset, c.offset + c.length));
+    const body = layout.samples.map((s) => bytes.subarray(s.offset, s.offset + s.size));
     const name = `${String(title || "audio").replace(/[\\/:*?"<>|]+/g, " ").trim() || "audio"}.m4a`;
     return new File([ftyp, moov, mdatHead, ...body], name, {type: "audio/mp4"});
 }
