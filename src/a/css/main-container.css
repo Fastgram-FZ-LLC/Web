@@ -2351,7 +2351,10 @@ padding-top: -50%;
     display: flex;
     align-items: center;
     gap: 12px;
-    margin: 8px 12px 6px;
+    /* та же ширина и выравнивание, что у строк чатов (#parent-chatlist-item-container) */
+    box-sizing: border-box;
+    width: 95%;
+    margin: 8px auto 6px;
     padding: 10px 10px 10px 12px;
     border-radius: 14px;
     background:
@@ -2365,9 +2368,9 @@ padding-top: -50%;
 /* без отступов между чатами — шапка списка: примыкает к чатам, верхние углы скруглены */
 html[data-fg-chat-gap="none"] .notif-banner {
     top: 0;
-    margin: 8px 0 0;
+    margin: 8px auto 0;
     border-radius: 16px 16px 0 0;
-    border-width: 1px 0 1px;
+    border-width: 1px;
     box-shadow: none;
 }
 
