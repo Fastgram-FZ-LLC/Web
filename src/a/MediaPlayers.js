@@ -9,7 +9,7 @@ import VideoViewer, {formatClock} from "./VideoViewer";
 import Marquee from "./Marquee";
 import {readAudioTags} from "../utils/AudioTags";
 import {
-    getAudioState, playTrack, seekTrack, setTrackRate, subscribeAudio, toggleTrack
+    getAudioState, playTrack, seekTrack, setTrackEndedHandler, setTrackRate, subscribeAudio, toggleTrack
 } from "../utils/AudioController";
 
 // Проигрыватели звука и видео из сообщений. Защита: сервер определяет тип файла по
@@ -90,6 +90,36 @@ function trackTitle(file, voice) {
     if (voice) return "Voice message";
     return String(file?.name || "Audio").replace(/\.[^./\\]{1,5}$/, "") || "Audio";
 }
+
+// Музыка каждого чата по порядку отправки: когда песня доиграла, включается та, что была
+// отправлена прямо перед ней (в ленте она выше).
+const musicQueues = new Map();
+
+export function setMusicQueue(chatId, items) {
+    musicQueues.set(String(chatId), items);
+}
+
+setTrackEndedHandler(async (track) => {
+    if (track.voice) return;
+    const [chatId, messageId] = String(track.key).split(":");
+    const list = musicQueues.get(chatId) || [];
+    const at = list.findIndex((item) => String(item.id) === messageId);
+    const previous = at > 0 ? list[at - 1] : null;
+    if (!previous) return;
+    const key = `${chatId}:${previous.id}`;
+    const url = await loadUrl(key, chatId, previous.id, previous.file, "audio/mp4", () => {});
+    const found = await tagCache.get(key);
+    await playTrack({
+        key,
+        url,
+        title: found?.title || trackTitle(previous.file, false),
+        subtitle: found?.artist || "Music",
+        cover: found?.cover || "",
+        coverType: found?.coverType || "",
+        voice: false,
+        duration: 0,
+    });
+});
 
 function useAudioState() {
     const [snapshot, setSnapshot] = useState(getAudioState);

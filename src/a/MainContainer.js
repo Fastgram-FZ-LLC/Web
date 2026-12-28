@@ -79,6 +79,8 @@ import {useChannelList, useChannelSearch, mergeChannelRows, ChannelListRow, Chan
 import {setUploadProgress, hasUploadProgress, isRevealed, markInstantUpload} from "../utils/UploadProgress";
 import {FILE_MAX_BYTES, FILE_MAX_COUNT, fileSizeLabel, messageFile, messageVoice, newUploadId, fetchUploadQuota, uploadFileParts} from "../utils/Files";
 import FileAttachment from "./FileAttachment";
+import {setMusicQueue} from "./MediaPlayers";
+import {inspectStillVideo, videoToMusic} from "../utils/StillVideo";
 import {playSendSound, playReceiveSound} from "../utils/Sounds";
 import {takeChatCache, writeChatCache} from "../utils/ChatCache";
 import {dropHistoryChat, loadHistory, saveHistoryChat, setHistorySyncedAt} from "../utils/HistoryCache";
@@ -200,6 +202,47 @@ function replySnapshotOf(item) {
         text: String(item?.contents?.text ?? "").trim().slice(0, REPLY_PREVIEW_CHARS),
         content_type: messagePhotos(item).length ? "photo" : String(item?.contents?.type || "text"),
     };
+}
+
+// Видео из одной картинки с музыкой при отправке можно превратить в аудио с обложкой.
+// Возвращает файлы к отправке или null, если отправку отменили.
+async function offerMusicConversion(files, showHint) {
+    const result = [];
+    for (const file of files) {
+        const still = await inspectStillVideo(file);
+        if (!still) {
+            result.push(file);
+            continue;
+        }
+        const title = String(file.name || "audio").replace(/\.[^./\\]{1,5}$/, "");
+        const answer = await Swal.fire({
+            title: 'Send as music?',
+            text: `"${title}" is a single picture with sound. Convert it to an audio file with the picture as its cover?`,
+            icon: 'question',
+            showDenyButton: true,
+            showCancelButton: true,
+            confirmButtonText: 'Send as music',
+            denyButtonText: 'Send as video',
+            cancelButtonText: 'Cancel',
+            backdrop: true,
+        });
+        if (answer.isDismissed) return null;
+        if (answer.isDenied) {
+            result.push(file);
+            continue;
+        }
+        Swal.fire({title: 'Converting...', allowOutsideClick: false, allowEscapeKey: false, showConfirmButton: false, didOpen: () => Swal.showLoading()});
+        try {
+            result.push(await videoToMusic(file, still.cover, title));
+        } catch (e) {
+            console.error(e);
+            showHint?.("Couldn't convert the video, sending it as is", 4000);
+            result.push(file);
+        } finally {
+            Swal.close();
+        }
+    }
+    return result;
 }
 
 // Что эта версия умеет показать. Сообщение другого вида (от более новой) —
@@ -1381,7 +1424,8 @@ export default function MainContainer({setPage}) {
         }
         // выбраны файлы — каждый уходит своим сообщением (кусками, с полосой загрузки)
         if (stagedFiles.length) {
-            const files = stagedFiles.map((s) => s.file);
+            const files = await offerMusicConversion(stagedFiles.map((s) => s.file), showTopHint);
+            if (!files) return;
             const caption = attachments.length ? "" : message.trim();
             const quota = await fetchUploadQuota().catch(() => null);
             if (quota) setUploadQuota(quota);
@@ -2371,6 +2415,12 @@ export default function MainContainer({setPage}) {
         [currChatMessages, renderCount]
     );
     const hasHiddenMessages = currChatMessages.length > renderCount;
+    // Музыка чата по порядку: после песни включается предыдущая в ленте.
+    useEffect(() => {
+        setMusicQueue(currentChatId, currChatMessages
+            .filter((m) => Number(m?.id) > 0 && !m.pending && !m.failed && messageFile(m)?.kind === "audio")
+            .map((m) => ({id: m.id, file: messageFile(m)})));
+    }, [currChatMessages, currentChatId]);
 
     // ===== Календарь: переход к дню =====
     const olderRef = useRef(olderByChat);

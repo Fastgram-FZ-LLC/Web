@@ -7,6 +7,7 @@
 
 const listeners = new Set();
 let audio = null;
+let endedHandler = null;
 let state = {track: null, playing: false, loading: false, time: 0, duration: 0, rate: 1, headerSlots: 0};
 
 function emit(patch) {
@@ -18,6 +19,11 @@ function emit(patch) {
 export function registerHeaderSlot() {
     emit({headerSlots: state.headerSlots + 1});
     return () => emit({headerSlots: Math.max(0, state.headerSlots - 1)});
+}
+
+// Что делать, когда дорожка доиграла (например, включить следующую в чате).
+export function setTrackEndedHandler(handler) {
+    endedHandler = handler;
 }
 
 export function getAudioState() {
@@ -101,9 +107,11 @@ function ensureAudio() {
     audio.addEventListener("waiting", () => emit({loading: true}));
     audio.addEventListener("playing", () => emit({loading: false}));
     audio.addEventListener("ended", () => {
+        const finished = state.track;
         emit({playing: false, time: 0});
         const session = mediaSession();
         if (session) session.playbackState = "paused";
+        if (finished && endedHandler) Promise.resolve(endedHandler(finished)).catch(() => {});
     });
     installHandlers();
     return audio;
