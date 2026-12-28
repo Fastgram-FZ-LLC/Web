@@ -787,6 +787,7 @@ export default function MainContainer({setPage}) {
     const [fwdQuery, setFwdQuery] = useState("");
     const [fwdComment, setFwdComment] = useState("");
     const [fwdBusy, setFwdBusy] = useState(false);
+    const [fwdShowName, setFwdShowName] = useState(true); // подпись «Forwarded from»
     // Режим выбора сообщений: набор их id (null — не выбираем).
     const [selection, setSelection] = useState(null);
     // Сообщение, на которое отвечаем (следующее отправленное станет ответом на него).
@@ -4417,6 +4418,7 @@ export default function MainContainer({setPage}) {
         setFwdPicked(new Set());
         setFwdQuery("");
         setFwdComment("");
+        setFwdShowName(true);
         setForwarding({messages});
     };
     const forwardMenuMessage = () => {
@@ -4471,7 +4473,7 @@ export default function MainContainer({setPage}) {
         const type = String(item?.contents?.type || "text");
         const text = String(item?.contents?.text ?? "");
         const entities = item?.contents?.entities;
-        const forward = forwardOrigin(item);
+        const forward = fwdShowName ? forwardOrigin(item) : undefined;
         if (type === "photo") {
             // фото уходят по хешу — на сервере они уже есть, заново не грузим
             const photos = messagePhotos(item).map(({data, small, ...rest}) => rest);
@@ -5959,6 +5961,11 @@ export default function MainContainer({setPage}) {
                                     <div className="forward-dialog-empty">{query ? "Nothing found" : "No chats yet"}</div>
                                 )}
                             </div>
+                            <label className="forward-toggle">
+                                <input type="checkbox" checked={fwdShowName} onChange={(e) => setFwdShowName(e.target.checked)}/>
+                                <span className="forward-toggle-box" aria-hidden="true"><CheckRoundIcon/></span>
+                                <span>Show sender name</span>
+                            </label>
                             <div className="forward-footer">
                                 <input
                                     className="forward-comment"

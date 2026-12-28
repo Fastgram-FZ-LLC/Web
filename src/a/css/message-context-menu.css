@@ -558,3 +558,47 @@
 .select-bar-forward .MuiSvgIcon-root {
     font-size: 1.15rem;
 }
+
+/* «Show sender name» в окне пересылки */
+.forward-toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 18px 10px;
+    color: var(--fg-ink);
+    font-size: 0.9rem;
+    cursor: pointer;
+    user-select: none;
+}
+
+.forward-toggle input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.forward-toggle-box {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    border: 2px solid rgba(var(--fg-ink-rgb), 0.4);
+    color: transparent;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.forward-toggle-box .MuiSvgIcon-root {
+    font-size: 14px;
+}
+
+.forward-toggle input:checked + .forward-toggle-box {
+    border-color: var(--fg-accent);
+    background: var(--fg-accent);
+    color: #04201a;
+}
+
+.forward-toggle input:focus-visible + .forward-toggle-box {
+    box-shadow: 0 0 0 3px rgba(var(--fg-accent-rgb), 0.35);
+}
