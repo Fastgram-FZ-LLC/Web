@@ -5447,7 +5447,7 @@ export default function MainContainer({setPage}) {
             </div>
             {callSetupPeer && <CallSetup peer={callSetupPeer} onCall={confirmCall} onClose={closeCallSetup}/>}
             <CallOverlay/>
-            <AudioBar/>
+            <AudioBar offsetLeft={!isMobile && showSidebar ? size.width : 0}/>
 
             {/* Уведомления чата: на сколько выключить или включить обратно. */}
             <Popover

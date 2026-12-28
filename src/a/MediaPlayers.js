@@ -169,7 +169,10 @@ export function AudioPlayer({chatId, messageId, file, voice, uploadId, failed, o
                 onClick={toggle}
             >
                 {busy
-                    ? <span className="message-file-ring" style={{"--p": Math.round((fraction || 0) * 100)}}/>
+                    ? <span
+                        className={`message-audio-ring${fraction > 0 ? "" : " is-spinning"}`}
+                        style={{"--p": Math.round((fraction || 0) * 100)}}
+                    />
                     : playing ? <PauseIcon/> : <PlayIcon/>}
             </button>
             <div className="message-audio-body">

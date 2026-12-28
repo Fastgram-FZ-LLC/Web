@@ -16,7 +16,7 @@ const RATES = [1, 1.5, 2];
 
 // Панель сверху: появляется, пока что-то играет или стоит на паузе, и не пропадает при смене
 // чата. Название и автор выводятся только текстом.
-export default function AudioBar({inline = false}) {
+export default function AudioBar({inline = false, offsetLeft = 0}) {
     const [audio, setAudio] = useState(getAudioState);
     const [shown, setShown] = useState(() => Boolean(getAudioState().track));
     const [leaving, setLeaving] = useState(false);
@@ -52,7 +52,16 @@ export default function AudioBar({inline = false}) {
     const nextRate = () => setTrackRate(RATES[(RATES.indexOf(audio.rate) + 1) % RATES.length]);
 
     return (
-        <div className={`audio-bar${inline ? " is-inline" : ""}${leaving ? " is-leaving" : ""}`} role="region" aria-label="Now playing">
+        <div
+            className={`audio-bar${inline ? " is-inline" : ""}${leaving ? " is-leaving" : ""}`}
+            role="region"
+            aria-label="Now playing"
+            // Без чата плашка стоит по центру окна чата, а не всей страницы: сайдбар слева не считается.
+            style={!inline && offsetLeft > 0 ? {
+                left: `calc(${offsetLeft}px + (100vw - ${offsetLeft}px) / 2)`,
+                width: `min(620px, calc(100vw - ${offsetLeft}px - 20px))`,
+            } : undefined}
+        >
             <span className="audio-bar-art" aria-hidden="true">{track.voice ? <MicIcon/> : <MusicIcon/>}</span>
             <div className="audio-bar-main">
                 <div className="audio-bar-text">
