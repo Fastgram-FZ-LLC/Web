@@ -4804,6 +4804,9 @@ export default function MainContainer({setPage}) {
                         <ChannelOverlay channelId={openChannelId} onClose={() => {
                             setOpenChannelId(null);
                             reloadChannels();
+                        }} onMention={(username) => {
+                            setOpenChannelId(null);
+                            openDeepLinkRef.current(username);
                         }}/>
                     )}
                     <ProfileMenu

@@ -1,5 +1,5 @@
 import {hasAnyTextSelection, hasTextSelectionIn} from "../utils/Selection";
-import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from "react";
+import {Fragment, createContext, useContext, useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {createPortal} from "react-dom";
 import Popover from "@mui/material/Popover";
 import ScrollDownIcon from "@mui/icons-material/KeyboardArrowDownRounded";
@@ -10,8 +10,10 @@ import SearchIcon from "@mui/icons-material/SearchRounded";
 import CampaignIcon from "@mui/icons-material/CampaignRounded";
 import GroupsIcon from "@mui/icons-material/GroupsRounded";
 import VerifiedBadge from "./components/VerifiedBadge";
+import MessageText from "./MessageText";
 import PatternBackground from "../components/PatternBackground";
 import {forgetMessageMedia} from "../utils/MediaStore";
+import {loadChannelAvatars, saveChannelAvatar} from "../utils/AvatarStore";
 import ReplyIcon from "@mui/icons-material/ReplyRounded";
 import PhotoCameraIcon from "@mui/icons-material/PhotoCameraRounded";
 import NotificationsOffIcon from "@mui/icons-material/NotificationsOffRounded";
@@ -68,8 +70,20 @@ function rememberAvatar(channel) {
     if (channel && channel.channel_id != null && "avatar_base64" in channel) {
         avatarCache.set(channel.channel_id, channel.avatar_base64 || null);
         avatarStamp.set(channel.channel_id, channel.avatar_updated_at || 0);
+        saveChannelAvatar(channel.channel_id, channel.avatar_updated_at || 0, channel.avatar_base64 || null);
     }
 }
+
+// Логотипы с прошлых посещений: после перезагрузки показываются сразу, свежее подтянется поверх.
+const avatarsReady = loadChannelAvatars().then((stored) => {
+    Object.entries(stored).forEach(([id, rec]) => {
+        const key = Number(id);
+        if (!avatarCache.get(key) && rec?.data) {
+            avatarCache.set(key, rec.data);
+            avatarStamp.set(key, rec.stamp || 0);
+        }
+    });
+});
 
 // Что у канала общее для всех (без роли и отметок самого читателя).
 function sharedFields(channel) {
@@ -161,42 +175,19 @@ function myId() {
     }
 }
 
-// Текст поста с форматированием (позиции сервер считает в единицах UTF-16, как и JS).
+// Текст поста — как в личных чатах: форматирование, ссылки (с проверкой домена), @username, смайлики.
+const MentionContext = createContext(null);
+
 function PostText({text, entities}) {
-    const parts = useMemo(() => {
-        if (!entities?.length) return [text];
-        const marks = new Array(text.length + 1).fill(null).map(() => new Set());
-        entities.forEach((e) => {
-            for (let i = e.offset; i < Math.min(e.offset + e.length, text.length); i += 1) marks[i].add(e.type);
-        });
-        const out = [];
-        let start = 0;
-        const sig = (i) => [...marks[i]].sort().join(",");
-        for (let i = 1; i <= text.length; i += 1) {
-            if (i === text.length || sig(i) !== sig(start)) {
-                out.push({text: text.slice(start, i), kinds: [...marks[start]]});
-                start = i;
-            }
-        }
-        return out;
-    }, [text, entities]);
-    return (
-        <>
-            {parts.map((part, index) => {
-                if (typeof part === "string") return part;
-                if (!part.kinds.length) return part.text;
-                const cls = part.kinds.map((k) => `ch-fmt-${k}`).join(" ");
-                return <span key={index} className={cls}>{part.text}</span>;
-            })}
-        </>
-    );
+    const onMention = useContext(MentionContext);
+    return <MessageText text={text} entities={entities} onMention={onMention || undefined}/>;
 }
 
-// Список каналов и групп человека для общего списка чатов. Новые посты и изменения подтягиваются по событиям.
 export function useChannelList() {
     const [channels, setChannels] = useState([]);
     const reload = useCallback(async () => {
         try {
+            await avatarsReady; // сохранённые логотипы уже в памяти — список сразу с ними
             const res = await request("channel-list");
             setChannels(res.channels);
             // картинки — отдельно и только новые: список приходит сразу
@@ -419,8 +410,12 @@ function useSwipeAway(node, onBack) {
 }
 
 // Канал или группа поверх страницы, открытые из общего списка.
-export function ChannelOverlay({channelId, onClose}) {
-    return <ChannelView key={channelId} channelId={channelId} initial={null} onClose={onClose} onChanged={() => {}}/>;
+export function ChannelOverlay({channelId, onClose, onMention}) {
+    return (
+        <MentionContext.Provider value={onMention || null}>
+            <ChannelView key={channelId} channelId={channelId} initial={null} onClose={onClose} onChanged={() => {}}/>
+        </MentionContext.Provider>
+    );
 }
 
 // Профиль канала или группы: картинка, описание, действия и участники.
