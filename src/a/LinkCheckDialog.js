@@ -6,10 +6,10 @@ import "./css/link-check.css";
 // репутации, кому принадлежит домен и пара строк о том, что проверено.
 
 const VERDICTS = {
-    safe: {title: "Safe", icon: "success", tone: "safe"},
-    unknown: {title: "Not verified", icon: "question", tone: "unknown"},
-    warning: {title: "Be careful", icon: "warning", tone: "warning"},
-    danger: {title: "Dangerous", icon: "error", tone: "danger"},
+    safe: {tone: "safe"},
+    unknown: {tone: "unknown"},
+    warning: {tone: "warning"},
+    danger: {tone: "danger"},
 };
 
 function ago(days) {
@@ -57,6 +57,78 @@ function logoUrl() {
     return `${process.env.PUBLIC_URL || ""}/logo.ico?v=1`;
 }
 
+const SVG = "http://www.w3.org/2000/svg";
+
+function svg(tag, attrs) {
+    const node = document.createElementNS(SVG, tag);
+    Object.entries(attrs || {}).forEach(([k, v]) => node.setAttribute(k, v));
+    return node;
+}
+
+// Щит с отметкой вердикта: галочка, вопрос, восклицательный знак или крест.
+const SHIELD_MARK = {
+    safe: "M8.5 12.4l2.5 2.5 4.6-5.2",
+    unknown: "M9.6 9.6a2.4 2.4 0 1 1 3.6 2.1c-.8.5-1.2 1-1.2 1.9M12 16.6v.1",
+    warning: "M12 8v5M12 16.4v.1",
+    danger: "M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6",
+};
+
+function shield(tone) {
+    const box = el("div", "lc-shield");
+    const icon = svg("svg", {viewBox: "0 0 24 24", width: "44", height: "44", fill: "none"});
+    icon.append(svg("path", {
+        d: "M12 2.6l7.4 2.7v5.6c0 4.5-3 8.2-7.4 10.5-4.4-2.3-7.4-6-7.4-10.5V5.3L12 2.6z",
+        class: "lc-shield-body",
+    }));
+    if (tone) {
+        icon.append(svg("path", {
+            d: SHIELD_MARK[tone] || SHIELD_MARK.unknown,
+            class: "lc-shield-mark",
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+        }));
+    } else {
+        icon.append(svg("circle", {cx: "12", cy: "11.6", r: "3.2", class: "lc-shield-scan"}));
+    }
+    box.append(icon);
+    return box;
+}
+
+const HEADLINE = {
+    safe: "This link looks safe",
+    unknown: "We could not verify this link",
+    warning: "Be careful with this link",
+    danger: "This link is dangerous",
+};
+
+// Полукруглая шкала: заливка растёт до баллa, число — в середине.
+function gauge(score) {
+    const root = el("div", "lc-gauge");
+    const arc = svg("svg", {viewBox: "0 0 120 68", width: "168", height: "95"});
+    const path = "M10 60 A50 50 0 0 1 110 60";
+    const defs = svg("defs");
+    const grad = svg("linearGradient", {id: "lc-grad", x1: "0", x2: "1", y1: "0", y2: "0"});
+    [["0", "#ff5d5d"], ["0.3", "#ff9c4d"], ["0.55", "#ffd24d"], ["0.78", "#9bdc5a"], ["1", "#3ed68c"]].forEach(([o, c]) => {
+        grad.append(svg("stop", {offset: o, "stop-color": c}));
+    });
+    defs.append(grad);
+    const track = svg("path", {d: path, class: "lc-gauge-track", "stroke-linecap": "round"});
+    const fill = svg("path", {d: path, class: "lc-gauge-fill", "stroke-linecap": "round", stroke: "url(#lc-grad)"});
+    const length = Math.PI * 50;
+    fill.style.strokeDasharray = `${length}`;
+    fill.style.strokeDashoffset = `${length}`;
+    arc.append(defs, track, fill);
+    const value = el("div", "lc-gauge-value");
+    value.append(el("b", null, score == null ? "…" : String(score)), el("small", null, "of 100"));
+    root.append(arc, value);
+    if (score != null) {
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+            fill.style.strokeDashoffset = `${length * (1 - score / 100)}`;
+        }));
+    }
+    return root;
+}
+
 function brandRow(image, label, name) {
     const row = el("div", "lc-brand");
     if (image) {
@@ -75,22 +147,19 @@ function brandRow(image, label, name) {
     return row;
 }
 
-function body(host, result) {
+function body(host, result, secure) {
     const root = el("div", "lc");
-    root.append(el("div", "lc-host", host));
-    if (!result) return root;
+    root.append(shield(result ? result.verdict : null));
+    root.append(el("div", "lc-headline", result ? (HEADLINE[result.verdict] || HEADLINE.unknown) : "Checking the link…"));
 
-    const scale = el("div", "lc-scale");
-    const bar = el("div", "lc-bar");
-    const marker = el("span", "lc-marker");
-    marker.style.left = "0%";
-    bar.append(marker);
-    scale.append(bar, el("div", "lc-score", `${result.score} / 100`));
-    root.append(scale);
-    // шкала заполняется после появления окна
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-        marker.style.left = `${result.score}%`;
-    }));
+    const chip = el("div", "lc-host");
+    chip.append(el("span", `lc-lock${secure ? "" : " is-open"}`), el("span", "lc-host-text", host));
+    root.append(chip);
+    if (!result) {
+        root.append(gauge(null));
+        return root;
+    }
+    root.append(gauge(result.score));
 
     const fastgram = result.brand?.kind === "fastgram";
     if (fastgram) root.append(brandRow(logoUrl(), "Official domain", "Fastgram"));
@@ -101,7 +170,11 @@ function body(host, result) {
         const notes = (result.signals || []).map((s) => ({s, text: note(s)})).filter((n) => n.text);
         if (notes.length) {
             const list = el("ul", "lc-notes");
-            notes.forEach(({s, text}) => list.append(el("li", s.good === true ? "is-good" : s.good === false ? "is-bad" : "", text)));
+            notes.forEach(({s, text}) => {
+                const row = el("li", s.good === true ? "is-good" : s.good === false ? "is-bad" : "is-neutral");
+                row.append(el("span", "lc-dot"), el("span", null, text));
+                list.append(row);
+            });
             root.append(list);
         }
     }
@@ -122,13 +195,14 @@ function body(host, result) {
 
 export function openLinkCheck(href) {
     const host = hostOf(href);
+    const secure = /^https:/i.test(href);
     const open = () => {
         // открываем прямо из клика по кнопке — иначе браузер примет за всплывающее окно
         window.open(href, "_blank", "noopener,noreferrer");
     };
     Swal.fire({
-        title: "Checking…",
-        html: body(host, null),
+        title: "",
+        html: body(host, null, secure),
         icon: undefined,
         showCancelButton: true,
         showConfirmButton: true,
@@ -144,10 +218,11 @@ export function openLinkCheck(href) {
                     const verdict = VERDICTS[result.verdict] || VERDICTS.unknown;
                     const danger = result.verdict === "danger";
                     Swal.hideLoading();
+                    Swal.getHtmlContainer()?.replaceChildren();
                     Swal.update({
-                        title: verdict.title,
-                        icon: verdict.icon,
-                        html: body(host, result),
+                        title: "",
+                        icon: undefined,
+                        html: body(host, result, secure),
                         showDenyButton: danger,
                         confirmButtonText: danger ? "Stay safe" : "Open",
                         denyButtonText: "Open anyway",
@@ -161,12 +236,16 @@ export function openLinkCheck(href) {
                 .catch(() => {
                     if (!Swal.isVisible()) return;
                     Swal.hideLoading();
+                    Swal.getHtmlContainer()?.replaceChildren();
                     Swal.update({
-                        title: "Could not check",
-                        icon: "question",
+                        title: "",
+                        icon: undefined,
                         html: (() => {
-                            const root = body(host, null);
-                            root.append(el("div", "lc-foot", "The reputation of this domain could not be checked right now. Open it only if you trust the sender."));
+                            const root = el("div", "lc");
+                            root.append(shield("unknown"), el("div", "lc-headline", "Could not check this link"));
+                            const chip = el("div", "lc-host");
+                            chip.append(el("span", `lc-lock${secure ? "" : " is-open"}`), el("span", "lc-host-text", host));
+                            root.append(chip, el("div", "lc-foot", "The reputation of this domain could not be checked right now. Open it only if you trust the sender."));
                             return root;
                         })(),
                         customClass: {popup: "lc-popup is-unknown"},
