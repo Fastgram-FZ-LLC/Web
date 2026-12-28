@@ -307,8 +307,7 @@ async function sampleFrames(file) {
             diff = Math.max(diff, sum / frames[0].length);
         }
         return {still: diff < 2.5, diff, cover};
-    } catch (error) {
-        console.info("[Fastgram] still-video: cannot read frames:", error?.message || error);
+    } catch {
         return null;
     } finally {
         URL.revokeObjectURL(url);
@@ -325,16 +324,16 @@ export async function inspectStillVideo(file) {
         // звуковая дорожка есть? (читаем только когда moov в начале файла; иначе проверка ниже на полном файле)
         const all = head.length >= file.size ? head : new Uint8Array(await file.arrayBuffer());
         const layout = readLayout(all);
-        if (!layout) {
-            console.info("[Fastgram] still-video: no readable audio track in", file.name);
-            return null;
-        }
+        if (!layout) return null;
         const sampled = await sampleFrames(file);
-        if (!sampled) return null;
-        console.info("[Fastgram] still-video:", file.name, "frame difference", sampled.diff?.toFixed(2), "(needs < 2.5 for a picture)");
-        return sampled.still && sampled.cover ? {cover: sampled.cover} : null;
-    } catch (error) {
-        console.info("[Fastgram] still-video check failed:", error?.message || error);
+        if (!sampled?.still || !sampled.cover) return null;
+        const scale = timescaleOf(all, layout.mdhd) || 1;
+        return {
+            cover: sampled.cover,
+            audioBytes: layout.samples.reduce((sum, s) => sum + s.size, 0),
+            seconds: layout.samples.reduce((sum, s) => sum + s.duration, 0) / scale,
+        };
+    } catch {
         return null;
     }
 }

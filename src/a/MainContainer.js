@@ -81,6 +81,7 @@ import {FILE_MAX_BYTES, FILE_MAX_COUNT, fileSizeLabel, messageFile, messageVoice
 import FileAttachment from "./FileAttachment";
 import {setMusicQueue} from "./MediaPlayers";
 import {inspectStillVideo, videoToMusic} from "../utils/StillVideo";
+import {askSendAsMusic} from "./SendMusicDialog";
 import {playSendSound, playReceiveSound} from "../utils/Sounds";
 import {takeChatCache, writeChatCache} from "../utils/ChatCache";
 import {dropHistoryChat, loadHistory, saveHistoryChat, setHistorySyncedAt} from "../utils/HistoryCache";
@@ -215,19 +216,9 @@ async function offerMusicConversion(files, showHint) {
             continue;
         }
         const title = String(file.name || "audio").replace(/\.[^./\\]{1,5}$/, "");
-        const answer = await Swal.fire({
-            title: 'Send as music?',
-            text: `"${title}" is a single picture with sound. Convert it to an audio file with the picture as its cover?`,
-            icon: 'question',
-            showDenyButton: true,
-            showCancelButton: true,
-            confirmButtonText: 'Send as music',
-            denyButtonText: 'Send as video',
-            cancelButtonText: 'Cancel',
-            backdrop: true,
-        });
-        if (answer.isDismissed) return null;
-        if (answer.isDenied) {
+        const answer = await askSendAsMusic({file, cover: still.cover, title, audioBytes: still.audioBytes, seconds: still.seconds});
+        if (answer === null) return null;
+        if (answer === "video") {
             result.push(file);
             continue;
         }

@@ -1,0 +1,33 @@
+/* Окно «отправить как музыку»: обложка и два варианта */
+.sm { text-align: center; }
+.sm-art { position: relative; width: 132px; height: 132px; margin: 4px auto 14px; }
+.sm-art img { width: 100%; height: 100%; object-fit: cover; border-radius: 22px; display: block; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45); }
+.sm-badge {
+    position: absolute; right: -10px; bottom: -10px; width: 38px; height: 38px;
+    display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 50%; background: #3ed68c; color: #06201b; font-size: 1.2rem; font-weight: 800;
+    border: 4px solid #1b2a28;
+}
+.sm-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.1rem; font-weight: 800; }
+.sm-meta { margin-top: 4px; font-size: 0.85rem; opacity: 0.65; }
+.sm-options { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; }
+.sm-option {
+    display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px;
+    border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 16px;
+    background: rgba(255, 255, 255, 0.05); color: inherit; text-align: left; cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+.sm-option:hover { background: rgba(255, 255, 255, 0.1); }
+.sm-option:active { transform: scale(0.99); }
+.sm-option:focus-visible { outline: 2px solid #3ed68c; outline-offset: 2px; }
+.sm-option.is-recommended { border-color: rgba(62, 214, 140, 0.55); background: rgba(62, 214, 140, 0.12); }
+.sm-option.is-recommended:hover { background: rgba(62, 214, 140, 0.2); }
+.sm-glyph {
+    flex: 0 0 auto; width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 12px; background: rgba(255, 255, 255, 0.1); font-size: 1.05rem;
+}
+.sm-option.is-recommended .sm-glyph { background: #3ed68c; color: #06201b; font-weight: 800; }
+.sm-option-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sm-option-body b { font-size: 0.98rem; }
+.sm-option-body small { font-size: 0.78rem; opacity: 0.7; line-height: 1.3; }
+.sm-size { flex: 0 0 auto; font-size: 0.8rem; font-weight: 700; opacity: 0.75; font-variant-numeric: tabular-nums; }
