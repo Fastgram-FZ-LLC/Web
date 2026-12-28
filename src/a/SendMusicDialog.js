@@ -35,14 +35,14 @@ export async function askSendAsMusic({file, cover, title, audioBytes, seconds}) 
     art.append(image, el("span", "sm-badge", "♪"));
     const name = el("div", "sm-name", title);
     name.title = title;
-    const meta = el("div", "sm-meta", `One picture with sound${seconds > 0 ? ` · ${formatClock(seconds)}` : ""}`);
+    const meta = seconds > 0 ? el("div", "sm-meta", formatClock(seconds)) : null;
     const list = el("div", "sm-options");
     list.append(
         option("music", "♪", "Send as music", "Plays in the audio player, the picture becomes its cover",
             audioBytes > 0 ? fileSizeLabel(audioBytes) : "", true),
         option("video", "▶", "Send as video", "Stays a video, as it is", fileSizeLabel(file.size), false)
     );
-    root.append(art, name, meta, list);
+    root.append(art, name, ...(meta ? [meta] : []), list);
 
     let choice = null;
     await Swal.fire({
