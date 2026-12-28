@@ -2406,6 +2406,14 @@ export default function MainContainer({setPage}) {
         [currChatMessages, renderCount]
     );
     const hasHiddenMessages = currChatMessages.length > renderCount;
+    // Сообщение уже на сервере, а «95%» висит: ответ на отправку не дошёл или пришёл
+    // раньше события о сообщении. Раз сообщение в ленте подтверждено — догружено всё.
+    useEffect(() => {
+        for (const m of visibleMessages) {
+            const id = m?.client_message_id;
+            if (id != null && !m.pending && !m.failed && hasUploadProgress(id) && !isRevealed(id)) setUploadProgress(id, 1);
+        }
+    }, [visibleMessages]);
     // Музыка чата по порядку: после песни включается предыдущая в ленте.
     useEffect(() => {
         setMusicQueue(currentChatId, currChatMessages
