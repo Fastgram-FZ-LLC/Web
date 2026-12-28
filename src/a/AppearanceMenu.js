@@ -5,6 +5,7 @@ import {ACCENTS, ACCENT_THEMES, THEMES, getAccentId, getTheme, getThemeId, setAc
 import {PATTERNS, getPatternId, setPatternId} from "../utils/Patterns";
 import {DOODLE_SETS, DoodleSample, GeometricPattern} from "../components/PatternBackground";
 import {splash} from "../utils/Splash";
+import {getChatListGap, setChatListGap, getSpinningCovers, setSpinningCovers} from "../utils/ChatListGap";
 
 // Настройки → Appearance: цветовая тема, оттенок и рисунок фона чата.
 // Всё применяется сразу и запоминается на этом устройстве.
@@ -12,6 +13,8 @@ export default function AppearanceMenu() {
     const [current, setCurrent] = useState(getThemeId());
     const [accent, setAccentState] = useState(getAccentId());
     const [pattern, setPattern] = useState(getPatternId());
+    const [gap, setGap] = useState(getChatListGap());
+    const [vinyl, setVinyl] = useState(getSpinningCovers());
 
     // цвет «Default» — родной акцент выбранной темы (серебро у Black, бирюза у White)
     const nativeAccent = getTheme(current, "default").accent;
@@ -70,6 +73,42 @@ export default function AppearanceMenu() {
                     </div>
                 </>
             )}
+
+            <div className="dev-section-title">Chat list and music</div>
+            <div className="profile-menu-group">
+                <button
+                    type="button"
+                    role="switch"
+                    aria-checked={gap}
+                    className="appearance-switch"
+                    onClick={() => {
+                        setGap(!gap);
+                        setChatListGap(!gap);
+                    }}
+                >
+                    <span className="appearance-switch-text">
+                        <b>Space between chats</b>
+                        <small>Turn off to make the chat list more compact</small>
+                    </span>
+                    <span className={`appearance-switch-track${gap ? " is-on" : ""}`}><i/></span>
+                </button>
+                <button
+                    type="button"
+                    role="switch"
+                    aria-checked={vinyl}
+                    className="appearance-switch"
+                    onClick={() => {
+                        setVinyl(!vinyl);
+                        setSpinningCovers(!vinyl);
+                    }}
+                >
+                    <span className="appearance-switch-text">
+                        <b>Spinning covers</b>
+                        <small>Track covers turn like a record while playing and stop on pause</small>
+                    </span>
+                    <span className={`appearance-switch-track${vinyl ? " is-on" : ""}`}><i/></span>
+                </button>
+            </div>
 
             <div className="dev-section-title">Chat background</div>
             <div className="theme-grid" role="radiogroup" aria-label="Chat background">

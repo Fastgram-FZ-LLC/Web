@@ -200,19 +200,50 @@
 .audio-bar-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .audio-bar-title.marquee, .audio-bar-sub.marquee { display: block; }
 .message-audio-btn.has-cover {
-    background-size: cover;
-    background-position: center;
     color: #fff;
     position: relative;
     overflow: hidden;
+    background: transparent !important;
 }
-.message-audio-btn.has-cover > svg, .message-audio-btn.has-cover > span {
+/* обложка — свой слой под значком; тёмная вуаль, чтобы значок читался */
+.message-audio-disc {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+.message-audio-disc::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.28); }
+.message-audio-btn.has-cover > svg, .message-audio-btn.has-cover > .message-audio-ring {
     position: relative;
     z-index: 1;
     filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.7));
 }
-.message-audio-btn.has-cover::after { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, 0.28); }
-.message-audio.is-current .message-audio-btn.has-cover { background-color: transparent; color: #fff; }
+
+/* Настройка «Spinning covers»: обложка крутится, как пластинка, и стоит на паузе. */
+@keyframes fg-vinyl-spin { to { transform: rotate(360deg); } }
+html[data-fg-vinyl="on"] .message-audio-disc,
+html[data-fg-vinyl="on"] .audio-bar-art.has-cover img {
+    animation: fg-vinyl-spin 6s linear infinite;
+    animation-play-state: paused;
+}
+html[data-fg-vinyl="on"] .message-audio.is-playing .message-audio-disc,
+html[data-fg-vinyl="on"] .audio-bar.is-playing .audio-bar-art.has-cover img {
+    animation-play-state: running;
+}
+/* бороздки и отверстие в центре — лёгкий намёк на пластинку */
+html[data-fg-vinyl="on"] .message-audio-disc::after {
+    background:
+        radial-gradient(circle, rgba(0, 0, 0, 0.55) 0 3px, transparent 4px),
+        repeating-radial-gradient(circle, rgba(0, 0, 0, 0.2) 0 1px, transparent 1px 4px),
+        rgba(0, 0, 0, 0.2);
+}
+html[data-fg-vinyl="on"] .audio-bar-art.has-cover { border-radius: 50%; }
+@media (prefers-reduced-motion: reduce) {
+    html[data-fg-vinyl="on"] .message-audio-disc,
+    html[data-fg-vinyl="on"] .audio-bar-art.has-cover img { animation: none; }
+}
 .message-audio-artist { font-size: 0.78rem; opacity: 0.7; }
 .message-audio-name.marquee { display: block; }
 .audio-bar.is-inline { padding-right: 20px; }

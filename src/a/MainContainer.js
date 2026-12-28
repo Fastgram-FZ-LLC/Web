@@ -76,6 +76,7 @@ import MenuBellOffIcon from "@mui/icons-material/NotificationsOffOutlined";
 import MenuChatIcon from "@mui/icons-material/ChatBubbleOutlineOutlined";
 import {sendWS, subscribeWS, onWS, isSessionReady, probeConnection, isUploading} from "../utils/Websocket";
 import {useChannelList, useChannelSearch, mergeChannelRows, ChannelListRow, ChannelOverlay} from "./Channels";
+import "../utils/ChatListGap";
 import {setUploadProgress, hasUploadProgress, isRevealed, markInstantUpload} from "../utils/UploadProgress";
 import {FILE_MAX_BYTES, FILE_MAX_COUNT, fileSizeLabel, messageFile, messageVoice, newUploadId, fetchUploadQuota, uploadFileParts} from "../utils/Files";
 import FileAttachment from "./FileAttachment";
@@ -4674,12 +4675,15 @@ export default function MainContainer({setPage}) {
                         <div id="ChatList">
                             {!search && (notifPermission === "default" || notifPermission === "denied") && (
                                 <div className="notif-banner" role="status">
-                                    <svg className="notif-banner-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                                    <span className="notif-banner-icon-wrap"><svg className="notif-banner-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
                                         <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"/>
                                         <path d="M10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/>
                                         <path d="M4 4l16 16" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/>
-                                    </svg>
-                                    <span className="notif-banner-text">Notifications are off</span>
+                                    </svg></span>
+                                    <span className="notif-banner-text">
+                                        <b>Notifications are off</b>
+                                        <small>{notifPermission === "denied" ? "Allowed in the browser settings" : "Get new messages right away"}</small>
+                                    </span>
                                     <button type="button" className="notif-banner-btn" onClick={enableNotifications}>
                                         Turn on
                                     </button>
@@ -5586,25 +5590,8 @@ export default function MainContainer({setPage}) {
                         <span className="message-menu-icon"><MenuSearchIcon/></span>
                         <span className="message-menu-label">Search in chat</span>
                     </button>
-                    {!isSavedChat && (
-                    <button type="button" role="menuitem" className="message-menu-item" onClick={() => {
-                        setMuteMenuAnchor(chatMenuAnchor);
-                        setChatMenuAnchor(null);
-                    }}>
-                        <span className="message-menu-icon">{isChatMuted(currChatProfile) ? <MenuBellOffIcon/> : <MenuBellIcon/>}</span>
-                        <span className="message-menu-label">{isChatMuted(currChatProfile) ? "Notifications off" : "Mute notifications"}</span>
-                    </button>
-                    )}
-                    <button type="button" role="menuitem" className="message-menu-item" onClick={() => {
-                        setChatMenuAnchor(null);
-                        closeChatView();
-                    }}>
-                        <span className="message-menu-icon"><MenuCloseIcon/></span>
-                        <span className="message-menu-label">Close chat</span>
-                    </button>
                     {!isSavedChat && !currChatProfile?.is_service_account && currChatProfile?.chat_id != null && (
                         <>
-                            <div className="message-menu-sep"/>
                             <button
                                 type="button"
                                 role="menuitem"
@@ -5622,6 +5609,15 @@ export default function MainContainer({setPage}) {
                                 <span className="message-menu-label">{currChatProfile?.is_blocked ? "Unblock user" : "Block user"}</span>
                             </button>
                         </>
+                    )}
+                    {!isSavedChat && (
+                    <button type="button" role="menuitem" className="message-menu-item" onClick={() => {
+                        setMuteMenuAnchor(chatMenuAnchor);
+                        setChatMenuAnchor(null);
+                    }}>
+                        <span className="message-menu-icon">{isChatMuted(currChatProfile) ? <MenuBellOffIcon/> : <MenuBellIcon/>}</span>
+                        <span className="message-menu-label">{isChatMuted(currChatProfile) ? "Notifications off" : "Mute notifications"}</span>
+                    </button>
                     )}
                 </div>
             </Popover>

@@ -234,10 +234,12 @@ export function AudioPlayer({chatId, messageId, file, voice, uploadId, failed, o
             <button
                 type="button"
                 className={`message-audio-btn${tags?.cover ? " has-cover" : ""}`}
-                style={tags?.cover ? {backgroundImage: `url("${tags.cover}")`} : undefined}
                 aria-label={playing ? "Pause" : "Play"}
                 onClick={toggle}
             >
+                {/* обложка — отдельным слоем: на кнопку не действуют её фоны (наведение, «играет»),
+                    и слой можно вращать, как пластинку */}
+                {tags?.cover && <span className="message-audio-disc" style={{backgroundImage: `url("${tags.cover}")`}} aria-hidden="true"/>}
                 {busy
                     ? <span
                         className={`message-audio-ring${fraction > 0 ? "" : " is-spinning"}`}

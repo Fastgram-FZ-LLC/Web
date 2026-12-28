@@ -2344,28 +2344,49 @@ padding-top: -50%;
 }
 
 /* ===== Строка «Notifications are off» над списком чатов =====
-   Спокойная, как служебная строка в списке: без градиентов и свечения. */
+   Спокойная карточка: иконка в мягком круге, заголовок с пояснением и кнопка. */
 .notif-banner {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     margin: 10px 12px 2px;
-    padding: 8px 6px 8px 12px;
-    border-radius: 10px;
-    background: rgba(var(--fg-ink-rgb), 0.04);
-    border: 1px solid rgba(var(--fg-ink-rgb), 0.1);
-    color: rgba(var(--fg-ink-rgb), 0.72);
-    font-size: 0.88rem;
+    padding: 10px 10px 10px 12px;
+    border-radius: 14px;
+    background: rgba(var(--fg-accent-rgb), 0.07);
+    border: 1px solid rgba(var(--fg-accent-rgb), 0.2);
+    color: rgba(var(--fg-ink-rgb), 0.85);
 }
 
-.notif-banner-icon {
+.notif-banner-icon-wrap {
     flex-shrink: 0;
-    color: rgba(var(--fg-ink-rgb), 0.5);
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: rgba(var(--fg-accent-rgb), 0.16);
+    color: var(--fg-accent);
 }
 
 .notif-banner-text {
     flex: 1;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.25;
+}
+
+.notif-banner-text b {
+    font-size: 0.9rem;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.notif-banner-text small {
+    font-size: 0.76rem;
+    opacity: 0.62;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -2373,23 +2394,25 @@ padding-top: -50%;
 
 .notif-banner-btn {
     flex-shrink: 0;
-    padding: 5px 8px;
+    padding: 6px 14px;
     border: none;
-    border-radius: 6px;
-    background: none;
-    color: var(--fg-accent);
+    border-radius: 999px;
+    background: var(--fg-accent);
+    color: #06201a;
     font: inherit;
-    font-weight: 600;
+    font-size: 0.85rem;
+    font-weight: 700;
     cursor: pointer;
+    transition: filter 0.15s ease;
 }
 
 .notif-banner-btn:hover {
-    background: rgba(var(--fg-accent-rgb), 0.1);
+    filter: brightness(1.1);
 }
 
 .notif-banner-btn:focus-visible {
     outline: 2px solid var(--fg-accent);
-    outline-offset: 1px;
+    outline-offset: 2px;
 }
 
 /* узкий сайдбар (одни аватарки) — строке там не место */
@@ -3085,3 +3108,51 @@ padding-top: -50%;
     -webkit-user-select: text;
     user-select: text;
 }
+
+/* Настройка «Space between chats»: выключена — чаты вплотную, без тени. */
+html[data-fg-chat-gap="none"] .search-result-item {
+    margin-top: 0 !important;
+    box-shadow: none;
+    border-radius: 0;
+}
+
+.appearance-switch {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 12px 14px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.appearance-switch-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.appearance-switch-text small { font-size: 0.78rem; opacity: 0.6; }
+
+.appearance-switch-track {
+    position: relative;
+    flex: none;
+    width: 40px;
+    height: 24px;
+    border-radius: 12px;
+    background: rgba(var(--fg-ink-rgb), 0.22);
+    transition: background-color 0.18s ease;
+}
+
+.appearance-switch-track i {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.18s ease;
+}
+
+.appearance-switch-track.is-on { background: var(--fg-accent2); }
+.appearance-switch-track.is-on i { transform: translateX(16px); }

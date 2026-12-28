@@ -102,7 +102,7 @@ export default function AudioBar({inline = false, offsetLeft = 0, chatId = null}
 
     return (
         <div
-            className={`audio-bar${inline ? " is-inline" : ""}${leaving ? " is-leaving" : ""}`}
+            className={`audio-bar${inline ? " is-inline" : ""}${leaving ? " is-leaving" : ""}${audio.playing ? " is-playing" : ""}`}
             role="region"
             aria-label="Now playing"
             // Без чата плашка стоит по центру окна чата, а не всей страницы: сайдбар слева не считается.
@@ -111,7 +111,7 @@ export default function AudioBar({inline = false, offsetLeft = 0, chatId = null}
                 width: `min(620px, calc(100vw - ${offsetLeft}px - 20px))`,
             } : undefined}
         >
-            <span className="audio-bar-art" aria-hidden="true">
+            <span className={`audio-bar-art${track.cover ? " has-cover" : ""}`} aria-hidden="true">
                 {track.cover ? <img src={track.cover} alt="" draggable={false}/> : track.voice ? <MicIcon/> : <MusicIcon/>}
             </span>
             <div className="audio-bar-main">
