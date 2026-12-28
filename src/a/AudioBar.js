@@ -7,7 +7,7 @@ import Forward10Icon from "@mui/icons-material/Forward10Rounded";
 import MusicIcon from "@mui/icons-material/MusicNoteRounded";
 import MicIcon from "@mui/icons-material/MicRounded";
 import {
-    getAudioState, seekTrack, setTrackRate, skipBy, stopTrack, subscribeAudio, toggleTrack
+    getAudioState, registerHeaderSlot, seekTrack, setTrackRate, skipBy, stopTrack, subscribeAudio, toggleTrack
 } from "../utils/AudioController";
 import {formatClock} from "./VideoViewer";
 import "./css/audio-bar.css";
@@ -16,13 +16,15 @@ const RATES = [1, 1.5, 2];
 
 // Панель сверху: появляется, пока что-то играет или стоит на паузе, и не пропадает при смене
 // чата. Название и автор выводятся только текстом.
-export default function AudioBar() {
+export default function AudioBar({inline = false}) {
     const [audio, setAudio] = useState(getAudioState);
     const [shown, setShown] = useState(() => Boolean(getAudioState().track));
     const [leaving, setLeaving] = useState(false);
     const lastTrack = useRef(audio.track);
 
     useEffect(() => subscribeAudio(setAudio), []);
+    // Внутри шапки чата: занимаем её место, пока шапка открыта.
+    useEffect(() => (inline ? registerHeaderSlot() : undefined), [inline]);
 
     useEffect(() => {
         if (audio.track) {
@@ -40,6 +42,8 @@ export default function AudioBar() {
         return () => clearTimeout(timer);
     }, [audio.track]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    // Плавающая панель уступает место той, что в шапке чата.
+    if (!inline && audio.headerSlots > 0) return null;
     if (!shown) return null;
     const track = audio.track || lastTrack.current;
     if (!track) return null;
@@ -48,7 +52,7 @@ export default function AudioBar() {
     const nextRate = () => setTrackRate(RATES[(RATES.indexOf(audio.rate) + 1) % RATES.length]);
 
     return (
-        <div className={`audio-bar${leaving ? " is-leaving" : ""}`} role="region" aria-label="Now playing">
+        <div className={`audio-bar${inline ? " is-inline" : ""}${leaving ? " is-leaving" : ""}`} role="region" aria-label="Now playing">
             <span className="audio-bar-art" aria-hidden="true">{track.voice ? <MicIcon/> : <MusicIcon/>}</span>
             <div className="audio-bar-main">
                 <div className="audio-bar-text">

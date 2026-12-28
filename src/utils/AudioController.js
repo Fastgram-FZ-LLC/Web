@@ -7,11 +7,17 @@
 
 const listeners = new Set();
 let audio = null;
-let state = {track: null, playing: false, loading: false, time: 0, duration: 0, rate: 1};
+let state = {track: null, playing: false, loading: false, time: 0, duration: 0, rate: 1, headerSlots: 0};
 
 function emit(patch) {
     state = {...state, ...patch};
     listeners.forEach((fn) => fn(state));
+}
+
+// Шапка открытого чата занимает место под плеер: пока она есть, плавающая панель не нужна.
+export function registerHeaderSlot() {
+    emit({headerSlots: state.headerSlots + 1});
+    return () => emit({headerSlots: Math.max(0, state.headerSlots - 1)});
 }
 
 export function getAudioState() {

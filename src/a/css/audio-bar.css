@@ -136,3 +136,44 @@
     .audio-bar { animation: none; }
     .audio-bar.is-leaving { transition: none; }
 }
+
+/* В шапке открытого чата: между именем и кнопками */
+.audio-bar.is-inline {
+    position: static;
+    left: auto;
+    top: auto;
+    z-index: auto;
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 520px;
+    width: auto;
+    margin: 0 auto;
+    gap: 8px;
+    padding: 4px 6px 4px 6px;
+    border-radius: 14px;
+    background: rgba(var(--fg-ink-rgb), 0.07);
+    border: 1px solid rgba(var(--fg-soft-rgb), 0.18);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+    transform: none;
+    animation: audio-bar-fade 200ms ease-out;
+}
+.audio-bar.is-inline.is-leaving { transform: none; transition: opacity 200ms ease-in; }
+@keyframes audio-bar-fade { from { opacity: 0; } }
+.audio-bar.is-inline .audio-bar-art { width: 34px; height: 34px; border-radius: 10px; }
+.audio-bar.is-inline .audio-bar-btn { width: 30px; height: 30px; }
+.audio-bar.is-inline .audio-bar-btn.is-main { width: 34px; height: 34px; }
+.audio-bar.is-inline .audio-bar-rate { padding: 3px 5px; min-width: 30px; }
+.audio-bar.is-inline .audio-bar-title { font-size: 0.84rem; }
+.audio-bar.is-inline .audio-bar-sub { display: none; }
+
+@media (max-width: 900px) {
+    .audio-bar.is-inline .audio-bar-rate,
+    .audio-bar.is-inline .audio-bar-seekrow .audio-bar-time { display: none; }
+}
+@media (max-width: 560px) {
+    .audio-bar.is-inline { gap: 4px; padding: 3px 4px; margin: 0; }
+    .audio-bar.is-inline .audio-bar-art,
+    .audio-bar.is-inline .audio-bar-controls .audio-bar-btn:not(.is-main):not(:last-child) { display: none; }
+}
