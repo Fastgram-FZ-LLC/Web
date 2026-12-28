@@ -4682,7 +4682,7 @@ export default function MainContainer({setPage}) {
                                     </svg></span>
                                     <span className="notif-banner-text">
                                         <b>Notifications are off</b>
-                                        <small>{notifPermission === "denied" ? "Allowed in the browser settings" : "Get new messages right away"}</small>
+                                        <small>{notifPermission === "denied" ? "Blocked in your browser's site settings" : "Get new messages right away"}</small>
                                     </span>
                                     <button type="button" className="notif-banner-btn" onClick={enableNotifications}>
                                         Turn on
