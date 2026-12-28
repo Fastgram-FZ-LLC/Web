@@ -12,39 +12,6 @@ const VERDICTS = {
     danger: {tone: "danger"},
 };
 
-function ago(days) {
-    if (days < 1) return "registered today";
-    if (days < 60) return `registered ${days} days ago`;
-    if (days < 730) return `registered ${Math.round(days / 30)} months ago`;
-    return `registered ${Math.floor(days / 365)} years ago`;
-}
-
-// Строка о признаке, который прислал сервер.
-function note(signal) {
-    switch (signal.id) {
-        case "phishing_list": return "Listed in phishing databases";
-        case "malware_list": return "Listed in malware databases";
-        case "dns_blocked": return "Blocked by security DNS filters";
-        case "dns_clean": return "Not blocked by security DNS filters";
-        case "threat_lists": return "Not found in threat lists";
-        case "not_resolving": return "The domain does not resolve";
-        case "popular": return `One of the most visited sites (top ${Number(signal.rank).toLocaleString("en-US")})`;
-        case "not_in_top": return "Not among the most visited sites";
-        case "age": return `Domain ${ago(signal.days)}`;
-        case "safe_browsing": return signal.good ? "Clean on Google Safe Browsing" : "Flagged by Google Safe Browsing";
-        case "virustotal": return signal.good ? "Clean on VirusTotal" : `Flagged by ${signal.engines} VirusTotal engine${signal.engines === 1 ? "" : "s"}`;
-        case "company": return "Official site of a known company";
-        case "ip_address": return "The address is a bare IP number";
-        case "userinfo": return "The address hides the real site behind “@”";
-        case "lookalike_letters": return "The name uses look-alike letters";
-        case "imitates": return `The name imitates “${signal.brand}”`;
-        case "risky_zone": return "Domain zone often used for abuse";
-        case "odd_structure": return "Unusually long or tangled name";
-        case "no_https": return "The connection is not encrypted";
-        default: return null;
-    }
-}
-
 // Только createElement и textContent: ни домен, ни название компании из ответа не становятся разметкой.
 function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -166,19 +133,9 @@ function body(host, result, secure) {
     else if (result.reason) root.append(el("div", "lc-reason", result.reason));
     else if (result.brand?.kind === "company") root.append(brandRow(result.brand.logo, "Verified domain", result.brand.name));
 
-    if (!fastgram) {
-        const notes = (result.signals || []).map((s) => ({s, text: note(s)})).filter((n) => n.text);
-        if (notes.length) {
-            const list = el("ul", "lc-notes");
-            notes.forEach(({s, text}) => {
-                const row = el("li", s.good === true ? "is-good" : s.good === false ? "is-bad" : "is-neutral");
-                row.append(el("span", "lc-dot"), el("span", null, text));
-                list.append(row);
-            });
-            root.append(list);
-        }
-    }
-    if (fastgram || result.verified_by === "fastgram") {
+    if (fastgram) {
+        // «Official domain» уже говорит всё: вторую плашку не добавляем
+    } else if (result.verified_by === "fastgram") {
         const verified = el("div", "lc-verified");
         const img = el("img");
         img.src = logoUrl();
