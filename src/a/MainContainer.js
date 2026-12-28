@@ -3159,6 +3159,16 @@ export default function MainContainer({setPage}) {
             });
             return;
         }
+        // собеседник закрыл звонки от меня — сразу извиняемся, без окна звонка
+        if (currChatProfile?.calls_hidden) {
+            Swal.fire({
+                title: "Sorry",
+                text: `${userDisplayName(currChatProfile) || "This user"} doesn't accept calls.`,
+                icon: "info",
+                confirmButtonText: "OK",
+            });
+            return;
+        }
         if (!currChatProfile || currChatProfile.is_saved_messages || currChatProfile.user_id == null) {
             showTopHint("You can't call yourself");
             return;

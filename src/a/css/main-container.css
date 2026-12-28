@@ -640,13 +640,11 @@ body.is-resizing-sidebar * {
 .profile-menu-group::after,
 .quick-menu::after,
 .logout-btn::after {
-    /* сдвиг на толщину рамки, чтобы блик лёг ровно на неё */
+    /* Блик на кромке — градиентная рамка (border-image), без маски: маска с вычитанием
+       вместе с размытием фона на каждом движении мыши мигала белыми прямоугольниками. */
     inset: -1px;
-    padding: 1px;
-    background: radial-gradient(60px circle at var(--mx, -200px) var(--my, -200px), rgba(var(--fg-sheen-rgb), 0.55), rgba(var(--fg-sheen-rgb), 0) 70%);
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    border: 1px solid transparent;
+    border-image: radial-gradient(60px circle at var(--mx, -200px) var(--my, -200px), rgba(var(--fg-sheen-rgb), 0.55), rgba(var(--fg-sheen-rgb), 0) 70%) 1;
 }
 
 .is-glass-hovered::before,
@@ -2346,22 +2344,31 @@ padding-top: -50%;
 /* ===== Строка «Notifications are off» над списком чатов =====
    Спокойная карточка: иконка в мягком круге, заголовок с пояснением и кнопка. */
 .notif-banner {
-    /* шапка списка: прилипает к верху и закрывает список, пока он прокручивается */
+    /* с отступами между чатами — отдельный «висящий» блок, прилипает к верху списка */
     position: sticky;
-    top: 0;
+    top: 6px;
     z-index: 3;
     display: flex;
     align-items: center;
     gap: 12px;
-    margin: 0 0 6px;
-    padding: 10px 14px;
-    border-radius: 0;
+    margin: 8px 12px 6px;
+    padding: 10px 10px 10px 12px;
+    border-radius: 14px;
     background:
         linear-gradient(rgba(var(--fg-accent-rgb), 0.1), rgba(var(--fg-accent-rgb), 0.1)),
         rgb(var(--fg-dark-rgb));
-    border: 0;
-    border-bottom: 1px solid rgba(var(--fg-accent-rgb), 0.25);
+    border: 1px solid rgba(var(--fg-accent-rgb), 0.25);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
     color: rgba(var(--fg-ink-rgb), 0.85);
+}
+
+/* без отступов между чатами — шапка списка: примыкает к чатам, верхние углы скруглены */
+html[data-fg-chat-gap="none"] .notif-banner {
+    top: 0;
+    margin: 8px 0 0;
+    border-radius: 16px 16px 0 0;
+    border-width: 1px 0 1px;
+    box-shadow: none;
 }
 
 .notif-banner-icon-wrap {

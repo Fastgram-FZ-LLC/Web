@@ -377,9 +377,6 @@
 
 /* кромка: внутри рамки — меню обрезает всё, что выходит за неё */
 .chat-list-menu-paper::after {
-    padding: 1px;
-    background: radial-gradient(60px circle at var(--mx, -200px) var(--my, -200px), rgba(var(--fg-sheen-rgb), 0.55), rgba(var(--fg-sheen-rgb), 0) 70%);
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    border: 1px solid transparent;
+    border-image: radial-gradient(60px circle at var(--mx, -200px) var(--my, -200px), rgba(var(--fg-sheen-rgb), 0.55), rgba(var(--fg-sheen-rgb), 0) 70%) 1;
 }
