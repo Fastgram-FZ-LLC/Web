@@ -77,6 +77,7 @@ import MenuChatIcon from "@mui/icons-material/ChatBubbleOutlineOutlined";
 import {sendWS, subscribeWS, onWS, isSessionReady, probeConnection, isUploading} from "../utils/Websocket";
 import {useChannelList, useChannelSearch, mergeChannelRows, ChannelListRow, ChannelOverlay} from "./Channels";
 import "../utils/ChatListGap";
+import {forgetMessageMedia, forgetChatMedia} from "../utils/MediaStore";
 import {setUploadProgress, hasUploadProgress, isRevealed, markInstantUpload} from "../utils/UploadProgress";
 import {FILE_MAX_BYTES, FILE_MAX_COUNT, fileSizeLabel, messageFile, messageVoice, newUploadId, fetchUploadQuota, uploadFileParts} from "../utils/Files";
 import FileAttachment from "./FileAttachment";
@@ -2122,6 +2123,7 @@ export default function MainContainer({setPage}) {
             }
             // чат удалён (мной здесь или на другом устройстве, или собеседником)
             if (type === "chat_deleted") {
+                forgetChatMedia(Number(data['chat_id']));
                 removeChatRef.current(Number(data['chat_id']));
                 return;
             }
@@ -2211,6 +2213,7 @@ export default function MainContainer({setPage}) {
                 return;
             }
             if (type === "message_deleted" && msg) {
+                forgetMessageMedia(Number(msg.chat?.id ?? data['chat_id']), Number(msg.id));
                 // удалённое сообщение больше не закреплено
                 setPinnedByChat((prev) => {
                     const chatKey = Number(msg.chat?.id ?? data['chat_id']);
@@ -4462,6 +4465,7 @@ export default function MainContainer({setPage}) {
                     showTopHint(res?.error || "Could not delete the message", 3500);
                     return;
                 }
+                forgetMessageMedia(chatId, messageId);
                 // убираем сразу, не дожидаясь события — чтобы не мигало
                 const goneKey = `${chatId}:${messageId}`;
                 setUserMessages((prev) => prev.filter((m) => `${m?.chat?.id}:${m?.id}` !== goneKey));

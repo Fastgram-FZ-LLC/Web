@@ -20,4 +20,5 @@
 
 .verified-badge svg {
     display: block;
+    overflow: visible;
 }

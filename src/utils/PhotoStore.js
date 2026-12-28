@@ -1,5 +1,6 @@
 import dbmgr from "./IDB";
 import {dataUrlToBlob} from "./PhotoBlobs";
+import {requestPersistentStorage} from "./MediaStore";
 
 // Постоянный кеш фото на устройстве, по хешу содержимого (его считает сервер).
 // Одинаковое фото — одна запись, сколько бы сообщений и чатов на него ни
@@ -12,8 +13,9 @@ const DB = "acc1";
 const STORE = "users";
 const PREFIX = "fg-photo:";
 const INDEX_KEY = "fg-photo-index"; // {ключ: {at, size}} — для вытеснения без чтения самих фото
-const MAX_BYTES = 120 * 1024 * 1024;
-const MAX_ITEMS = 600;
+// Фото остаются на устройстве, пока сообщение не удалено; выкидываем только при очень большом объёме.
+const MAX_BYTES = 2 * 1024 * 1024 * 1024;
+const MAX_ITEMS = 50000;
 
 let index = null;
 let indexLoading = null;
@@ -83,6 +85,7 @@ export async function storePhoto(hash, variant, blob) {
     if (!hash || !(blob instanceof Blob)) return;
     const key = keyOf(hash, variant);
     try {
+        requestPersistentStorage();
         const idx = await loadIndex();
         if (idx[key]) {
             idx[key].at = Date.now(); // уже есть — только «свежее»
@@ -112,4 +115,42 @@ export async function getPhotoAlias(idKey) {
 export function setPhotoAlias(idKey, hash) {
     if (!idKey || !hash) return;
     dbmgr(DB, STORE, "set", {key: `fg-photo-alias:${idKey}`, value: hash}).catch(() => {});
+}
+
+// Сообщение удалено — его фото с устройства тоже убираем (и запись «сообщение → хеш»).
+// Тот же снимок мог быть в другом сообщении — тогда он просто скачается снова.
+export async function forgetMessagePhotos(chatId, messageId) {
+    for (let i = 0; i < 20; i += 1) {
+        const aliasKey = `${chatId}:${messageId}:${i}`;
+        const hash = await getPhotoAlias(aliasKey);
+        if (!hash) {
+            if (i > 0) break;
+            continue;
+        }
+        dbmgr(DB, STORE, "del", {key: `fg-photo-alias:${aliasKey}`}).catch(() => {});
+        const idx = await loadIndex();
+        for (const variant of ["small", "full"]) {
+            const key = keyOf(hash, variant);
+            if (idx[key]) {
+                delete idx[key];
+                saveIndexSoon();
+            }
+            dbmgr(DB, STORE, "del", {key}).catch(() => {});
+        }
+    }
+}
+
+// Чат удалён целиком.
+export async function forgetChatPhotos(chatId) {
+    try {
+        const keys = await dbmgr(DB, STORE, "keys");
+        const prefix = `fg-photo-alias:${chatId}:`;
+        for (const k of keys) {
+            if (typeof k !== "string" || !k.startsWith(prefix)) continue;
+            const [, messageId] = k.slice("fg-photo-alias:".length).split(":");
+            await forgetMessagePhotos(chatId, messageId);
+        }
+    } catch {
+        // нечего удалять
+    }
 }

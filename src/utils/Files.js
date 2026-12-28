@@ -3,6 +3,7 @@
 // кусками (file-upload-part), потом сообщением с media.file; скачивается тоже
 // кусками (file-part).
 import {onWS, sendWS} from "./Websocket";
+import {getStoredMedia, storeMedia} from "./MediaStore";
 
 export const FILE_MAX_BYTES = 50 * 1024 * 1024;
 export const FILE_DAILY_BYTES = 200 * 1024 * 1024;
@@ -158,8 +159,17 @@ export async function fetchMessageBytes(chatId, messageId, file, onProgress) {
 }
 
 export async function fetchMessageFileBlob(chatId, messageId, file, mimeHint, onProgress) {
+    // уже скачивали — берём с устройства, пока сообщение не удалено
+    const stored = await getStoredMedia(chatId, messageId, file?.size);
+    if (stored) {
+        onProgress?.(1);
+        // тип берём заново из безопасного списка: в кеше он мог быть записан иначе
+        return new Blob([stored], {type: safeMediaType(file?.mime || mimeHint)});
+    }
     const chunks = await fetchMessageBytes(chatId, messageId, file, onProgress);
-    return new Blob(chunks, {type: safeMediaType(file?.mime || mimeHint)});
+    const blob = new Blob(chunks, {type: safeMediaType(file?.mime || mimeHint)});
+    storeMedia(chatId, messageId, blob);
+    return blob;
 }
 
 // Скачивает файл из сообщения и отдаёт его браузеру как загрузку.

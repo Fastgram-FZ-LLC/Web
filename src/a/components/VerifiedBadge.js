@@ -24,7 +24,7 @@ export default function VerifiedBadge({size, className = "", title = "Verified a
             aria-label={title}
             title={title}
         >
-            <svg viewBox="0 0 24 24" width="100%" height="100%" focusable="false" aria-hidden="true">
+            <svg viewBox="-1.5 -1.5 27 27" width="100%" height="100%" focusable="false" aria-hidden="true" style={{overflow: "visible"}}>
                 <defs>
                     <linearGradient id={ring} x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
                         <stop offset="0" stopColor="#d9ff8a"/>

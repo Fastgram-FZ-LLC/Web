@@ -10,6 +10,8 @@ import SearchIcon from "@mui/icons-material/SearchRounded";
 import CampaignIcon from "@mui/icons-material/CampaignRounded";
 import GroupsIcon from "@mui/icons-material/GroupsRounded";
 import VerifiedBadge from "./components/VerifiedBadge";
+import PatternBackground from "../components/PatternBackground";
+import {forgetMessageMedia} from "../utils/MediaStore";
 import ReplyIcon from "@mui/icons-material/ReplyRounded";
 import PhotoCameraIcon from "@mui/icons-material/PhotoCameraRounded";
 import NotificationsOffIcon from "@mui/icons-material/NotificationsOffRounded";
@@ -1038,6 +1040,7 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
             } else if (type === "channel_post_edited" && data.post?.channel_id === channelId) {
                 setPosts((prev) => prev.map((p) => (p.post_id === data.post.post_id ? settle(p, data.post) : p)));
             } else if (type === "channel_post_deleted" && data.channel_id === channelId) {
+                forgetMessageMedia(-channelId, data.post_id);
                 setPosts((prev) => prev.filter((p) => p.post_id !== data.post_id));
             } else if (type === "channel_updated" && data.channel?.channel_id === channelId) {
                 update(sharedFields(data.channel));
@@ -1282,6 +1285,8 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                 />
             )}
             <div className="ch-overlay" ref={setScreen} style={paneStyle} role="dialog" aria-label={channel?.title || "Channel"}>
+                {/* тот же фон с рисунком, что и в обычных чатах (Настройки → Appearance) */}
+                <PatternBackground className="ch-pattern"/>
                 <div className="ch-bar">
                     <button type="button" className="ch-icon-btn" aria-label="Back" onClick={() => onClose(false)}><ArrowBackIcon/></button>
                     <img className="ch-bar-avatar" src={channelAvatar(channel || {title: ""})} alt=""/>

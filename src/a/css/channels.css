@@ -422,3 +422,8 @@
 .ch-footer-btn { width: 100%; min-width: 0; padding: 15px 22px; border: 0; border-radius: 0; background: transparent; color: var(--fg-accent2); font: inherit; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; font-size: 0.9rem; cursor: pointer; transition: background-color 0.15s ease; }
 .ch-footer-btn:hover { background: rgba(var(--fg-accent2-rgb), 0.12); }
 .ch-footer-btn.is-primary { background: transparent; color: var(--fg-accent2); }
+
+/* Фон с рисунком внутри экрана канала/группы — под всем содержимым, как в чатах */
+.ch-overlay { isolation: isolate; }
+.ch-overlay .fg-pattern-bg { position: absolute; z-index: -1; opacity: 1; animation: none; }
+.ch-overlay .fg-pattern-svg { opacity: 1; }
