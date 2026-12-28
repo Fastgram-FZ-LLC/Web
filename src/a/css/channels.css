@@ -400,3 +400,25 @@
     .gs-page, .gs-hub-row, .gs-link, .gs-entry, .gs-skeleton > span, .gs-skeleton i { animation: none; }
     .gs-toggle::after, .gs-hub-arrow, .gs-hub-row .gs-tile { transition: none; }
 }
+
+/* ---- как в Telegram ---- */
+/* Строка сообщения: в группе слева аватарка (у последнего сообщения серии), справа — пузырь. */
+.ch-line { display: flex; align-items: flex-end; gap: 8px; align-self: flex-start; max-width: 100%; }
+.ch-line.is-me { align-self: flex-end; }
+.ch-line.is-first { margin-top: 6px; }
+.ch-line .ch-msg { align-self: auto !important; }
+.ch-face { flex: none; width: 34px; height: 34px; }
+.ch-face img { display: block; width: 34px; height: 34px; border-radius: 50%; object-fit: cover; }
+.ch-posts-inner .ch-line .ch-msg { max-width: min(100%, 30rem) !important; }
+.ch-posts-inner .ch-line { max-width: min(86%, calc(30rem + 42px)); }
+/* имя автора — своим цветом, без аватарки внутри */
+.ch-post-author { font-size: 0.82rem; font-weight: 700; margin-bottom: 2px; line-height: 1.25; }
+/* Канал: все посты слева и пошире, без галочек и имён — как в Telegram */
+.ch-posts-inner .ch-line:not(.is-me) .ch-msg.is-channel-post { max-width: 100% !important; }
+.ch-posts-inner .ch-line:has(.is-channel-post) { max-width: min(94%, 34rem); }
+.ch-msg.is-channel-post .ch-post-text { line-height: 1.42; }
+/* Нижняя панель канала и «Join»: полоса с текстовой кнопкой по центру */
+.ch-footer { padding: 0; border-top: 0; background: var(--fg-glass-bg); -webkit-backdrop-filter: var(--fg-glass-blur); backdrop-filter: var(--fg-glass-blur); box-shadow: 0 -1px 0 rgba(var(--fg-ink-rgb), 0.12); }
+.ch-footer-btn { width: 100%; min-width: 0; padding: 15px 22px; border: 0; border-radius: 0; background: transparent; color: var(--fg-accent2); font: inherit; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; font-size: 0.9rem; cursor: pointer; transition: background-color 0.15s ease; }
+.ch-footer-btn:hover { background: rgba(var(--fg-accent2-rgb), 0.12); }
+.ch-footer-btn.is-primary { background: transparent; color: var(--fg-accent2); }

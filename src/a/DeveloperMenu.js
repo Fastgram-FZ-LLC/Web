@@ -1,3 +1,4 @@
+import {APP_VERSION} from "../version";
 import React, {useEffect, useState} from 'react';
 import {getWSInfo} from '../utils/Websocket';
 
@@ -7,7 +8,7 @@ const SIDEBAR_WIDTH_KEY = "fg-sidebar-width";
 function collectInfo() {
     return {
         client: {
-            version: localStorage.getItem("DEVICE_VERSION") || "1.0",
+            version: localStorage.getItem("DEVICE_VERSION") || APP_VERSION,
             type: (localStorage.getItem("current_version") || "a").toUpperCase(),
             build: process.env.NODE_ENV,
             userAgent: navigator.userAgent,

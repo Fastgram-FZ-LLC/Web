@@ -11,11 +11,12 @@ import {startEmojiCache} from "./utils/EmojiCache";
 import "./a/css/themes.css";
 import {applyStoredTheme} from "./utils/Themes";
 import {captureDeepLink} from "./utils/DeepLink";
+import {APP_VERSION} from "./version";
 
 
 // localStorage.clear();
 localStorage.setItem("DEVICE_DESC", "Fastgram Official Web client");
-localStorage.setItem("DEVICE_VERSION", "1.0");
+localStorage.setItem("DEVICE_VERSION", APP_VERSION);
 
 captureDeepLink(); // fast.pp.ua/username → /?to=username
 applyStoredTheme(); // цвета выбранной темы — до первого кадра

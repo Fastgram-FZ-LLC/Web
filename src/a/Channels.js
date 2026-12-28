@@ -136,6 +136,13 @@ function dayLabel(seconds) {
     return d.toLocaleDateString([], {day: "numeric", month: "long", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric"});
 }
 
+// Цвет имени автора в группе — постоянный для человека, как в Telegram.
+const NAME_COLORS = ["#ff845e", "#9ad164", "#e5ca77", "#5caffa", "#b694f9", "#ff8aac", "#4dd9d1"];
+function nameColor(id) {
+    const n = Math.abs(Number(id) || 0);
+    return NAME_COLORS[n % NAME_COLORS.length];
+}
+
 function membersLabel(count, group = false) {
     const word = group ? "member" : "subscriber";
     return `${count} ${count === 1 ? word : word + "s"}`;
@@ -1338,18 +1345,30 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                         {rows.map((day) => (
                             <div key={day.key} className="ch-day-group">
                                 <div className="ch-day"><span>{day.label}</span></div>
-                                {day.posts.map((post) => (post.content_type === "service" ? (
-                                    <div key={post.post_id} data-post-id={post.post_id} className="ch-service"><span>{post.text}</span></div>
-                                ) : (
+                                {day.posts.map((post, pi) => {
+                                    if (post.content_type === "service") {
+                                        return <div key={post.post_id} data-post-id={post.post_id} className="ch-service"><span>{post.text}</span></div>;
+                                    }
+                                    // серия сообщений одного автора: имя — над первым, аватарка — рядом с последним
+                                    const sameAs = (other) => other && other.content_type !== "service" && other.author_id === post.author_id;
+                                    const firstOfRun = !sameAs(day.posts[pi - 1]);
+                                    const lastOfRun = !sameAs(day.posts[pi + 1]);
+                                    const mine = group && post.author_id === me;
+                                    const showFace = group && !mine;
+                                    return (
+                                    <div key={post.ckey || post.post_id} className={`ch-line${mine ? " is-me" : ""}${firstOfRun ? " is-first" : ""}`}>
+                                    {showFace && (
+                                        <span className="ch-face" aria-hidden="true">
+                                            {lastOfRun && <img src={avatarSrc({avatar_base64: faces[post.author_id] || null, name: post.author_name || "User", id: post.author_id})} alt=""/>}
+                                        </span>
+                                    )}
                                     <article
-                                        key={post.ckey || post.post_id}
                                         data-post-id={post.post_id}
                                         {...postHandlers(post)}
-                                        className={`message ${post.author_id === me ? "MessageFromMe" : "MessageFromCompanion"} ch-msg${loading || knownRef.current.has(post.post_id) ? "" : " is-new"}${post.pending ? " is-pending" : ""}${post.failed ? " is-failed" : ""}${highlighted === post.post_id ? " is-highlighted" : ""}`}
+                                        className={`message ${group && post.author_id === me ? "MessageFromMe" : "MessageFromCompanion"} ch-msg${group ? "" : " is-channel-post"}${loading || knownRef.current.has(post.post_id) ? "" : " is-new"}${post.pending ? " is-pending" : ""}${post.failed ? " is-failed" : ""}${highlighted === post.post_id ? " is-highlighted" : ""}`}
                                     >
-                                    {group && post.author_id !== me && (
-                                        <div className="ch-post-author">
-                                            <img src={avatarSrc({avatar_base64: faces[post.author_id] || null, name: post.author_name || "User"})} alt=""/>
+                                    {group && post.author_id !== me && firstOfRun && (
+                                        <div className="ch-post-author" style={{color: nameColor(post.author_id)}}>
                                             {post.author_name || "User"}
                                         </div>
                                     )}
@@ -1371,11 +1390,13 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                                     <div className="ch-post-meta">
                                         {post.edited_at ? <span>edited</span> : null}
                                         <span>{timeLabel(post.sent_at)}</span>
-                                        {post.author_id === me && !post.pending && !post.failed && <Ticks/>}
+                                        {group && post.author_id === me && !post.pending && !post.failed && <Ticks/>}
                                         {post.failed && <span className="ch-failed">not sent</span>}
                                     </div>
                                     </article>
-                                )))}
+                                    </div>
+                                    );
+                                })}
                             </div>
                         ))}
                     </div>

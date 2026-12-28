@@ -1,3 +1,4 @@
+import {APP_VERSION} from "../version";
 import React, { useState, useEffect, useRef } from 'react';
 import IconButton from '@mui/material/IconButton';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
@@ -58,7 +59,7 @@ export default function ProfileMenu({ greeting, account, openUserMenu, setOpenUs
     const username = account?.username ? `@${account.username}` : "";
 
     // Версия клиента (её же получает сервер как device_model) и тип веб-клиента (/a).
-    const appVersion = localStorage.getItem("DEVICE_VERSION") || "1.0";
+    const appVersion = localStorage.getItem("DEVICE_VERSION") || APP_VERSION;
     const appType = (localStorage.getItem("current_version") || "a").toUpperCase();
 
     const developerMenuItem = {
