@@ -666,6 +666,14 @@ export default function MainContainer({setPage}) {
     }, [isChatOpen]);
     useEffect(() => () => document.documentElement.classList.remove("fg-chat-open"), []);
 
+    // Плавное открытие чата на компьютере: шапка и лента проявляются с лёгким
+    // подъёмом. На телефоне чат и так въезжает справа (см. CSS), там не трогаем.
+    // useLayoutEffect — чтобы первый кадр нового чата уже был прозрачным, без мигания.
+    // Лента сразу стоит внизу, ещё до первого кадра: раньше чат рисовался
+    // прокрученным в начало и через 100 мс резко перескакивал к последним сообщениям.
+    const openedChatKey = isChatOpen ? selectedChat : null;
+    const stickToEndRef = useRef(false);
+
     // Чат только что открыт (или приложение вернулось на экран): пока человек сам не прокрутил, лента
     // остаётся у последних сообщений, даже если высота растёт — догружаются сообщения, картинки,
     // шрифты. Раньше она застывала где-то посередине.
@@ -689,14 +697,6 @@ export default function MainContainer({setPage}) {
             events.forEach((name) => content.removeEventListener(name, touch));
         };
     }, [openedChatKey]);
-
-    // Плавное открытие чата на компьютере: шапка и лента проявляются с лёгким
-    // подъёмом. На телефоне чат и так въезжает справа (см. CSS), там не трогаем.
-    // useLayoutEffect — чтобы первый кадр нового чата уже был прозрачным, без мигания.
-    // Лента сразу стоит внизу, ещё до первого кадра: раньше чат рисовался
-    // прокрученным в начало и через 100 мс резко перескакивал к последним сообщениям.
-    const openedChatKey = isChatOpen ? selectedChat : null;
-    const stickToEndRef = useRef(false);
     useLayoutEffect(() => {
         if (openedChatKey == null) return undefined;
         const content = document.getElementById("ChatContent");
