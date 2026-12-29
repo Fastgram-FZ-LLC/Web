@@ -7,6 +7,9 @@ import CopyIcon from "@mui/icons-material/ContentCopyRounded";
 import ArrowBackIcon from "@mui/icons-material/ArrowBackRounded";
 import AddIcon from "@mui/icons-material/AddRounded";
 import SearchIcon from "@mui/icons-material/SearchRounded";
+import BellOffIcon from "@mui/icons-material/NotificationsOffRounded";
+import BellOnIcon from "@mui/icons-material/NotificationsActiveRounded";
+import JoinIcon from "@mui/icons-material/CampaignRounded";
 import CampaignIcon from "@mui/icons-material/CampaignRounded";
 import GroupsIcon from "@mui/icons-material/GroupsRounded";
 import VerifiedBadge from "./components/VerifiedBadge";
@@ -1498,11 +1501,15 @@ function ChannelView({channelId, initial, onClose, onChanged}) {
                 ) : channel ? (
                     <div className="ch-footer">
                         {isMember ? (
-                            <button type="button" className="ch-footer-btn" onClick={toggleMute}>
-                                {channel.is_muted ? "Unmute" : "Mute"}
+                            <button type="button" className={`ch-footer-btn is-quiet${channel.is_muted ? " is-off" : ""}`} onClick={toggleMute}>
+                                {channel.is_muted ? <BellOnIcon/> : <BellOffIcon/>}
+                                <span>{channel.is_muted ? "Unmute" : "Mute"}</span>
                             </button>
                         ) : (
-                            <button type="button" className="ch-footer-btn is-primary" onClick={join}>{group ? "Join" : "Subscribe"}</button>
+                            <button type="button" className="ch-footer-btn is-primary" onClick={join}>
+                                <JoinIcon/>
+                                <span>{group ? "Join" : "Subscribe"}</span>
+                            </button>
                         )}
                     </div>
                 ) : null}

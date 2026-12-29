@@ -4800,3 +4800,19 @@ html[data-fg-chat-gap="none"] .search-result-item {
 #LeftSideBar.is-compact .archive-row-count {
     display: none;
 }
+
+/* Счётчик непрочитанных в списке чатов: акцентная «таблетка» с кольцом цвета фона, появляется с лёгким прыжком */
+html body .unread-badge {
+    position: absolute; right: 14px; bottom: 10px; z-index: 1; box-sizing: border-box;
+    display: grid; place-items: center; align-self: auto; margin: 0;
+    min-width: 22px; width: auto; height: 22px; padding: 0 7px; border-radius: 11px;
+    background: var(--fg-accent2); color: var(--fg-bg);
+    font-size: 0.74rem; font-weight: 800; line-height: 1; letter-spacing: 0.01em; font-variant-numeric: tabular-nums;
+    box-shadow: 0 0 0 2px var(--fg-bg), 0 3px 8px rgba(var(--fg-accent2-rgb), 0.4);
+    animation: fg-unread-pop 0.28s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+    pointer-events: none;
+}
+html body .unread-badge:empty { min-width: 12px; width: 12px; height: 12px; padding: 0; border-radius: 50%; }
+html body .unread-badge.is-muted { background: rgba(var(--fg-ink-rgb), 0.38); color: var(--fg-bg); box-shadow: 0 0 0 2px var(--fg-bg); }
+@keyframes fg-unread-pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { html body .unread-badge { animation: none; } }
