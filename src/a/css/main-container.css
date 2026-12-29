@@ -4816,3 +4816,8 @@ html body .unread-badge:empty { min-width: 12px; width: 12px; height: 12px; padd
 html body .unread-badge.is-muted { background: rgba(var(--fg-ink-rgb), 0.38); color: var(--fg-bg); box-shadow: 0 0 0 2px var(--fg-bg); }
 @keyframes fg-unread-pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { html body .unread-badge { animation: none; } }
+
+/* Строка под именем: сообщение и счётчик стоят в один ряд, счётчик по центру высоты сообщения */
+.chat-item-line { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; }
+.chat-item-line > p { flex: 1 1 auto; min-width: 0; width: auto !important; margin: 0; }
+html body .chat-item-line > .unread-badge { position: static; flex: none; right: auto; bottom: auto; }

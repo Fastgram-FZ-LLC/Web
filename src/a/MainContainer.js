@@ -5000,6 +5000,7 @@ export default function MainContainer({setPage}) {
                                                             </h2>
 
 
+                                                            <div className="chat-item-line">
                                                             <p style={{
                                                                 color: "rgba(var(--fg-ink-rgb), 0.6)",
                                                                 width: "100%"
@@ -5019,6 +5020,7 @@ export default function MainContainer({setPage}) {
                                                                     {unreadCountOf(chat.chat_id) > 99 ? "99+" : unreadCountOf(chat.chat_id) || ""}
                                                                 </span>
                                                             )}
+                                                            </div>
                                                         </div>
                                                     </div>
 
