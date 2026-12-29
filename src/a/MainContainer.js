@@ -4219,7 +4219,7 @@ export default function MainContainer({setPage}) {
         const canReply = saved && !callRecord(item) && !currChatProfile?.is_blocked && !currChatProfile?.is_blocked_by_peer && !isDeletedChat(currChatProfile);
         // исправить можно своё отправленное: текст или подпись к фото
         const itemType = String(item?.contents?.type || "text");
-        const canEdit = isOwn && canReply && (itemType === "text" || itemType === "photo");
+        const canEdit = isOwn && canReply && (itemType === "text" || itemType === "photo" || itemType === "file");
         const canShowInfo = saved;
         // закрепить можно только отправленное и только там, где можно писать
         const canPin = saved && !callRecord(item) && !currChatProfile?.is_blocked && !currChatProfile?.is_blocked_by_peer && !isDeletedChat(currChatProfile);
@@ -4353,7 +4353,7 @@ export default function MainContainer({setPage}) {
         if (item.pending || item.failed || !(Number(item.id) > 0) || callRecord(item) || messagingRestricted) return false;
         if (currChatProfile?.is_blocked || currChatProfile?.is_blocked_by_peer) return false;
         const type = String(item?.contents?.type || "text");
-        if (type !== "text" && type !== "photo") return false;
+        if (type !== "text" && type !== "photo" && type !== "file") return false;
         beginEditing(item);
         return true;
     };
