@@ -9,7 +9,7 @@
     align-items: center;
     gap: 12px;
     padding: 8px 10px 8px 8px;
-    border-radius: 18px;
+    border-radius: var(--fg-r-lg);
     background: var(--fg-glass-bg, rgba(14, 22, 21, 0.92));
     border: var(--fg-glass-border, 1px solid rgba(var(--fg-ink-rgb), 0.2));
     -webkit-backdrop-filter: var(--fg-glass-blur, blur(14px));
@@ -34,7 +34,7 @@
     justify-content: center;
     width: 44px;
     height: 44px;
-    border-radius: 12px;
+    border-radius: var(--fg-r-md);
     background: rgba(var(--fg-soft-rgb), 0.22);
     color: rgb(var(--fg-soft-rgb));
 }
@@ -68,7 +68,7 @@
     margin: 0 2px;
     padding: 4px 6px;
     border: none;
-    border-radius: 10px;
+    border-radius: var(--fg-r-md);
     background: rgba(var(--fg-ink-rgb), 0.1);
     color: inherit;
     font-size: 0.72rem;

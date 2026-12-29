@@ -14,7 +14,7 @@
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    border-radius: 20px;
+    border-radius: var(--fg-r-lg);
     overflow: hidden;
     border: 1px solid transparent; /* место под рамку стекла */
     color: var(--fg-glass-text);
@@ -27,7 +27,7 @@
     position: absolute;
     inset: 0;
     box-sizing: border-box;
-    border-radius: 20px;
+    border-radius: var(--fg-r-lg);
     pointer-events: none;
     /* плотнее обычного стекла: под панелью сообщения, они не должны мешать */
     background:
@@ -54,7 +54,7 @@
     content: "";
     position: absolute;
     inset: 0;
-    border-radius: 20px;
+    border-radius: var(--fg-r-lg);
     pointer-events: none;
     box-shadow:
         0 8px 24px rgba(0, 0, 0, 0.3),
@@ -129,7 +129,7 @@
     margin: 12px 12px 8px;
     padding: 0 6px 0 12px;
     height: 38px;
-    border-radius: 999px;
+    border-radius: var(--fg-r-pill);
     background: rgba(var(--fg-ink-rgb), 0.07);
     border: 1px solid rgba(var(--fg-ink-rgb), 0.14);
     transition: border-color 0.2s ease, background-color 0.2s ease;
@@ -198,7 +198,7 @@
     height: 34px;
     padding: 0;
     border: none;
-    border-radius: 10px;
+    border-radius: var(--fg-r-md);
     background: transparent;
     font-family: var(--fg-emoji-font);
     font-size: 1.15rem;
@@ -293,7 +293,7 @@
 
 .emoji-picker-body::-webkit-scrollbar-thumb {
     border: 3px solid transparent;
-    border-radius: 999px;
+    border-radius: var(--fg-r-pill);
     background-clip: padding-box;
     background-color: rgba(var(--fg-soft-rgb), 0.3);
 }
@@ -339,7 +339,7 @@
     justify-content: center;
     padding: 0;
     border: none;
-    border-radius: 10px;
+    border-radius: var(--fg-r-md);
     background: transparent;
     font-family: var(--fg-emoji-font);
     font-size: 1.6rem;
@@ -398,7 +398,7 @@
 .emoji-picker-retry {
     padding: 6px 14px;
     border: 1px solid rgba(var(--fg-soft-rgb), 0.5);
-    border-radius: 999px;
+    border-radius: var(--fg-r-pill);
     background: rgba(var(--fg-accent2-rgb), 0.15);
     color: var(--fg-accent);
     font: inherit;

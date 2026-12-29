@@ -20,7 +20,7 @@
 .priv-add { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; border: 0; border-top: 1px solid rgba(255, 255, 255, 0.07); background: transparent; color: var(--fg-accent2); font: inherit; font-weight: 600; cursor: pointer; }
 .priv-add:hover { background: rgba(255, 255, 255, 0.05); }
 .priv-picker { border-top: 1px solid rgba(255, 255, 255, 0.07); }
-.priv-search { box-sizing: border-box; width: calc(100% - 28px); margin: 10px 14px 4px; padding: 9px 12px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px; background: rgba(255, 255, 255, 0.06); color: inherit; font: inherit; outline: none; }
+.priv-search { box-sizing: border-box; width: calc(100% - 28px); margin: 10px 14px 4px; padding: 9px 12px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: var(--fg-r-md); background: rgba(255, 255, 255, 0.06); color: inherit; font: inherit; outline: none; }
 .priv-search:focus { border-color: var(--fg-accent2); }
 .priv-candidates { max-height: 260px; overflow-y: auto; }
 .priv-candidate { display: block; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -29,17 +29,17 @@
 /* Главная страница и подстраницы */
 .priv-row-value { margin-left: auto; padding-right: 6px; font-size: 0.85rem; opacity: 0.6; white-space: nowrap; }
 .priv-avatar { flex: none; border-radius: 50%; object-fit: cover; background: rgba(255, 255, 255, 0.1); }
-.priv-action { flex: none; padding: 6px 12px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, 0.1); color: var(--fg-accent2); font: inherit; font-weight: 600; cursor: pointer; }
+.priv-action { flex: none; padding: 6px 12px; border: 0; border-radius: var(--fg-r-md); background: rgba(255, 255, 255, 0.1); color: var(--fg-accent2); font: inherit; font-weight: 600; cursor: pointer; }
 .priv-action:hover { background: rgba(255, 255, 255, 0.16); }
 .priv-action.is-primary { background: var(--fg-accent2); color: #06201a; }
 .priv-action:disabled { opacity: 0.5; cursor: default; }
-.priv-add.is-danger { color: #ff7a7a; }
+.priv-add.is-danger { color: var(--fg-danger); }
 .priv-status { display: flex; flex-direction: column; gap: 2px; padding: 4px 14px 12px; }
 .priv-status small { opacity: 0.6; }
 .priv-form { padding: 6px 0 10px; }
 .priv-field { display: flex; flex-direction: column; gap: 4px; padding: 6px 14px; font-size: 0.82rem; }
 .priv-field > span:first-child { opacity: 0.65; }
-.priv-field-box { display: flex; align-items: center; gap: 8px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px; background: rgba(255, 255, 255, 0.06); padding: 0 10px; }
+.priv-field-box { display: flex; align-items: center; gap: 8px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: var(--fg-r-md); background: rgba(255, 255, 255, 0.06); padding: 0 10px; }
 .priv-field-box:focus-within { border-color: var(--fg-accent2); }
 .priv-field-box input { flex: 1; min-width: 0; padding: 9px 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: 1rem; outline: none; }
 .priv-eye { border: 0; background: transparent; color: var(--fg-accent2); font: inherit; font-size: 0.8rem; cursor: pointer; }
@@ -53,7 +53,7 @@ html[data-fg-text-size] .message:not(.is-jumbo) {
 .text-size-card {
     margin: 0 0 6px;
     padding: 12px;
-    border-radius: 16px;
+    border-radius: var(--fg-r-lg);
     border: 1px solid rgba(var(--fg-ink-rgb), 0.08);
     background: rgba(0, 0, 0, 0.16);
 }
@@ -64,7 +64,7 @@ html[data-fg-text-size] .message:not(.is-jumbo) {
     gap: 6px;
     margin-bottom: 10px;
     padding: 10px;
-    border-radius: 12px;
+    border-radius: var(--fg-r-md);
     background: rgba(0, 0, 0, 0.2);
 }
 
@@ -172,7 +172,7 @@ html[data-fg-text-size] .message:not(.is-jumbo) {
     flex: none;
     padding: 6px 12px;
     border: 0;
-    border-radius: 10px;
+    border-radius: var(--fg-r-md);
     background: rgba(var(--fg-accent-rgb), 0.16);
     color: var(--fg-accent);
     font: inherit;

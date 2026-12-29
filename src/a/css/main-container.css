@@ -63,7 +63,7 @@
 
 #ChatList::-webkit-scrollbar-thumb {
     border: 3px solid transparent;
-    border-radius: 999px;
+    border-radius: var(--fg-r-pill);
     background-clip: padding-box;
     background-color: rgba(var(--fg-soft-rgb), 0.12);
     transition: background-color 0.2s ease;
@@ -145,7 +145,7 @@
     width: 12px;
     height: 12px;
     border-radius: 50%;
-    background: #EFBF04;
+    background: var(--fg-warning);
     box-shadow: 0 0 0 2px var(--fg-bg);
 }
 
@@ -228,7 +228,7 @@ body.is-resizing-sidebar * {
     left: 50%;
     z-index: 10100; /* и над окном профиля (10050) */
     padding: 12px 22px;
-    border-radius: 12px;
+    border-radius: var(--fg-r-md);
     color: var(--fg-ink);
     font-family: var(--fg-font-ui);
     font-size: 1rem;
@@ -333,7 +333,7 @@ body.is-resizing-sidebar * {
     gap: 10px;
     margin: auto; /* центрирует блок внутри родителя */
     padding: 10px 20px;
-    border-radius: 999px;
+    border-radius: var(--fg-r-pill);
     /* фон/рамка/тень — общий стеклянный стиль выше */
     font-family: var(--fg-font-ui);
     font-size: 1rem;
@@ -683,7 +683,7 @@ body.is-resizing-sidebar * {
 .search-info-block {
     background-color: transparent;
     color: var(--fg-ink);
-    border-radius: 10px;
+    border-radius: var(--fg-r-md);
     padding: 20px;
     width: calc(100% - 24px); /* на узком экране — не вплотную к краям */
     max-width: 400px;
@@ -698,7 +698,7 @@ body.is-resizing-sidebar * {
     flex-direction: column;
     padding: 10px 20px;
     /*background-color: ;*/
-    border-radius: 10px;
+    border-radius: var(--fg-r-md);
     margin-bottom: 0;
     margin-top: 6px !important; /* зазор между чатами в списке */
     box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
@@ -715,7 +715,7 @@ body.is-resizing-sidebar * {
     box-sizing: border-box;
     margin: 20px auto 0;
     padding: 24px 20px 22px;
-    border-radius: 16px;
+    border-radius: var(--fg-r-lg);
     background: var(--fg-glass-bg);
     border: var(--fg-glass-border);
     -webkit-backdrop-filter: var(--fg-glass-blur);
@@ -808,7 +808,7 @@ body.is-resizing-sidebar * {
     gap: 15px;
     margin-top: 14px;
     padding: 10px 20px;
-    border-radius: 10px;
+    border-radius: var(--fg-r-md);
     background: var(--fg-glass-bg);
     border: var(--fg-glass-border);
     -webkit-backdrop-filter: var(--fg-glass-blur);
@@ -842,7 +842,7 @@ body.is-resizing-sidebar * {
 
 .search-skeleton-line {
     height: 14px;
-    border-radius: 7px;
+    border-radius: var(--fg-r-sm);
 }
 
 .search-skeleton-line.is-short {
@@ -1057,7 +1057,7 @@ body.is-resizing-sidebar * {
     width: 10px;
     height: 10px;
     border-radius: 50%;
-    background: #22d17a;
+    background: var(--fg-success);
     box-shadow: 0 0 0 2px var(--fg-bg), 0 0 6px rgba(34, 209, 122, 0.55);
     pointer-events: none;
     animation: fg-online-in 0.32s cubic-bezier(0.3, 1.6, 0.5, 1) both;
@@ -1079,17 +1079,17 @@ body.is-resizing-sidebar * {
 
 /* кольцо */
 .chat-item-online-dot.is-popping::before {
-    border: 2px solid #22d17a;
+    border: 2px solid var(--fg-success);
     animation: fg-online-ring 0.42s ease-out forwards;
 }
 
 /* брызги — четыре капли по диагоналям */
 .chat-item-online-dot.is-popping::after {
     background:
-        radial-gradient(circle, #22d17a 0 1.6px, transparent 2px) 0 0 / 50% 50% no-repeat,
-        radial-gradient(circle, #22d17a 0 1.6px, transparent 2px) 100% 0 / 50% 50% no-repeat,
-        radial-gradient(circle, #22d17a 0 1.6px, transparent 2px) 0 100% / 50% 50% no-repeat,
-        radial-gradient(circle, #22d17a 0 1.6px, transparent 2px) 100% 100% / 50% 50% no-repeat;
+        radial-gradient(circle, var(--fg-success) 0 1.6px, transparent 2px) 0 0 / 50% 50% no-repeat,
+        radial-gradient(circle, var(--fg-success) 0 1.6px, transparent 2px) 100% 0 / 50% 50% no-repeat,
+        radial-gradient(circle, var(--fg-success) 0 1.6px, transparent 2px) 0 100% / 50% 50% no-repeat,
+        radial-gradient(circle, var(--fg-success) 0 1.6px, transparent 2px) 100% 100% / 50% 50% no-repeat;
     animation: fg-online-splash 0.42s ease-out forwards;
 }
 
@@ -1099,8 +1099,8 @@ body.is-resizing-sidebar * {
 }
 
 @keyframes fg-online-pop {
-    0% { transform: scale(1); background: #22d17a; }
-    35% { transform: scale(1.35); background: #22d17a; box-shadow: 0 0 0 2.5px var(--fg-bg), 0 0 12px rgba(34, 209, 122, 0.8); }
+    0% { transform: scale(1); background: var(--fg-success); }
+    35% { transform: scale(1.35); background: var(--fg-success); box-shadow: 0 0 0 2.5px var(--fg-bg), 0 0 12px rgba(34, 209, 122, 0.8); }
     55% { background: transparent; box-shadow: none; }
     100% { transform: scale(1.35); background: transparent; box-shadow: none; }
 }
@@ -1210,7 +1210,7 @@ body.is-resizing-sidebar * {
     min-height: 52px;
     padding: 0 14px 0 4px;
     box-sizing: border-box;
-    border-radius: 26px;
+    border-radius: var(--fg-r-xl);
     transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
@@ -1468,7 +1468,7 @@ body.is-resizing-sidebar * {
     margin-right: 20%;    /* фиксированный отступ справа */
     max-width: 60%; /* ограничение ширины */
     padding: 0.5rem;
-    border-radius: 8px;
+    border-radius: var(--fg-r-sm);
     word-wrap: break-word;
 
 }
@@ -1641,7 +1641,7 @@ body.is-resizing-sidebar * {
     flex-shrink: 0;
     box-sizing: border-box;
     padding: 10px 12px 8px;
-    border-radius: 14px;
+    border-radius: var(--fg-r-md);
     font-size: 1.03rem;
     line-height: 1.35;
     font-family: var(--fg-font-ui);
@@ -1677,7 +1677,7 @@ body.is-resizing-sidebar * {
 #DateSpan {
     flex-shrink: 0;
     width: fit-content;
-    border-radius: 999px;
+    border-radius: var(--fg-r-pill);
     padding: 0.5rem;
     padding-top: 0.2rem;
     padding-bottom: 0.2rem;
@@ -1700,8 +1700,8 @@ body.is-resizing-sidebar * {
     min-width: 20px;
     height: 20px;
     padding: 0 6px;
-    border-radius: 10px;
-    background: #EFBF04;
+    border-radius: var(--fg-r-md);
+    background: var(--fg-warning);
     color: #1b1600;
     font-size: 0.72rem;
     font-weight: 700;
@@ -1782,7 +1782,7 @@ body.is-resizing-sidebar * {
     left: 50%;
     z-index: 10100; /* и над окном профиля (10050) */
     padding: 12px 22px;
-    border-radius: 12px;
+    border-radius: var(--fg-r-md);
     color: var(--fg-ink);
     font-family: var(--fg-font-ui);
     font-size: 1rem;
@@ -1887,7 +1887,7 @@ body.is-resizing-sidebar * {
     gap: 10px;
     margin: auto; /* центрирует блок внутри родителя */
     padding: 10px 20px;
-    border-radius: 999px;
+    border-radius: var(--fg-r-pill);
     /* фон/рамка/тень — общий стеклянный стиль выше */
     font-family: var(--fg-font-ui);
     font-size: 1rem;
@@ -2237,7 +2237,7 @@ body.is-resizing-sidebar * {
 .search-info-block {
     background-color: transparent;
     color: var(--fg-ink);
-    border-radius: 10px;
+    border-radius: var(--fg-r-md);
     padding: 20px;
     width: calc(100% - 24px); /* на узком экране — не вплотную к краям */
     max-width: 400px;
@@ -2252,7 +2252,7 @@ body.is-resizing-sidebar * {
     flex-direction: column;
     padding: 10px 20px;
     /*background-color: ;*/
-    border-radius: 10px;
+    border-radius: var(--fg-r-md);
     margin-bottom: 0;
     margin-top: 6px !important; /* зазор между чатами в списке */
     box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
@@ -2269,7 +2269,7 @@ body.is-resizing-sidebar * {
     box-sizing: border-box;
     margin: 20px auto 0;
     padding: 24px 20px 22px;
-    border-radius: 16px;
+    border-radius: var(--fg-r-lg);
     background: var(--fg-glass-bg);
     border: var(--fg-glass-border);
     -webkit-backdrop-filter: var(--fg-glass-blur);
@@ -2362,7 +2362,7 @@ body.is-resizing-sidebar * {
     gap: 15px;
     margin-top: 14px;
     padding: 10px 20px;
-    border-radius: 10px;
+    border-radius: var(--fg-r-md);
     background: var(--fg-glass-bg);
     border: var(--fg-glass-border);
     -webkit-backdrop-filter: var(--fg-glass-blur);
@@ -2396,7 +2396,7 @@ body.is-resizing-sidebar * {
 
 .search-skeleton-line {
     height: 14px;
-    border-radius: 7px;
+    border-radius: var(--fg-r-sm);
 }
 
 .search-skeleton-line.is-short {
@@ -2611,7 +2611,7 @@ body.is-resizing-sidebar * {
     width: 10px;
     height: 10px;
     border-radius: 50%;
-    background: #22d17a;
+    background: var(--fg-success);
     box-shadow: 0 0 0 2px var(--fg-bg), 0 0 6px rgba(34, 209, 122, 0.55);
     pointer-events: none;
     animation: fg-online-in 0.32s cubic-bezier(0.3, 1.6, 0.5, 1) both;
@@ -2633,17 +2633,17 @@ body.is-resizing-sidebar * {
 
 /* кольцо */
 .chat-item-online-dot.is-popping::before {
-    border: 2px solid #22d17a;
+    border: 2px solid var(--fg-success);
     animation: fg-online-ring 0.42s ease-out forwards;
 }
 
 /* брызги — четыре капли по диагоналям */
 .chat-item-online-dot.is-popping::after {
     background:
-        radial-gradient(circle, #22d17a 0 1.6px, transparent 2px) 0 0 / 50% 50% no-repeat,
-        radial-gradient(circle, #22d17a 0 1.6px, transparent 2px) 100% 0 / 50% 50% no-repeat,
-        radial-gradient(circle, #22d17a 0 1.6px, transparent 2px) 0 100% / 50% 50% no-repeat,
-        radial-gradient(circle, #22d17a 0 1.6px, transparent 2px) 100% 100% / 50% 50% no-repeat;
+        radial-gradient(circle, var(--fg-success) 0 1.6px, transparent 2px) 0 0 / 50% 50% no-repeat,
+        radial-gradient(circle, var(--fg-success) 0 1.6px, transparent 2px) 100% 0 / 50% 50% no-repeat,
+        radial-gradient(circle, var(--fg-success) 0 1.6px, transparent 2px) 0 100% / 50% 50% no-repeat,
+        radial-gradient(circle, var(--fg-success) 0 1.6px, transparent 2px) 100% 100% / 50% 50% no-repeat;
     animation: fg-online-splash 0.42s ease-out forwards;
 }
 
@@ -2653,8 +2653,8 @@ body.is-resizing-sidebar * {
 }
 
 @keyframes fg-online-pop {
-    0% { transform: scale(1); background: #22d17a; }
-    35% { transform: scale(1.35); background: #22d17a; box-shadow: 0 0 0 2.5px var(--fg-bg), 0 0 12px rgba(34, 209, 122, 0.8); }
+    0% { transform: scale(1); background: var(--fg-success); }
+    35% { transform: scale(1.35); background: var(--fg-success); box-shadow: 0 0 0 2.5px var(--fg-bg), 0 0 12px rgba(34, 209, 122, 0.8); }
     55% { background: transparent; box-shadow: none; }
     100% { transform: scale(1.35); background: transparent; box-shadow: none; }
 }
@@ -2764,7 +2764,7 @@ body.is-resizing-sidebar * {
     min-height: 52px;
     padding: 0 14px 0 4px;
     box-sizing: border-box;
-    border-radius: 26px;
+    border-radius: var(--fg-r-xl);
     transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
@@ -3022,7 +3022,7 @@ body.is-resizing-sidebar * {
     margin-right: 20%;    /* фиксированный отступ справа */
     max-width: 60%; /* ограничение ширины */
     padding: 0.5rem;
-    border-radius: 8px;
+    border-radius: var(--fg-r-sm);
     word-wrap: break-word;
 
 }
@@ -3195,7 +3195,7 @@ body.is-resizing-sidebar * {
     flex-shrink: 0;
     box-sizing: border-box;
     padding: 10px 12px 8px;
-    border-radius: 14px;
+    border-radius: var(--fg-r-md);
     font-size: 1.03rem;
     line-height: 1.35;
     font-family: var(--fg-font-ui);
@@ -3231,7 +3231,7 @@ body.is-resizing-sidebar * {
 #DateSpan {
     flex-shrink: 0;
     width: fit-content;
-    border-radius: 999px;
+    border-radius: var(--fg-r-pill);
     padding: 0.5rem;
     padding-top: 0.2rem;
     padding-bottom: 0.2rem;
@@ -3247,7 +3247,7 @@ body.is-resizing-sidebar * {
 .unread-badge {
     width: 10px;
     height: 10px;
-    background: #EFBF04;
+    background: var(--fg-warning);
     border-radius: 50%;
     display: inline-block;
     align-self: flex-end;
@@ -3407,7 +3407,7 @@ padding-top: -50%;
 #ChatContent::-webkit-scrollbar-thumb {
     /* прозрачная рамка сужает видимый ползунок до 4px и отодвигает его от края */
     border: 3px solid transparent;
-    border-radius: 999px;
+    border-radius: var(--fg-r-pill);
     background-clip: padding-box;
     background-color: rgba(var(--fg-soft-rgb), 0.18);
     transition: background-color 0.2s ease;
@@ -3808,7 +3808,7 @@ padding-top: -50%;
     height: 20px;
     padding: 0 6px;
     box-sizing: border-box;
-    border-radius: 10px;
+    border-radius: var(--fg-r-md);
     background: linear-gradient(135deg, var(--fg-accent) 0%, var(--fg-deep) 100%);
     box-shadow: 0 2px 8px rgba(var(--fg-deep-rgb), 0.45);
     color: var(--fg-on-accent);
@@ -3859,7 +3859,7 @@ padding-top: -50%;
     right: 0;
     bottom: 0;
     padding: 1px 7px;
-    border-radius: 10px;
+    border-radius: var(--fg-r-md);
     font-size: 0.72rem;
     color: rgba(var(--fg-ink-rgb), 0.85);
     background: rgba(var(--fg-dark-rgb), 0.5);
@@ -3910,7 +3910,7 @@ padding-top: -50%;
     width: 95%;
     margin: 8px auto 6px;
     padding: 10px 10px 10px 12px;
-    border-radius: 14px;
+    border-radius: var(--fg-r-md);
     background:
         linear-gradient(rgba(var(--fg-accent-rgb), 0.1), rgba(var(--fg-accent-rgb), 0.1)),
         rgb(var(--fg-dark-rgb));
@@ -3967,7 +3967,7 @@ html[data-fg-chat-gap="none"] .notif-banner {
     flex-shrink: 0;
     padding: 6px 14px;
     border: none;
-    border-radius: 999px;
+    border-radius: var(--fg-r-pill);
     background: var(--fg-accent);
     color: #06201a;
     font: inherit;
@@ -4179,7 +4179,7 @@ html[data-fg-chat-gap="none"] .notif-banner {
 
 .chat-msg-search-results::-webkit-scrollbar-thumb {
     border: 2px solid transparent;
-    border-radius: 999px;
+    border-radius: var(--fg-r-pill);
     background-clip: padding-box;
     background-color: rgba(var(--fg-soft-rgb), 0.3);
 }
@@ -4232,7 +4232,7 @@ html[data-fg-chat-gap="none"] .notif-banner {
     align-items: center;
     gap: 10px;
     padding: 8px 6px 8px 14px;
-    border-radius: 16px;
+    border-radius: var(--fg-r-lg);
     background: var(--fg-glass-bg);
     border: var(--fg-glass-border);
     -webkit-backdrop-filter: var(--fg-glass-blur);
@@ -4301,7 +4301,7 @@ html[data-fg-chat-gap="none"] .notif-banner {
     gap: 6px;
     margin: 4px 0;
     padding: 4px 12px 4px 9px;
-    border-radius: 999px;
+    border-radius: var(--fg-r-pill);
     background: var(--fg-glass-bg);
     border: var(--fg-glass-border);
     -webkit-backdrop-filter: var(--fg-glass-blur);
@@ -4482,7 +4482,7 @@ html[data-fg-chat-gap="none"] .notif-banner {
     margin: 0 auto;
     overflow: hidden;
     border: var(--fg-glass-border);
-    border-radius: 18px;
+    border-radius: var(--fg-r-lg);
     background: var(--fg-glass-bg);
     -webkit-backdrop-filter: var(--fg-glass-blur);
     backdrop-filter: var(--fg-glass-blur);
@@ -4651,7 +4651,7 @@ html[data-fg-chat-gap="none"] .notif-banner {
     align-items: center;
     gap: 10px;
     padding: 8px 12px 8px 8px;
-    border-radius: 14px;
+    border-radius: var(--fg-r-md);
     border: 1px dashed rgba(var(--fg-ink-rgb), 0.25);
     background: rgba(var(--fg-ink-rgb), 0.06);
     text-align: left;
@@ -4719,7 +4719,7 @@ html[data-fg-chat-gap="none"] .search-result-item {
     flex: none;
     width: 40px;
     height: 24px;
-    border-radius: 12px;
+    border-radius: var(--fg-r-md);
     background: rgba(var(--fg-ink-rgb), 0.22);
     transition: background-color 0.18s ease;
 }
@@ -4787,7 +4787,7 @@ html[data-fg-chat-gap="none"] .search-result-item {
     flex: none;
     min-width: 22px;
     padding: 0 7px;
-    border-radius: 11px;
+    border-radius: var(--fg-r-md);
     background: rgba(var(--fg-ink-rgb), 0.16);
     color: var(--fg-ink);
     font-size: 0.78rem;
@@ -4805,7 +4805,7 @@ html[data-fg-chat-gap="none"] .search-result-item {
 html body .unread-badge {
     position: absolute; right: 14px; bottom: 10px; z-index: 1; box-sizing: border-box;
     display: grid; place-items: center; align-self: auto; margin: 0;
-    min-width: 22px; width: auto; height: 22px; padding: 0 7px; border-radius: 11px;
+    min-width: 22px; width: auto; height: 22px; padding: 0 7px; border-radius: var(--fg-r-md);
     background: var(--fg-accent2); color: var(--fg-bg);
     font-size: 0.74rem; font-weight: 800; line-height: 1; letter-spacing: 0.01em; font-variant-numeric: tabular-nums;
     box-shadow: 0 0 0 2px var(--fg-bg), 0 3px 8px rgba(var(--fg-accent2-rgb), 0.4);

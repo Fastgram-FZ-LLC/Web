@@ -31,7 +31,7 @@
     align-items: center;
     width: min(380px, calc(100vw - 24px));
     padding: 20px 22px 10px;
-    border-radius: 16px;
+    border-radius: var(--fg-r-lg);
     border: 1px solid rgba(var(--fg-ink-rgb), 0.3);
     background:
         linear-gradient(180deg, rgba(var(--fg-sheen-rgb), 0.1) 0%, rgba(var(--fg-sheen-rgb), 0.02) 40%, rgba(var(--fg-sheen-rgb), 0.04) 100%),
@@ -93,16 +93,16 @@
 }
 
 .swal2-container .swal2-icon.swal2-warning {
-    border-color: #ffb84d;
-    color: #ffb84d;
+    border-color: var(--fg-warning);
+    color: var(--fg-warning);
 }
 
 .swal2-container .swal2-icon.swal2-error {
-    border-color: #ff6b6b;
+    border-color: var(--fg-danger);
 }
 
 .swal2-container .swal2-icon.swal2-error [class^="swal2-x-mark-line"] {
-    background-color: #ff6b6b;
+    background-color: var(--fg-danger);
 }
 
 .swal2-container .swal2-icon.swal2-info,
@@ -179,7 +179,7 @@
     margin: 0;
     padding: 9px 16px;
     border: none;
-    border-radius: 10px;
+    border-radius: var(--fg-r-md);
     background: transparent !important; /* перебиваем confirmButtonColor */
     box-shadow: none !important;
     color: var(--fg-accent);
@@ -209,7 +209,7 @@
 
 /* опасное действие (например, «удалить у всех») — красным */
 .swal2-container .swal2-styled.fg-swal-danger {
-    color: #ff6b6b;
+    color: var(--fg-danger);
 }
 
 .swal2-container .swal2-styled.fg-swal-danger:hover,
@@ -229,7 +229,7 @@
 .swal2-container .swal2-textarea,
 .swal2-container .swal2-select {
     border: 1px solid rgba(var(--fg-ink-rgb), 0.18);
-    border-radius: 12px;
+    border-radius: var(--fg-r-md);
     background: rgba(var(--fg-ink-rgb), 0.05);
     color: var(--fg-ink);
     box-shadow: none;
@@ -237,7 +237,7 @@
 
 .swal2-container .swal2-validation-message {
     background: rgba(255, 92, 92, 0.12);
-    color: #ff6b6b;
+    color: var(--fg-danger);
 }
 
 @media (prefers-reduced-motion: reduce) {

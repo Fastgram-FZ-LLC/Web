@@ -207,7 +207,7 @@
     display: flex;
     flex-direction: column;
     padding: 4px;
-    border-radius: 14px;
+    border-radius: var(--fg-r-md);
     /* общий стеклянный стиль (переменные в main-container.css) */
     background: var(--fg-glass-bg);
     border: var(--fg-glass-border);
@@ -223,7 +223,7 @@
     width: 100%;
     padding: 9px 10px;
     border: none;
-    border-radius: 10px;
+    border-radius: var(--fg-r-md);
     background: transparent;
     color: var(--fg-ink);
     font: inherit;
@@ -245,7 +245,7 @@
     width: 38px;
     height: 38px;
     flex: 0 0 38px;
-    border-radius: 11px;
+    border-radius: var(--fg-r-md);
     background: linear-gradient(135deg, rgba(var(--fg-accent2-rgb), 0.22), rgba(var(--fg-accent2-rgb), 0.08));
     color: var(--fg-accent);
     transition: transform 0.15s ease;
@@ -292,12 +292,12 @@
 }
 
 .profile-menu-item.is-danger {
-    color: #ff8a80;
+    color: var(--fg-danger);
 }
 
 .profile-menu-item.is-danger .profile-menu-item-icon {
     background: rgba(255, 138, 128, 0.12);
-    color: #ff8a80;
+    color: var(--fg-danger);
 }
 
 .profile-menu-item.is-danger:hover,
@@ -314,7 +314,7 @@
     align-self: center;
     padding: 6px 12px;
     border: none;
-    border-radius: 8px;
+    border-radius: var(--fg-r-sm);
     background: transparent;
     text-align: center;
     color: var(--fg-ink);
@@ -396,7 +396,7 @@
 
 .dev-status {
     font-weight: 700;
-    color: #ff8a80;
+    color: var(--fg-danger);
 }
 
 .dev-status.is-ok {
@@ -411,7 +411,7 @@
 
 .dev-btn {
     padding: 9px 12px;
-    border-radius: 10px;
+    border-radius: var(--fg-r-md);
     border: 1px solid rgba(var(--fg-ink-rgb), 0.35);
     background: rgba(var(--fg-ink-rgb), 0.06);
     color: var(--fg-ink);
@@ -500,7 +500,7 @@
     min-height: 38px;
     padding: 8px 12px;
     border: none;
-    border-radius: 10px;
+    border-radius: var(--fg-r-md);
     background: transparent;
     color: var(--fg-ink);
     font: inherit;
@@ -541,7 +541,7 @@
     width: 72px;
     height: 72px;
     margin-bottom: 8px;
-    border-radius: 22px;
+    border-radius: var(--fg-r-xl);
     background: linear-gradient(135deg, rgba(var(--fg-accent2-rgb), 0.24), rgba(var(--fg-accent2-rgb), 0.08));
     border: var(--fg-glass-border);
     color: var(--fg-accent);
@@ -566,7 +566,7 @@
 .devices-skeleton {
     height: 44px;
     margin: 4px;
-    border-radius: 10px;
+    border-radius: var(--fg-r-md);
     background: linear-gradient(90deg, rgba(var(--fg-sheen-rgb), 0.04), rgba(var(--fg-sheen-rgb), 0.1), rgba(var(--fg-sheen-rgb), 0.04));
     background-size: 200% 100%;
     animation: fg-devices-shimmer 1.2s linear infinite;
@@ -669,7 +669,7 @@
 .account-link {
     padding: 5px 10px;
     border: none;
-    border-radius: 999px;
+    border-radius: var(--fg-r-pill);
     background: transparent;
     color: var(--fg-accent2);
     font: inherit;
@@ -686,7 +686,7 @@
 }
 
 .account-link.is-danger {
-    color: #ff8a80;
+    color: var(--fg-danger);
 }
 
 .account-link.is-danger:hover:not(:disabled),
@@ -772,7 +772,7 @@
 }
 
 .account-hint.is-error {
-    color: #ff8a80;
+    color: var(--fg-danger);
 }
 
 .account-hint.is-ok {
@@ -809,7 +809,7 @@
     gap: 10px;
     margin-top: 4px;
     padding: 10px 8px 10px 12px;
-    border-radius: 14px;
+    border-radius: var(--fg-r-md);
     background: rgba(255, 138, 128, 0.1);
     border: 1px solid rgba(255, 138, 128, 0.35);
     -webkit-backdrop-filter: var(--fg-glass-blur);
@@ -824,7 +824,7 @@
     flex: 0 0 auto;
     font-size: 1.15rem;
     margin-top: 1px;
-    color: #ff8a80;
+    color: var(--fg-danger);
 }
 
 .devices-error-text {
@@ -867,7 +867,7 @@
     text-align: center;
     margin: 12px 4px 4px;
     padding: 26px 18px 18px;
-    border-radius: 18px;
+    border-radius: var(--fg-r-lg);
     color: var(--fg-glass-text);
     background: var(--fg-glass-bg);
     border: var(--fg-glass-border);
@@ -887,7 +887,7 @@
     background: var(--fg-glass-bg);
     border: var(--fg-glass-border);
     box-shadow: var(--fg-glass-shadow);
-    color: #ff8a80;
+    color: var(--fg-danger);
 }
 
 .logout-confirm-icon .MuiSvgIcon-root {
@@ -930,7 +930,7 @@
 .logout-btn {
     width: 100%;
     padding: 11px 16px;
-    border-radius: 999px;
+    border-radius: var(--fg-r-pill);
     background: var(--fg-glass-bg);
     border: var(--fg-glass-border);
     -webkit-backdrop-filter: var(--fg-glass-blur);
@@ -952,7 +952,7 @@
 }
 
 .logout-btn.is-danger {
-    color: #ff8a80;
+    color: var(--fg-danger);
 }
 
 .logout-btn.is-danger:hover:not(:disabled),
@@ -979,7 +979,7 @@ html.fg-logging-out body {
 }
 
 .profile-menu-panel .MuiListItemButton-root {
-    border-radius: 10px;
+    border-radius: var(--fg-r-md);
 }
 
 .profile-menu-panel .MuiListItemButton-root:hover {
@@ -1005,7 +1005,7 @@ html.fg-logging-out body {
 
 .profile-menu-panel .MuiInputBase-root {
     background: rgba(var(--fg-ink-rgb), 0.05) !important;
-    border-radius: 10px;
+    border-radius: var(--fg-r-md);
 }
 
 .profile-menu-panel .MuiOutlinedInput-notchedOutline {
@@ -1043,7 +1043,7 @@ html.fg-logging-out body {
     gap: 8px;
     padding: 8px 8px 10px;
     border: 1px solid rgba(var(--fg-ink-rgb), 0.18);
-    border-radius: 14px;
+    border-radius: var(--fg-r-md);
     background: rgba(var(--fg-ink-rgb), 0.05);
     color: var(--fg-ink);
     font: inherit;
@@ -1059,14 +1059,14 @@ html.fg-logging-out body {
     display: block;
     height: 64px;
     overflow: hidden;
-    border-radius: 9px;
+    border-radius: var(--fg-r-sm);
     background: linear-gradient(180deg, var(--tp-bg-top), var(--tp-bg));
     border: 1px solid rgba(128, 128, 128, 0.35);
 }
 .theme-preview-bubble {
     position: absolute;
     height: 14px;
-    border-radius: 7px;
+    border-radius: var(--fg-r-sm);
 }
 .theme-preview-bubble.is-in { left: 8px; top: 10px; width: 46%; background: var(--tp-glass); border: 1px solid rgba(128, 128, 128, 0.3); }
 .theme-preview-bubble.is-out { right: 8px; top: 32px; width: 40%; background: var(--tp-bubble); }

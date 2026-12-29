@@ -34,6 +34,30 @@
     --fg-night-darker-rgb: 4, 18, 15;
 }
 
+/* Единые шкалы: радиусы, отступы, движение и смысловые цвета. Значения в стилях берутся отсюда,
+   а не пишутся числами. Тот же набор — в приложении Android (ui/theme/Tokens.kt). */
+:root {
+    --fg-r-sm: 8px;
+    --fg-r-md: 12px;
+    --fg-r-lg: 16px;
+    --fg-r-xl: 24px;
+    --fg-r-pill: 999px;
+    --fg-s1: 4px;
+    --fg-s2: 8px;
+    --fg-s3: 12px;
+    --fg-s4: 16px;
+    --fg-s5: 24px;
+    --fg-s6: 32px;
+    --fg-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --fg-dur: 180ms;
+    --fg-danger: #ff6b6b;
+    --fg-danger-rgb: 255, 107, 107;
+    --fg-warning: #ffb84d;
+    --fg-warning-rgb: 255, 184, 77;
+    --fg-success: #3ed68c;
+    --fg-success-rgb: 62, 214, 140;
+}
+
 /* «Плеск» при смене оформления: круг нового вида растёт из точки клика. */
 ::view-transition-old(root),
 ::view-transition-new(root) {

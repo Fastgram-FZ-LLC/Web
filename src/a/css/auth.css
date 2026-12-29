@@ -188,14 +188,14 @@ form.MuiPaper-root {
 .MuiSelect-root {
     background: #4b4b4b;
     color: #B0CFFF;
-    border-radius: 15px;
+    border-radius: var(--fg-r-lg);
     min-width: 35%;  /* чтобы не сжимался слишком */
 }
 
 /* TextField */
 .MuiOutlinedInput-root {
     background: #4b4b4b;
-    border-radius: 15px;
+    border-radius: var(--fg-r-lg);
     color: #FFFFFF;
     width: 100%;
 }
@@ -236,7 +236,7 @@ form.MuiPaper-root {
 #auth-container .auth-plain-field.MuiOutlinedInput-root,
 #auth-container .auth-plain-field .MuiOutlinedInput-root {
     background-color: rgba(255, 255, 255, 0.045) !important;
-    border-radius: 14px !important;
+    border-radius: var(--fg-r-md) !important;
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
     transition: background-color 0.2s ease, box-shadow 0.25s ease;
@@ -244,7 +244,7 @@ form.MuiPaper-root {
 
 #auth-container .auth-plain-field .MuiOutlinedInput-notchedOutline {
     border: 1px solid rgba(176, 207, 255, 0.2) !important;
-    border-radius: 14px !important;
+    border-radius: var(--fg-r-md) !important;
     transition: border-color 0.2s ease;
 }
 
@@ -437,7 +437,7 @@ form.MuiPaper-root {
 /* Кнопка */
 button.MuiButton-root {
     width: 100%;
-    border-radius: 12px;
+    border-radius: var(--fg-r-md);
     color: white;
     font-size: clamp(1rem, 2vw, 1.25rem);
     font-weight: 500;
@@ -463,7 +463,7 @@ button.MuiButton-root:hover {
 /* Кнопка на экране входа — в тон полям: бирюзово-синий градиент. */
 #auth-container button.MuiButton-root {
     min-height: 52px;
-    border-radius: 14px;
+    border-radius: var(--fg-r-md);
     background-image: linear-gradient(100deg, #14b8a6 0%, #1d8fe0 100%);
     background-color: transparent !important;
     box-shadow: 0 8px 24px rgba(var(--fg-accent2-rgb), 0.25);

@@ -30,7 +30,7 @@
     right: 10px;
     bottom: 10px;
     padding: 2px 7px;
-    border-radius: 999px;
+    border-radius: var(--fg-r-pill);
     background: rgba(0, 0, 0, 0.45);
     color: #fff;
     z-index: 2;
@@ -39,7 +39,7 @@
 .msg-photos {
     display: grid;
     gap: 3px;
-    border-radius: 11px;
+    border-radius: var(--fg-r-md);
     overflow: hidden;
 }
 
@@ -156,7 +156,7 @@
     z-index: 2;
     min-width: 52px;
     padding: 5px 10px;
-    border-radius: 999px;
+    border-radius: var(--fg-r-pill);
     transform: translate(-50%, -50%);
     background: rgba(0, 0, 0, 0.45);
     color: #fff;
@@ -223,7 +223,7 @@
     max-width: 100%;
     padding: 8px;
     overflow-x: auto;
-    border-radius: 16px;
+    border-radius: var(--fg-r-lg);
     background: var(--fg-glass-bg);
     border: var(--fg-glass-border);
     -webkit-backdrop-filter: var(--fg-glass-blur);
@@ -242,7 +242,7 @@
     flex: 0 0 auto;
     width: 72px;
     height: 72px;
-    border-radius: 10px;
+    border-radius: var(--fg-r-md);
     overflow: hidden;
     background: rgba(255, 255, 255, 0.06);
 }
@@ -261,7 +261,7 @@
 }
 
 .composer-attachment.is-failed {
-    outline: 2px solid #ff6b6b;
+    outline: 2px solid var(--fg-danger);
 }
 
 .composer-attachment .msg-photo-spinner {
@@ -306,7 +306,7 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    border-radius: 16px;
+    border-radius: var(--fg-r-lg);
     background: var(--fg-glass-bg);
     border: var(--fg-glass-border);
     -webkit-backdrop-filter: var(--fg-glass-blur);
@@ -337,7 +337,7 @@
     max-width: 230px;
     height: 44px;
     padding: 0 30px 0 8px;
-    border-radius: 10px;
+    border-radius: var(--fg-r-md);
     background: rgba(255, 255, 255, 0.06);
 }
 
@@ -463,7 +463,7 @@
     align-items: center;
     justify-content: center;
     border: 2px dashed rgba(var(--fg-accent-rgb), 0.7);
-    border-radius: 18px;
+    border-radius: var(--fg-r-lg);
     background: rgba(var(--fg-night-dark-rgb), 0.72);
     color: var(--fg-accent);
     font-family: var(--fg-font-display);
@@ -651,7 +651,7 @@
     min-width: 34px;
     padding: 3px 6px;
     border: none;
-    border-radius: 10px;
+    border-radius: var(--fg-r-md);
     background: rgba(var(--fg-soft-rgb), 0.22);
     color: inherit;
     font-size: 0.75rem;
@@ -666,7 +666,7 @@
     min-width: 220px;
     max-height: 540px;
     overflow: hidden;
-    border-radius: 16px;
+    border-radius: var(--fg-r-lg);
     background: #050b0a;
     cursor: pointer;
     isolation: isolate;
@@ -764,7 +764,7 @@
     left: 8px;
     bottom: 8px;
     padding: 2px 8px;
-    border-radius: 999px;
+    border-radius: var(--fg-r-pill);
     background: rgba(0, 0, 0, 0.55);
     color: #fff;
     font-size: 0.75rem;
@@ -790,7 +790,7 @@
     width: min(96vw, 1280px);
     height: min(88vh, 760px);
     overflow: hidden;
-    border-radius: 18px;
+    border-radius: var(--fg-r-lg);
     background: #000;
     box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
     user-select: none;
@@ -827,7 +827,7 @@
     height: 40px;
     padding: 0 8px;
     border: none;
-    border-radius: 12px;
+    border-radius: var(--fg-r-md);
     background: transparent;
     color: #fff;
     cursor: pointer;
@@ -849,7 +849,7 @@
     width: 100%;
     height: 4px;
     overflow: hidden;
-    border-radius: 999px;
+    border-radius: var(--fg-r-pill);
     background: rgba(255, 255, 255, 0.22);
     transition: height 0.12s ease;
 }
@@ -874,7 +874,7 @@
     position: absolute;
     bottom: 26px;
     padding: 2px 8px;
-    border-radius: 8px;
+    border-radius: var(--fg-r-sm);
     background: rgba(0, 0, 0, 0.8);
     font-size: 0.78rem;
     font-variant-numeric: tabular-nums;
@@ -890,7 +890,7 @@
     opacity: 0;
     appearance: none;
     -webkit-appearance: none;
-    border-radius: 999px;
+    border-radius: var(--fg-r-pill);
     background: linear-gradient(to right, rgb(var(--fg-soft-rgb)) var(--v), rgba(255, 255, 255, 0.25) var(--v));
     cursor: pointer;
     transition: width 0.2s ease, opacity 0.2s ease, margin 0.2s ease;
@@ -969,7 +969,7 @@
     gap: 8px;
     padding: 10px 18px;
     border: none;
-    border-radius: 999px;
+    border-radius: var(--fg-r-pill);
     background: rgb(var(--fg-soft-rgb));
     color: #04201a;
     font-weight: 700;
@@ -985,7 +985,7 @@
     bottom: 48px;
     width: 188px;
     padding: 6px;
-    border-radius: 16px;
+    border-radius: var(--fg-r-lg);
     background: rgba(14, 24, 22, 0.96);
     border: 1px solid rgba(255, 255, 255, 0.1);
     box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
@@ -1000,7 +1000,7 @@
     justify-content: space-between;
     padding: 8px 10px;
     border: none;
-    border-radius: 10px;
+    border-radius: var(--fg-r-md);
     background: transparent;
     color: #fff;
     font-size: 0.9rem;
@@ -1039,7 +1039,7 @@
     border: none;
     border-radius: 50%;
     background: transparent;
-    color: #ff7a7a;
+    color: var(--fg-danger);
     cursor: pointer;
 }
 .voice-rec-dot {
