@@ -94,7 +94,8 @@ function sharedFields(channel) {
 
 function usernameProblem(value) {
     const username = String(value || "").trim().replace(/^@+/, "");
-    if (!username) return "A channel needs a username: people find it by it.";
+    // without a username the chat is private: people come in by an invite link
+    if (!username) return null;
     if (username.length < 5) return "At least 5 characters.";
     if (username.length > 32) return "At most 32 characters.";
     if (!USERNAME_RE.test(username)) {
@@ -798,7 +799,7 @@ function ChannelEditor({channel, initialKind = "channel", onClose, onSaved, onDe
     });
 
     const shownAvatar = avatar === undefined ? channelAvatar(channel || {title}) : avatar ? avatarSrc(avatar) : avatarSrc({name: title});
-    const problem = username ? usernameProblem(username) : editing ? "A channel needs a username." : null;
+    const problem = username ? usernameProblem(username) : null;
 
     const pick = async (event) => {
         const file = event.target.files?.[0];

@@ -666,6 +666,30 @@ export default function MainContainer({setPage}) {
     }, [isChatOpen]);
     useEffect(() => () => document.documentElement.classList.remove("fg-chat-open"), []);
 
+    // Чат только что открыт (или приложение вернулось на экран): пока человек сам не прокрутил, лента
+    // остаётся у последних сообщений, даже если высота растёт — догружаются сообщения, картинки,
+    // шрифты. Раньше она застывала где-то посередине.
+    useEffect(() => {
+        if (openedChatKey == null) return undefined;
+        const content = document.getElementById("ChatContent");
+        if (!content) return undefined;
+        let touched = false;
+        const touch = () => { touched = true; };
+        const events = ["wheel", "touchstart", "pointerdown", "keydown"];
+        events.forEach((name) => content.addEventListener(name, touch, {passive: true}));
+        const follow = () => {
+            if (!touched) content.scrollTop = content.scrollHeight;
+        };
+        const watcher = typeof ResizeObserver === "function" ? new ResizeObserver(follow) : null;
+        if (watcher) Array.from(content.children).forEach((child) => watcher.observe(child));
+        const stop = setTimeout(() => { touched = true; }, 2500);
+        return () => {
+            clearTimeout(stop);
+            watcher?.disconnect();
+            events.forEach((name) => content.removeEventListener(name, touch));
+        };
+    }, [openedChatKey]);
+
     // Плавное открытие чата на компьютере: шапка и лента проявляются с лёгким
     // подъёмом. На телефоне чат и так въезжает справа (см. CSS), там не трогаем.
     // useLayoutEffect — чтобы первый кадр нового чата уже был прозрачным, без мигания.
@@ -4190,7 +4214,7 @@ export default function MainContainer({setPage}) {
     // ===== Контекстное меню сообщения (правый клик) =====
     const closeMessageMenu = () => setMessageMenu(null);
 
-    // Что можно переслать: текст и фото (фото — по хешу, оно уже на сервере).
+    // Что можно переслать: текст, фото (по хешу, оно уже на сервере), файлы и голосовые (сервер берёт их из моей копии).
     const forwardableMessage = (item) => {
         if (!item || item.pending || item.failed || !(Number(item.id) > 0) || callRecord(item) || isUnsupported(item)) return false;
         const type = String(item?.contents?.type || "text");
@@ -4199,6 +4223,8 @@ export default function MainContainer({setPage}) {
             const photos = messagePhotos(item);
             return photos.length > 0 && photos.every((p) => p?.hash);
         }
+        // a file or a voice message: the server takes it from my copy, nothing is sent again
+        if (type === "file" || type === "voice") return Number(item?.chat?.id) > 0;
         return false;
     };
 
@@ -4508,6 +4534,12 @@ export default function MainContainer({setPage}) {
         const text = String(item?.contents?.text ?? "");
         const entities = item?.contents?.entities;
         const forward = fwdShowName ? forwardOrigin(item) : undefined;
+        if (type === "file" || type === "voice") {
+            return {
+                text, forward, content_type: type,
+                forward_of: {chat_id: Number(item?.chat?.id), message_id: Number(item?.id)},
+            };
+        }
         if (type === "photo") {
             // фото уходят по хешу — на сервере они уже есть, заново не грузим
             const photos = messagePhotos(item).map(({data, small, ...rest}) => rest);

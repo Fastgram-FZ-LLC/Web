@@ -1,3 +1,4 @@
+import VerifiedBadge from "./components/VerifiedBadge";
 import {APP_VERSION} from "../version";
 import React, { useState, useEffect, useRef } from 'react';
 import IconButton from '@mui/material/IconButton';
@@ -161,6 +162,7 @@ export default function ProfileMenu({ greeting, account, openUserMenu, setOpenUs
                                 </span>
                                 <span className="profile-menu-name settings-greeting">
                                     <EmojiText text={callName ? `${greeting}, ${callName}` : greeting}/>
+                                    {account?.is_verified && <> <VerifiedBadge/></>}
                                 </span>
                                 {username && <span className="profile-menu-username">{username}</span>}
                             </div>
