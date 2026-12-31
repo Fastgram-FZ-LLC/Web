@@ -3,6 +3,10 @@ import "./css/main-container.css";
 import "./css/message-context-menu.css";
 import "./css/photos.css";
 import EmojiPicker, {preloadEmojiPicker} from "./EmojiPicker";
+import StickerPicker from "./StickerPicker";
+import StickerView from "./StickerView";
+import StickyNote2Icon from "@mui/icons-material/StickyNote2Rounded";
+import {messageSticker} from "../utils/Stickers";
 import {Fragment, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback} from "react";
 import MenuIcon from "@mui/icons-material/Menu";
 import IconButton from "@mui/material/IconButton";
@@ -255,13 +259,13 @@ async function offerMusicConversion(files, showHint) {
 
 // Что эта версия умеет показать. Сообщение другого вида (от более новой) —
 // вместо текста пишем, что оно не поддерживается.
-const SUPPORTED_TYPES = new Set(["text", "photo", "voice", "file", "call"]);
+const SUPPORTED_TYPES = new Set(["text", "photo", "voice", "file", "call", "sticker"]);
 
 function isUnsupported(item) {
     const type = String(item?.contents?.type || "text");
     if (!SUPPORTED_TYPES.has(type)) return true;
     if (item?.pending || item?.failed) return false;
-    return (type === "voice" && !messageVoice(item)?.file) || (type === "file" && !messageFile(item));
+    return (type === "voice" && !messageVoice(item)?.file) || (type === "file" && !messageFile(item)) || (type === "sticker" && !messageSticker(item));
 }
 
 function replyPreviewText(reply) {
@@ -272,6 +276,7 @@ function replyPreviewText(reply) {
     if (reply?.content_type === "voice") return "Voice message";
     if (reply?.content_type === "file") return "File";
     if (reply?.content_type === "call") return "Call";
+    if (reply?.content_type === "sticker") return "Sticker";
     return "Message";
 }
 
@@ -284,7 +289,8 @@ async function sendPendingMessage(p) {
     const isCall = Boolean(p.contents.media?.call);
     const fileInfo = p.contents.media?.file;
     const voiceInfo = p.contents.media?.voice;
-    const media = p.contents.media && !isCall && !fileInfo && !voiceInfo
+    const stickerInfo = p.contents.media?.sticker;
+    const media = p.contents.media && !isCall && !fileInfo && !voiceInfo && !stickerInfo
         ? await dedupePhotos(p.contents.media, sendFullPhotos.has(p.client_message_id))
         : null;
     // всё это уже есть на сервере — ничего не грузим, показываем быструю волну
@@ -306,6 +312,10 @@ async function sendPendingMessage(p) {
             } : {}),
             // запись о звонке
             ...(isCall ? {content_type: "call", contents: {type: "call", text: p.contents.text, media: p.contents.media}} : {}),
+            // стикер: только ссылка на него, файл берут по ней у сервера
+            ...(stickerInfo ? {content_type: "sticker", contents: {type: "sticker", text: "", media: {sticker: {
+                pack_id: stickerInfo.pack_id, sticker_id: stickerInfo.sticker_id,
+            }}}} : {}),
             // файл: куски уже на сервере (file-upload-part), здесь только его описание
             ...(fileInfo ? {content_type: "file", contents: {type: "file", text: p.contents.text, media: {file: {
                 id: fileInfo.id, name: fileInfo.name, mime: fileInfo.mime, size: fileInfo.size, parts: fileInfo.parts,
@@ -736,6 +746,7 @@ export default function MainContainer({setPage}) {
     const [message, setMessage] = useState("");
     // Панель смайликов и место курсора в поле ввода — туда вставляем смайлик.
     const [emojiAnchor, setEmojiAnchor] = useState(null);
+    const [stickerAnchor, setStickerAnchor] = useState(null);
     const messageInputRef = useRef(null);
     const messageSelectionRef = useRef(null);
     const pendingCaretRef = useRef(null);
@@ -1786,6 +1797,35 @@ export default function MainContainer({setPage}) {
             return true;
         }
         return false;
+    }
+
+    // Стикер в открытый чат: в ленте сразу, как и текст.
+    function sendSticker(sticker) {
+        if (!selectedChat || !sticker?.pack_id || !(Number(sticker.sticker_id) > 0)) return false;
+        const fromId = parseInt(JSON.parse(localStorage.getItem("DC1-USR-ACC"))?.id || 0);
+        const chatId = parseInt(selectedChat);
+        lastSendAtRef.current = Date.now();
+        const clientMessageId = `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        const pending = {
+            local_id: clientMessageId,
+            client_message_id: clientMessageId,
+            seq: ++sendSeq,
+            pending: true,
+            chat: {id: currentChatId},
+            target_id: chatId,
+            user_data: {from_user: {id: fromId}},
+            info: {sent_at: Math.floor(Date.now() / 1000)},
+            contents: {type: "sticker", text: "", media: {sticker}},
+            after_id: Number(lastMessageByChat.get(currentChatId)?.id) || 0,
+            ...(replyTo && Number(replyTo.id) > 0 ? {reply_to: replySnapshotOf(replyTo)} : {}),
+        };
+        pendingRef.current = [...pendingRef.current, pending];
+        if (!sendOrQueue(pending, findPending)) pending.throttled = true;
+        setPendingMessages((prev) => [...prev, pending]);
+        setReplyTo(null);
+        playSendSound();
+        scrollChatToEnd();
+        return true;
     }
 
     // ===== Запись о звонке =====
@@ -3062,6 +3102,7 @@ export default function MainContainer({setPage}) {
         if (text) return text;
         if (messageFile(m)) return `File: ${messageFile(m).name}`;
         if (messageVoice(m)) return "Voice message";
+        if (messageSticker(m)) return "Sticker";
         const photos = messagePhotos(m).length;
         if (photos) return photos > 1 ? "Photos" : "Photo";
         return callRecord(m) ? "Call" : "Message";
@@ -3884,6 +3925,8 @@ export default function MainContainer({setPage}) {
                 msg = `File: ${messageFile(message).name}`;
             } else if (messageVoice(message)) {
                 msg = "Voice message";
+            } else if (messageSticker(message)) {
+                msg = "Sticker";
             } else if (message.contents?.text) {
                 msg = message.contents.text;
             } else if (message.contents?.photo) {
@@ -4225,6 +4268,7 @@ export default function MainContainer({setPage}) {
         }
         // a file or a voice message: the server takes it from my copy, nothing is sent again
         if (type === "file" || type === "voice") return Number(item?.chat?.id) > 0;
+        if (type === "sticker") return Boolean(messageSticker(item));
         return false;
     };
 
@@ -4538,6 +4582,13 @@ export default function MainContainer({setPage}) {
             return {
                 text, forward, content_type: type,
                 forward_of: {chat_id: Number(item?.chat?.id), message_id: Number(item?.id)},
+            };
+        }
+        if (type === "sticker") {
+            const sticker = messageSticker(item);
+            return {
+                text: "", forward, content_type: "sticker",
+                contents: {type: "sticker", text: "", media: {sticker: {pack_id: sticker.pack_id, sticker_id: sticker.sticker_id}}},
             };
         }
         if (type === "photo") {
@@ -5303,7 +5354,7 @@ export default function MainContainer({setPage}) {
                                         return (
                                             <Fragment key={rowKey(item)}>
                                                 <div
-                                                    className={`message ${messageAuthor}${jumboClass}${isSeriesEnd ? " has-tail" : ""}${photos.length ? " has-photo" : ""}${messageFile(item) || messageVoice(item) ? " is-file" : ""}${photos.length && !item?.contents?.text ? " is-photo-only" : ""}${item.pending ? " is-pending" : ""}${item.failed ? " is-failed" : ""}${call ? " is-call" : ""}${unsupported ? " is-unsupported" : ""}${isNew ? " is-new" : ""}${searchHit && searchHit.chatId === currentChatId && Number(item.id) === searchHit.id ? " is-search-hit" : ""}`}
+                                                    className={`message ${messageAuthor}${jumboClass}${isSeriesEnd ? " has-tail" : ""}${photos.length ? " has-photo" : ""}${messageFile(item) || messageVoice(item) ? " is-file" : ""}${messageSticker(item) ? " is-sticker" : ""}${photos.length && !item?.contents?.text ? " is-photo-only" : ""}${item.pending ? " is-pending" : ""}${item.failed ? " is-failed" : ""}${call ? " is-call" : ""}${unsupported ? " is-unsupported" : ""}${isNew ? " is-new" : ""}${searchHit && searchHit.chatId === currentChatId && Number(item.id) === searchHit.id ? " is-search-hit" : ""}`}
                                                     data-msg-id={Number(item.id) > 0 ? item.id : undefined}
                                                     onContextMenu={(event) => openMessageMenu(event, item)}
                                                     onClickCapture={selection ? (event) => {
@@ -5388,6 +5439,9 @@ export default function MainContainer({setPage}) {
                                                             uploadId={!item.failed && item.client_message_id && item.pending ? item.client_message_id : null}
                                                             onError={() => showTopHint("Couldn't play the voice message", 3500)}
                                                         />
+                                                    )}
+                                                    {messageSticker(item) && (
+                                                        <StickerView sticker={messageSticker(item)} size={168}/>
                                                     )}
                                                     {unsupported ? (
                                                         <div className="message-unsupported">
@@ -5646,6 +5700,26 @@ export default function MainContainer({setPage}) {
                         >
                             <EmojiIcon/>
                         </IconButton>
+                        <IconButton
+                            className={`composer-emoji${stickerAnchor ? " is-open" : ""}`}
+                            aria-label="Stickers"
+                            aria-haspopup="dialog"
+                            aria-expanded={Boolean(stickerAnchor)}
+                            tabIndex={-1}
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={(event) => {
+                                const button = event.currentTarget;
+                                setStickerAnchor((prev) => (prev ? null : button));
+                            }}
+                        >
+                            <StickyNote2Icon/>
+                        </IconButton>
+                        <StickerPicker
+                            anchorEl={stickerAnchor}
+                            open={Boolean(stickerAnchor)}
+                            onClose={() => setStickerAnchor(null)}
+                            onSelect={sendSticker}
+                        />
                         <EmojiPicker
                             anchorEl={emojiAnchor}
                             open={Boolean(emojiAnchor)}
